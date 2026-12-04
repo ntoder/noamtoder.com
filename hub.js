@@ -212,6 +212,7 @@ export async function saveScore(score, game = CURRENT_GAME) {
     import("./share.js").then((m) => m.offerShare(game, score)).catch(() => {});
     notePlayedSignedOut(score);
     import("./pet.js").then((m) => m.fed(game)).catch(() => {});
+    trackQuest(game);
     if (!state.user) { nudgeLogin(); return { saved: false }; }
     if (isBanned()) return { saved: false };
     try {
@@ -235,11 +236,19 @@ export async function saveScore(score, game = CURRENT_GAME) {
     }
 }
 
+// weekly quests: tell the player when one is finished
+function trackQuest(game) {
+    import("./quests.js").then((m) => {
+        for (const q of m.track(game)) toast(LANG === "he" ? `✅ משימה שבועית הושלמה: ${q.he}! <a href="/#week">לקבל פרס</a>` : `✅ Weekly quest done: ${q.en}! <a href="/#week">Claim your reward</a>`, 5000);
+    }).catch(() => {});
+}
+
 export async function recordPlay(game = CURRENT_GAME) {
     await ready;
     if (!game) return { saved: false };
     markRecent(game);
     import("./pet.js").then((m) => m.fed(game)).catch(() => {});
+    trackQuest(game);
     if (PLAY_ONLY.includes(game) && performance.now() > 20000) notePlayedSignedOut(0);
     if (!state.user || isBanned()) return { saved: false };
     try {

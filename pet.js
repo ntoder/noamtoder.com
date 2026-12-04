@@ -6,6 +6,7 @@
 import { GAMES, state, ready, LANG, toast, isPremium } from "./hub.js";
 import * as PI from "./pet-items.js";
 import { ACHIEVEMENTS } from "./progress.js";
+import { gameOfWeek } from "./quests.js";
 import { TEXT, NAMES } from "./i18n.js";
 export { PI };
 
@@ -144,12 +145,17 @@ function grow(xp, food, love) {
 }
 
 // called by hub.js whenever a game is finished
+const lastFed = {};
 export function fed(game) {
+    // games that save after every level shouldn't overfeed the pet
+    if (Date.now() - (lastFed[game] || 0) < 15000) return;
+    lastFed[game] = Date.now();
     pet.plays = pet.plays || {};
     pet.plays[game] = (pet.plays[game] || 0) + 1;
     const first = pet.xp === 0;
-    grow(10, 12, 4);
-    earn(5);
+    const gotw = gameOfWeek() === game;
+    grow(gotw ? 20 : 10, 12, 4);
+    earn(gotw ? 10 : 5);
     if (!first && Math.random() < 0.25) toast(T(`🍪 Your pet ate a snack (+10 XP)`, `🍪 חיית המחמד אכלה חטיף (+10 XP)`), 1800);
 }
 export function bonus(xp, why) { grow(xp, 5, 5); if (why) toast(`🐾 ${why} (+${xp} XP)`, 2200); }
