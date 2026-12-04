@@ -28,6 +28,7 @@
     function key(type, code) {
         var ev = new KeyboardEvent(type, { key: keyOf(code), code: code, bubbles: true, cancelable: true });
         var t = document.activeElement && document.activeElement !== document.body && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) ? document.activeElement : window;
+        ev.ghPad = true; // lets game-kit.js tell controller presses apart from scripts
         (t === window ? window : t).dispatchEvent(ev);
     }
     function press(pad, action, on) {
@@ -58,9 +59,9 @@
     }
     function ptr(type, target) {
         var opts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy, pointerId: 77, pointerType: "mouse", isPrimary: true, button: 0, buttons: mouseDown ? 1 : 0, view: window };
-        try { target.dispatchEvent(new PointerEvent(type, opts)); } catch (e) { }
+        try { var pe = new PointerEvent(type, opts); pe.ghPad = true; target.dispatchEvent(pe); } catch (e) { }
         var m = { pointerdown: "mousedown", pointermove: "mousemove", pointerup: "mouseup" }[type];
-        if (m) target.dispatchEvent(new MouseEvent(m, opts));
+        if (m) { var me = new MouseEvent(m, opts); me.ghPad = true; target.dispatchEvent(me); }
     }
     function hitAt() { if (cursor) cursor.style.display = "none"; var el = document.elementFromPoint(cx, cy) || document.body; if (cursor && cursorT > 0) cursor.style.display = "block"; return el; }
     function mouse(on) {

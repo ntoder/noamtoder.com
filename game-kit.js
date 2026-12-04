@@ -4,6 +4,11 @@
     let ac, muted = false;
     try { muted = localStorage.getItem("gh_muted") === "1"; } catch (e) {}
 
+    // spot fake input: events made by code (not a real keyboard, mouse, touch screen or our controller support)
+    ["keydown", "pointerdown", "mousedown", "touchstart"].forEach((type) => addEventListener(type, (e) => {
+        if (!e.isTrusted && !e.ghPad) { Kit.scripted = true; try { sessionStorage.setItem("gh_scripted", "1"); } catch (x) {} }
+    }, true));
+
     const Kit = {
         $,
         // ---- sound ----
@@ -33,7 +38,12 @@
             return b;
         },
         // save to the account (leaderboard, profile, daily challenge)
-        save(score) { if (window.GameHub) window.GameHub.saveScore(score); },
+        // scores aren't saved if the game was played by a script (fake key presses / taps)
+        scripted: false,
+        save(score) {
+            if (Kit.scripted) { if (!Kit._warned) { Kit._warned = true; const n = document.createElement("div"); n.className = "gh-botnote"; n.textContent = document.documentElement.lang === "he" ? "🤖 נראה שהמשחק שוחק על ידי סקריפט, אז התוצאה לא נשמרת." : "🤖 It looks like a script played this game, so the score isn't saved."; n.style.cssText = "position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:9999;background:#2a1b3d;border:1px solid #ff4d8d;color:#fff;padding:10px 16px;border-radius:12px;font:600 14px Inter,sans-serif;max-width:90%;text-align:center"; document.body.appendChild(n); setTimeout(() => n.remove(), 6000); } return; }
+            if (window.GameHub) window.GameHub.saveScore(score);
+        },
         skin(game, fallback) { return (window.GameHub && window.GameHub.skin && window.GameHub.skin(game)) || fallback; },
 
         // ---- screens ----

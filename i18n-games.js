@@ -42,6 +42,11 @@ export const TEXT = {
     "Space, ⬆, click or tap to jump. Hold to keep jumping.": "רווח, ⬆, לחיצה או נגיעה כדי לקפוץ. החזיקו כדי להמשיך לקפוץ.",
     "Dodge the spikes, land on the blocks, and hit the yellow pads for a super jump.": "התחמקו מהקוצים, נחתו על הבלוקים, ודרכו על המשטחים הצהובים לקפיצת־על.",
     "Every 15 points is a new level, and the track gets faster!": "כל 15 נקודות זה שלב חדש, והמסלול נהיה מהיר יותר!",
+    "Dodge the spikes, land on blocks, hit yellow pads for a super jump, and hold while touching a 🟡 jump orb to jump again in mid-air.": "התחמקו מקוצים, נחתו על בלוקים, דרכו על משטחים צהובים לקפיצת־על, והחזיקו כשנוגעים ב🟡 כדור קפיצה כדי לקפוץ שוב באוויר.",
+    "From level 5, 🚀 ship portals turn you into a ship: hold to fly up, let go to drop!": "משלב 5, 🚀 שערי חללית הופכים אתכם לחללית: מחזיקים כדי לעוף למעלה, משחררים כדי לרדת!",
+    "Noametry is the original game of the hub. Your square slides along a never-ending track full of spikes and blocks, and one well-timed jump is the difference between a new record and starting over. From level 3, yellow jump orbs let you jump again in mid-air, and from level 5, ship portals turn your square into a little rocket that you fly through gaps by holding the button. The track keeps speeding up as your score climbs, so every run feels a little more intense than the last.": "נועמטרי הוא המשחק המקורי של האתר. הריבוע שלכם מחליק לאורך מסלול אינסופי מלא קוצים ובלוקים, וקפיצה אחת בזמן הנכון היא ההבדל בין שיא חדש להתחלה מחדש. משלב 3, כדורי קפיצה צהובים מאפשרים לקפוץ שוב באוויר, ומשלב 5 שערי חללית הופכים את הריבוע לטיל קטן שמטיסים דרך פתחים בהחזקת הכפתור. המסלול ממשיך להאיץ ככל שהניקוד עולה, כך שכל ריצה מרגישה קצת יותר מותחת מהקודמת.",
+    "Hold while touching a 🟡 orb": "החזקה בזמן נגיעה ב🟡 כדור", "Jump again in mid-air": "קפיצה נוספת באוויר", "Hold in ship mode": "החזקה במצב חללית", "Fly up (let go to drop)": "עפים למעלה (משחררים כדי לרדת)",
+    "In ship mode, make small taps instead of long holds. The ship speeds up quickly.": "במצב חללית, עדיף הקשות קצרות במקום החזקות ארוכות. החללית מאיצה מהר.",
     "Press Space right after you crash to retry instantly.": "לחצו על רווח מיד אחרי ההתרסקות כדי לנסות שוב מיד.",
     "Space / ⬆ / click / tap": "רווח / ⬆ / לחיצה / נגיעה", "Jump (hold to keep jumping)": "קפיצה (מחזיקים כדי להמשיך לקפוץ)",
     // ---- Pixel Jumper ----
