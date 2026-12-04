@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Harbour Pilot: draw paths to guide boats into the dock of their colour, and keep them from bumping into each other or the rocks. Free in your browser.">
+    <title>Harbour Pilot · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Harbour <span>Pilot</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Docked</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="800" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Harbour Pilot</h2>
+                <p id="startText">Boats sail into the harbour. Drag from a boat to draw its route, and lead it to the dock of the same colour on the right. Keep boats apart and away from the rocks. One crash and it's over!</p>
+                <button class="btn" id="startBtn">⛵ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Crash!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Press on a boat and drag to draw its route. Flashing red rings mean two boats are too close.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Harbour Pilot: draw a path from each boat to the dock of its colour. Don't let boats bump into each other or the rocks.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "harbourpilotBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = ["#ff4d6d", "#ffc94d", "#5c8bff"], DOCKS = [{ x: W - 70, y: 70, w: 70, h: 80 }, { x: W - 70, y: H / 2 - 40, w: 70, h: 80 }, { x: W - 70, y: H - 150, w: 70, h: 80 }];
+        const ROCKS = [{ x: W * 0.42, y: H * 0.32, r: 34 }, { x: W * 0.55, y: H * 0.72, r: 28 }];
+        let boats, score, state = "ready", sel = null, spawnT = 0, t = 0, crashT = 0, crashAt = null, ripples = [], waves = [];
+        Kit.stat("best", Kit.best(BEST));
+        function start() { boats = []; score = 0; spawnT = 0.3; crashT = 0; crashAt = null; ripples = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function spawn() {
+            const side = Math.random() < 0.5 ? (Math.random() < 0.5 ? "top" : "bottom") : "left"; let x, y, a;
+            if (side === "left") { x = -20; y = 60 + Math.random() * (H - 120); a = (Math.random() - 0.5) * 1.2; }
+            else { x = 60 + Math.random() * (W * 0.6); y = side === "top" ? -20 : H + 20; a = side === "top" ? Math.PI / 2 + (Math.random() - 0.5) : -Math.PI / 2 + (Math.random() - 0.5); }
+            const big = score > 8 && Math.random() < 0.25;
+            for (const b of boats) if (Math.hypot(b.x - x, b.y - y) < 90) return;
+            boats.push({ x, y, a, c: Math.floor(Math.random() * 3), sp: big ? 36 : 48 + Math.random() * 16 + Math.min(24, score), big, path: [], fresh: 2, wob: Math.random() * 6 });
+        }
+        function over() { state = "crash"; crashT = 1.6; tune([300, 220, 160], 0.15, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); $("overText").innerHTML = `${score} ${T("boats safely docked", "סירות עגנו בשלום")} ⚓`; }
+        function update(dt) {
+            spawnT -= dt; const every = Math.max(2.2, 6 - score * 0.15);
+            if (spawnT <= 0 && boats.length < 3 + Math.floor(score / 6)) { spawn(); spawnT = every; }
+            for (const b of boats) {
+                if (b.fresh > 0) b.fresh -= dt;
+                if (b.path.length) { const [px, py] = b.path[0]; const want = Math.atan2(py - b.y, px - b.x); let d = want - b.a; d = Math.atan2(Math.sin(d), Math.cos(d)); b.a += Math.max(-4 * dt, Math.min(4 * dt, d)); if (Math.hypot(px - b.x, py - b.y) < 10) b.path.shift(); }
+                b.x += Math.cos(b.a) * b.sp * dt; b.y += Math.sin(b.a) * b.sp * dt;
+                if (!b.fresh || b.fresh <= 0) { // stay inside the harbour
+                    if (b.x < 20 && Math.cos(b.a) < 0) { b.a = Math.PI - b.a; b.path = []; } if (b.x > W - 90 && !DOCKS.some((d) => b.y > d.y + 10 && b.y < d.y + d.h - 10) && Math.cos(b.a) > 0) { b.a = Math.PI - b.a; b.path = []; }
+                    if (b.y < 20 && Math.sin(b.a) < 0) { b.a = -b.a; b.path = []; } if (b.y > H - 20 && Math.sin(b.a) > 0) { b.a = -b.a; b.path = []; } }
+                if (Math.random() < dt * 8) ripples.push({ x: b.x - Math.cos(b.a) * 16, y: b.y - Math.sin(b.a) * 16, r: 4, a: 0.5 });
+                const d = inDock(b);
+                if (d !== null) { if (d === b.c) { b.docked = 1; score++; Kit.stat("score", score); tune([660, 880], 0.06, "triangle", 0.05); } else if (b.x > W - 72) { b.a = Math.PI - b.a; b.x = W - 74; b.path = []; beep(200, 0.08, "square", 0.03); } }
+                for (const r of ROCKS) if (Math.hypot(b.x - r.x, b.y - r.y) < r.r + (b.big ? 16 : 12)) { crashAt = { x: b.x, y: b.y }; return over(); }
+            }
+            boats = boats.filter((b) => !b.docked);
+            for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) { const a = boats[i], b = boats[j]; if (a.fresh > 0 || b.fresh > 0) continue; if (Math.hypot(a.x - b.x, a.y - b.y) < (a.big || b.big ? 34 : 26)) { crashAt = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; return over(); } }
+        }
+        function inDock(b) { for (let i = 0; i < 3; i++) { const d = DOCKS[i]; if (b.x > d.x + 6 && b.y > d.y + 10 && b.y < d.y + d.h - 10) return i; } return null; }
+        function draw() {
+            const sea = ctx.createLinearGradient(0, 0, W, H); sea.addColorStop(0, "#2a9fd6"); sea.addColorStop(1, "#1c6fb0"); ctx.fillStyle = sea; ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = "#ffffff22"; ctx.lineWidth = 2; for (let i = 0; i < 18; i++) { const x = (i * 137 + t * 12) % (W + 60) - 30, y = (i * 89) % H; ctx.beginPath(); ctx.arc(x, y, 10, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+            for (const r of ripples) { ctx.strokeStyle = `rgba(255,255,255,${r.a})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke(); }
+            // pier
+            ctx.fillStyle = "#c89466"; ctx.fillRect(W - 20, 0, 20, H); for (let i = 0; i < 3; i++) { const d = DOCKS[i]; ctx.fillStyle = "#a8774c"; ctx.fillRect(d.x, d.y - 8, d.w, 8); ctx.fillRect(d.x, d.y + d.h, d.w, 8); ctx.fillStyle = COLS[i] + "55"; ctx.fillRect(d.x, d.y, d.w - 20, d.h); ctx.fillStyle = COLS[i]; ctx.fillRect(W - 20, d.y, 20, d.h); Kit.text(ctx, "⚓", W - 10, d.y + d.h / 2, 16, "#fff"); }
+            for (const r of ROCKS) { ctx.fillStyle = "#e8d29a"; ctx.beginPath(); ctx.arc(r.x, r.y, r.r + 8, 0, 7); ctx.fill(); ctx.fillStyle = "#7a7f8f"; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.fill(); ctx.fillStyle = "#9aa0b2"; ctx.beginPath(); ctx.arc(r.x - 8, r.y - 8, r.r * 0.6, 0, 7); ctx.fill(); ctx.fillStyle = "#3fae5a"; ctx.beginPath(); ctx.arc(r.x + 6, r.y - 14, 10, 0, 7); ctx.fill(); }
+            if (!boats) { Kit.text(ctx, "⛵", W / 2, H / 2, 100); return; }
+            for (const b of boats) if (b.path.length) { ctx.strokeStyle = COLS[b.c]; ctx.globalAlpha = 0.8; ctx.lineWidth = 3; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.moveTo(b.x, b.y); for (const [x, y] of b.path) ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+            // danger rings
+            for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) { const a = boats[i], b = boats[j]; if (Math.hypot(a.x - b.x, a.y - b.y) < 70 && Math.sin(t * 14) > 0) { ctx.strokeStyle = "#ff3b3b"; ctx.lineWidth = 3; for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q.x, q.y, 24, 0, 7); ctx.stroke(); } } }
+            for (const b of boats) {
+                ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a + Math.sin(t * 2 + b.wob) * 0.04); const s = b.big ? 1.35 : 1;
+                ctx.scale(s, s); ctx.fillStyle = "#0b0d1a33"; ctx.beginPath(); ctx.ellipse(2, 3, 20, 9, 0, 0, 7); ctx.fill();
+                ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(22, 0); ctx.quadraticCurveTo(10, -10, -16, -9); ctx.lineTo(-16, 9); ctx.quadraticCurveTo(10, 10, 22, 0); ctx.fill();
+                ctx.fillStyle = COLS[b.c]; ctx.beginPath(); ctx.moveTo(18, 0); ctx.quadraticCurveTo(8, -7, -12, -6); ctx.lineTo(-12, 6); ctx.quadraticCurveTo(8, 7, 18, 0); ctx.fill();
+                ctx.fillStyle = "#fff"; ctx.fillRect(-8, -4, 10, 8); ctx.restore();
+                if (sel === b) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(b.x, b.y, 26, 0, 7); ctx.stroke(); }
+            }
+            if (crashAt) { ctx.fillStyle = `rgba(255,80,60,${0.5 + Math.sin(t * 20) * 0.3})`; ctx.beginPath(); ctx.arc(crashAt.x, crashAt.y, 34, 0, 7); ctx.fill(); Kit.text(ctx, "💥", crashAt.x, crashAt.y, 44); }
+            Kit.text(ctx, `⚓ ${score}`, 20, 26, 22, "#fff", "left");
+            if (state === "play" && score === 0 && boats.length && t < 12) Kit.text(ctx, T("Drag from a boat to its matching dock →", "גררו מסירה לרציף בצבע שלה ←"), W / 2 - 40, H - 22, 18, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); let best = null, bd = 44; for (const b of boats) { const d = Math.hypot(b.x - p.x, b.y - p.y); if (d < bd) { bd = d; best = b; } } sel = best; if (sel) { sel.path = []; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); beep(500, 0.03, "sine", 0.03); } });
+        cv.addEventListener("pointermove", (e) => { if (!sel) return; const p = Kit.point(cv, e), last = sel.path[sel.path.length - 1] || [sel.x, sel.y]; if (Math.hypot(p.x - last[0], p.y - last[1]) > 12) sel.path.push([p.x, p.y]); });
+        const end = () => (sel = null); cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+        Kit.onKeys({ Enter: "enter", Space: "enter" }, () => { if (state === "ready" || state === "over") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => {
+            t += dt; for (const r of ripples) { r.r += dt * 18; r.a -= dt * 0.6; } ripples = ripples.filter((r) => r.a > 0);
+            if (state === "play") update(dt);
+            if (state === "crash") { crashT -= dt; if (crashT <= 0) { state = "over"; Kit.show("over"); } }
+            draw();
+        }).start();
+        if (window.__test) window.__test.hp = { get s() { return { state, score, n: boats && boats.length }; }, dockTest() { boats.push({ x: W - 160, y: DOCKS[1].y + 40, a: 0, c: 1, sp: 60, path: [], fresh: 0, wob: 0 }); }, auto() { for (const b of boats) { if (b.path.length) continue; const d = DOCKS[b.c]; b.path = [[W * 0.7, d.y + d.h / 2], [d.x + 40, d.y + d.h / 2]]; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Harbour Pilot</h2><p>A calm game that gets busy fast. Little boats sail into the harbour from the edges of the screen, each painted red, yellow or blue. Draw a route with your finger or mouse and the boat follows it. Bring every boat into the dock of its own colour on the right-hand pier. More boats arrive the better you do, some of them big slow ferries, and a single bump between two boats or a boat and a rock ends the game.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag from a boat</td><td>Draw its route</td></tr><tr><td>Drag again</td><td>Change the route</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Route boats in separate lanes so their paths never cross.</li><li>Bring slow boats in first: they block the way the longest.</li><li>Red flashing rings are a warning. Redraw one route straight away.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Harbour Pilot</h3><p>Harbour Pilot is about traffic control. Every new boat drifts in a straight line until you give it a route, so the first job is always to <b>give new boats a path</b> before they wander into trouble.</p><p>The safest habit is lanes: boats heading for the top dock use the top of the harbour, boats for the bottom dock use the bottom. When routes never cross, boats can never collide.</p><p>If two routes must cross, make one boat take the long way round, or loop it in a gentle circle until the other has gone past. You can redraw a route at any time by dragging from the boat again.</p><p>Watch the rocks: they sit right in the middle of the harbour. A smooth curve around a rock is safer than a sharp turn right next to it.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TrafficJam/trafficjam">Traffic Jam</a><a href="/ParkingPro/parkingpro">Parking Pro</a><a href="/LightBikes/lightbikes">Light Bikes</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

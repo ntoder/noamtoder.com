@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A slippery penguin puzzle: slide across the ice, stop only at rocks, and reach the fishing hole in as few moves as possible. Free in your browser.">
+    <title>Ice Slide · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style>.isbar{display:flex;justify-content:center;margin:10px auto 0}.isbar .ghost{background:#262a4d}</style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ice <span>Slide</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/20</b><small>Level</small></div><div class="stat"><b id="moves">0</b><small>Moves</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="530"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ice Slide</h2>
+                <p id="startText">The ice is slippery! The penguin keeps sliding until it bumps into a rock or the edge. Get it to the 🐟 fishing hole. Use the fewest moves for ⭐⭐⭐.</p>
+                <button class="btn" id="startBtn">🐧 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Arrow keys or WASD to slide, or swipe on a phone. R retries the level.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ice Slide: the penguin slides until it hits a rock. Reach the fishing hole in as few moves as you can.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "iceslideBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = 9, ROWS = 7, CS = 64, OX = (W - COLS * CS) / 2, OY = 70, LEVELS = 20;
+        let rocks, P, goal, par, lv = 0, moves = 0, stars = 0, state = "ready", anim = null, winT = 0, t = 0, trail = [], facing = 1;
+        Kit.stat("best", Kit.best(BEST));
+        const inb = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
+        const isRock = (R, x, y) => R.has(x + "," + y);
+        function slide(R, x, y, dx, dy) { while (inb(x + dx, y + dy) && !isRock(R, x + dx, y + dy)) { x += dx; y += dy; } return [x, y]; }
+        const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        function bfs(R, sx, sy, gx, gy) {
+            const dist = new Map([[sx + "," + sy, 0]]), q = [[sx, sy]];
+            while (q.length) { const [x, y] = q.shift(), d = dist.get(x + "," + y);
+                for (const [dx, dy] of DIRS) { // can stop ON the goal while sliding over it
+                    let cx = x, cy = y, hit = false; while (inb(cx + dx, cy + dy) && !isRock(R, cx + dx, cy + dy)) { cx += dx; cy += dy; if (gx !== undefined && cx === gx && cy === gy) { hit = true; break; } }
+                    const k = cx + "," + cy; if (!dist.has(k)) { dist.set(k, d + 1); q.push([cx, cy]); } } }
+            return dist;
+        }
+        function gen(n) {
+            const want = Math.min(12, 3 + Math.floor(n * 0.6));
+            let bestL = null;
+            for (let tries = 0; tries < 300; tries++) {
+                const R = new Set(), dens = 0.12 + Math.random() * 0.08;
+                for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (Math.random() < dens) R.add(x + "," + y);
+                const sx = Math.floor(Math.random() * COLS), sy = Math.floor(Math.random() * ROWS); R.delete(sx + "," + sy);
+                const d = bfs(R, sx, sy); let far = null, fd = 0;
+                for (const [k, v] of d) if (v > fd && v <= want) { fd = v; far = k; }
+                if (!far) continue; const [gx, gy] = far.split(",").map(Number);
+                const real = bfs(R, sx, sy, gx, gy).get(far);   // goal stops you when you slide onto it
+                const L = { R, sx, sy, gx, gy, par: real };
+                if (!bestL || real > bestL.par) bestL = L;
+                if (real >= want) break;
+            }
+            return bestL;
+        }
+        function load(i) { lv = i; const L = gen(i + 1); rocks = L.R; P = { x: L.sx, y: L.sy, px: L.sx, py: L.sy }; goal = { x: L.gx, y: L.gy }; par = L.par; moves = 0; trail = []; anim = null; winT = 0; state = "play";
+            Kit.stat("level", `${i + 1}/${LEVELS}`); Kit.stat("moves", 0); }
+        function start() { Kit.hide("start"); Kit.hide("over"); stars = 0; load(0); }
+        function move(dx, dy) {
+            if (state !== "play" || anim || winT) return;
+            let x = P.x, y = P.y; const path = [[x, y]];
+            while (inb(x + dx, y + dy) && !isRock(rocks, x + dx, y + dy)) { x += dx; y += dy; path.push([x, y]); if (x === goal.x && y === goal.y) break; }
+            if (x === P.x && y === P.y) { beep(140, 0.05, "square", 0.03); return; }
+            if (dx) facing = dx; moves++; Kit.stat("moves", moves); anim = { path, i: 0, f: 0 }; beep(300, 0.12, "sine", 0.03, 300);
+        }
+        function arrive() {
+            const [x, y] = anim.path[anim.path.length - 1]; P.x = x; P.y = y; anim = null;
+            if (x === goal.x && y === goal.y) { const s = moves <= par ? 3 : moves <= par + 2 ? 2 : 1; stars += s; winT = 1.6; P.stars = s; tune([659, 784, 1047, 1319], 0.08, "triangle", 0.05); Kit.save(stars * 5); Kit.setBest(BEST, lv + 1); }
+            else beep(180, 0.05, "triangle", 0.04);
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#bfe6ff"); g.addColorStop(1, "#e9f6ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            if (!rocks) { Kit.text(ctx, "🐧", W / 2, H / 2, 100); return; }
+            // ice
+            ctx.fillStyle = "#d9f1ff"; Kit.rr(ctx, OX - 8, OY - 8, COLS * CS + 16, ROWS * CS + 16, 18); ctx.fill();
+            for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { ctx.fillStyle = (x + y) % 2 ? "#cfeeff" : "#e4f6ff"; ctx.fillRect(OX + x * CS, OY + y * CS, CS, CS); }
+            ctx.strokeStyle = "#ffffffcc"; ctx.lineWidth = 2; for (let i = 0; i < 14; i++) { const x = OX + ((i * 97) % (COLS * CS)), y = OY + ((i * 53) % (ROWS * CS)); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 18, y + 6); ctx.stroke(); }
+            for (const tr of trail) { ctx.fillStyle = `rgba(255,255,255,${tr.a})`; ctx.beginPath(); ctx.ellipse(tr.x, tr.y, 10, 5, 0, 0, 7); ctx.fill(); }
+            // fishing hole
+            const gx = OX + (goal.x + 0.5) * CS, gy = OY + (goal.y + 0.5) * CS;
+            ctx.fillStyle = "#1a5aa6"; ctx.beginPath(); ctx.ellipse(gx, gy + 4, 24, 16, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#2a7ad9"; ctx.beginPath(); ctx.ellipse(gx, gy + 2, 18, 11, 0, 0, 7); ctx.fill();
+            ctx.font = "22px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("🐟", gx + Math.sin(t * 3) * 6, gy + 2);
+            // rocks
+            for (const k of rocks) { const [x, y] = k.split(",").map(Number), cx = OX + (x + 0.5) * CS, cy = OY + (y + 0.5) * CS;
+                ctx.fillStyle = "#7a8296"; ctx.beginPath(); ctx.ellipse(cx, cy + 6, 26, 20, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#9aa2b8"; ctx.beginPath(); ctx.ellipse(cx - 3, cy + 1, 22, 16, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(cx - 4, cy - 10, 16, 6, 0, 0, 7); ctx.fill(); }
+            // penguin
+            const px = OX + (P.px + 0.5) * CS, py = OY + (P.py + 0.5) * CS, sliding = !!anim;
+            ctx.save(); ctx.translate(px, py); ctx.scale(facing, 1); if (sliding) ctx.rotate(0.12);
+            ctx.fillStyle = "#0b0d1a33"; ctx.beginPath(); ctx.ellipse(0, 22, 20, 6, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#1a1f3a"; ctx.beginPath(); ctx.ellipse(0, 2, 20, 24, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(3, 6, 13, 18, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#ff9a3d"; ctx.beginPath(); ctx.moveTo(10, -8); ctx.lineTo(22, -4); ctx.lineTo(10, -1); ctx.fill(); ctx.fillRect(-8, 22, 8, 4); ctx.fillRect(4, 22, 8, 4);
+            ctx.fillStyle = "#0b0d1a"; ctx.beginPath(); ctx.arc(6, -10, 3, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(7, -11, 1, 0, 7); ctx.fill();
+            ctx.fillStyle = "#1a1f3a"; ctx.beginPath(); ctx.ellipse(-16, 4, 5, 12, sliding ? -0.8 : 0.3, 0, 7); ctx.fill();
+            ctx.restore();
+            Kit.text(ctx, `${T("Level", "שלב")} ${lv + 1}`, 22, 36, 22, "#1a3a6a", "left");
+            Kit.text(ctx, `${T("Best possible", "הכי טוב אפשרי")}: ${par}`, W - 22, 36, 17, "#1a3a6a", "right");
+            if (winT) Kit.text(ctx, "⭐".repeat(P.stars) + "☆".repeat(3 - P.stars), W / 2, 36, 30, "#ffb800");
+            else Kit.text(ctx, `⭐ ${stars}`, W / 2, 36, 20, "#c98a00");
+        }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Enter: "enter", KeyR: "reset" }, (a) => {
+            if (a === "enter") { if (state !== "play") start(); return; } if (a === "reset") { if (state === "play" && !winT) restart(); return; }
+            move(...{ l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[a]); });
+        function restart() { const L = { R: rocks, g: goal, p: par }; load(lv); }
+        // same layout on retry: keep the level instead of regenerating
+        const _load = load; let saved = null;
+        load = function (i) { if (saved && saved.lv === i) { rocks = saved.R; P = { x: saved.sx, y: saved.sy, px: saved.sx, py: saved.sy }; goal = { ...saved.goal }; par = saved.par; moves = 0; trail = []; anim = null; winT = 0; state = "play"; Kit.stat("moves", 0); return; }
+            _load(i); saved = { lv: i, R: rocks, sx: P.x, sy: P.y, goal: { ...goal }, par }; };
+        Kit.swipe(cv, (d) => move(...{ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[d]), (e) => {
+            if (state !== "play") return; const p = Kit.point(cv, e), dx = p.x - (OX + (P.x + 0.5) * CS), dy = p.y - (OY + (P.y + 0.5) * CS);
+            if (Math.abs(dx) > Math.abs(dy)) move(Math.sign(dx), 0); else move(0, Math.sign(dy)); });
+        const bar = document.createElement("div"); bar.className = "isbar"; bar.innerHTML = `<button class="btn ghost" id="retryBtn">⟲ Retry level</button>`; cv.closest(".playwrap").after(bar); $("retryBtn").onclick = () => state === "play" && !winT && restart();
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => {
+            t += dt;
+            if (anim) { anim.f += dt * 14; while (anim && anim.f >= 1) { anim.f -= 1; anim.i++; if (anim.i >= anim.path.length - 1) { P.px = anim.path[anim.path.length - 1][0]; P.py = anim.path[anim.path.length - 1][1]; arrive(); break; } }
+                if (anim) { const [ax, ay] = anim.path[anim.i], [bx, by] = anim.path[anim.i + 1]; P.px = ax + (bx - ax) * anim.f; P.py = ay + (by - ay) * anim.f; trail.push({ x: OX + (P.px + 0.5) * CS, y: OY + (P.py + 0.5) * CS + 20, a: 0.6 }); } }
+            for (const tr of trail) tr.a -= dt * 0.8; trail = trail.filter((tr) => tr.a > 0);
+            if (winT) { winT -= dt; if (winT <= 0) { winT = 0; if (lv + 1 >= LEVELS) { state = "over"; $("overText").innerHTML = `${T("The penguin is full! You finished all 20 levels", "הפינגווין שבע! סיימתם את כל 20 השלבים")} · ⭐ ${stars}`; Kit.show("over"); } else load(lv + 1); } }
+            draw();
+        }).start();
+        if (window.__test) window.__test.is = { get s() { return { state, lv, moves, par, P: [P && P.x, P && P.y], goal }; }, load: (i) => load(i), move, gen, bfs };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ice Slide</h2><p>A sliding puzzle on a frozen lake. Every move sends the penguin gliding in a straight line until something stops it: a rock or the edge of the ice. Plan a route of slides that ends exactly on the fishing hole. Every level is generated and checked by the computer, which also works out the fewest moves possible, so you always know the target for three stars.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Arrow keys / WASD</td><td>Slide</td></tr><tr><td>Swipe or tap beside the penguin</td><td>Slide on a phone</td></tr><tr><td>R</td><td>Retry the level</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Think backwards: which rock could stop you next to the fishing hole?</li><li>Sliding over the hole counts. You fall in as soon as you reach it.</li><li>The edges of the ice are walls too. Use them!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ice Slide</h3><p>Ice Slide is a planning puzzle. Because the penguin never stops in the middle of the ice, the only places you can ever stand are next to rocks or against the edge. Those squares are your stepping stones.</p><p>The best trick is to <b>work backwards</b>. Look at the fishing hole and ask: from which direction could I slide into it? Then ask how to get to the start of that slide. Two or three steps back is usually enough to see the whole route.</p><p>If you get stuck going round in circles, press R to retry. The level stays the same, so you can try a different first move.</p><p>The number at the top right is the fewest moves the computer found. Matching it gives three stars.</p><p>Puzzles like this are solved by computers with a search that tries every move in order. Read <a href="/articles/how-browser-games-work">how browser games work</a> to learn more.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BoxPusher/boxpusher">Box Pusher</a><a href="/TrafficJam/trafficjam">Traffic Jam</a><a href="/SlidePuzzle/slidepuzzle">Slide Puzzle</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

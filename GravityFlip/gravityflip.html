@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Gravity Flip: a one-tap runner where you can&#x27;t jump. Flip gravity to run on the ceiling, dodge spikes and gaps, and collect gems. Free in your browser.">
+    <title>Gravity Flip · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Gravity <span>Flip</span></h1>
+        <div class="stats"><div class="stat"><b id="dist">0 m</b><small>Distance</small></div><div class="stat"><b id="gems">0</b><small>Gems</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="800" height="440"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Gravity Flip</h2>
+                <p id="startText">Your little robot runs by itself and can't jump. Tap (or press Space) to flip gravity and fall up to the ceiling, then tap again to fall back down. Avoid spikes and gaps, and grab the gems!</p>
+                <button class="btn" id="startBtn">🔃 Run</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Run again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap or press Space to flip. You can only flip while standing on the floor or ceiling.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Gravity Flip: you can't jump, but you can flip gravity and run on the ceiling. Dodge spikes and gaps, grab gems.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "gravityflipBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CW = 40, TOP = 70, BOT = H - 70, PS = 32;
+        const STARS = Array.from({ length: 70 }, (_, i) => ({ x: Math.random() * 1600, y: Math.random() * 440, z: 0.1 + Math.random() * 0.4, r: Math.random() * 1.6 + 0.4 }));
+        let cols, off, speed, p, dist, gems, state = "ready", t = 0, deadT = 0, parts = Kit.particles(), hue = 0, flash = 0;
+        Kit.stat("best", Kit.best(BEST));
+        // a column: f = floor solid, c = ceiling solid, fs / cs = spikes on floor / ceiling, g = gem (0 none, 1 low, -1 high)
+        const SAFE = () => ({ f: 1, c: 1, fs: 0, cs: 0, g: 0 });
+        function pattern() {
+            const lvl = Math.min(1, dist / 3000), out = [], r = Math.random(), n = 2 + Math.floor(Math.random() * 2 + lvl * 2);
+            const pick = ["fgap", "cgap", "fspk", "cspk", "both", "gem"][Math.floor(Math.random() * (lvl > 0.3 ? 6 : 5))];
+            for (let i = 0; i < 5 - Math.floor(lvl * 2); i++) out.push(SAFE());
+            for (let i = 0; i < n; i++) { const c = SAFE();
+                if (pick === "fgap") c.f = 0; if (pick === "cgap") c.c = 0; if (pick === "fspk") c.fs = 1; if (pick === "cspk") c.cs = 1;
+                if (pick === "both") { if (i < n / 2) c.fs = 1; else c.cs = 1; }
+                if (pick === "gem") c.g = Math.random() < 0.5 ? 1 : -1;
+                out.push(c); }
+            if (pick !== "gem" && Math.random() < 0.5) { const c = out[Math.floor(out.length / 2)]; c.g = pick.startsWith("f") ? -1 : 1; }
+            return out;
+        }
+        function reset() { cols = []; for (let i = 0; i < 30; i++) cols.push(SAFE()); dist = 0; while (cols.length < 60) cols.push(...pattern()); off = 0; speed = 260; gems = 0; p = { y: BOT - PS, vy: 0, dir: 1, ground: true, rot: 0 }; deadT = 0; Kit.stat("dist", "0 m"); Kit.stat("gems", 0); }
+        function start() { reset(); state = "play"; Kit.hide("start"); Kit.hide("over"); }
+        function flip() { if (state === "ready") return start(); if (state !== "play" || !p.ground) return; p.dir = -p.dir; p.ground = false; p.vy = 0; flash = 0.15; beep(p.dir > 0 ? 400 : 700, 0.06, "triangle", 0.04, p.dir > 0 ? -200 : 200); }
+        function colAt(x) { return cols[Math.floor((x + off) / CW)] || SAFE(); }
+        function die(why) { if (state !== "play") return; state = "dead"; deadT = 1.2; parts.burst(140, p.y + PS / 2, "#2ee6c9", 30, 5); tune([500, 350, 200], 0.1, "sawtooth", 0.04);
+            const total = Math.floor(dist) + gems * 25; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${why}<br>${Math.floor(dist)} m + ${gems} 💎 × 25 = <b>${total}</b>`; }
+        function update(dt) {
+            speed = Math.min(470, 260 + dist * 0.06); off += speed * dt; dist += speed * dt / 20;
+            while (off >= CW) { off -= CW; cols.shift(); dist; if (cols.length < 50) cols.push(...pattern()); }
+            const g = 2600 * p.dir; p.vy += g * dt; p.y += p.vy * dt; p.rot += (p.dir > 0 ? 0 : Math.PI - p.rot) * 0; 
+            const x0 = 140 - PS / 2 + 3, x1 = 140 + PS / 2 - 3, cA = colAt(x0), cB = colAt(x1);
+            p.ground = false;
+            if (p.dir > 0 && p.y + PS >= BOT && (cA.f || cB.f) && p.y + PS < BOT + 30) { p.y = BOT - PS; p.vy = 0; p.ground = true; }
+            if (p.dir < 0 && p.y <= TOP && (cA.c || cB.c) && p.y > TOP - 30) { p.y = TOP; p.vy = 0; p.ground = true; }
+            if (p.y > H + 40 || p.y < -60) die(T("You fell into space!", "נפלתם לחלל!"));
+            const cm = colAt(140);
+            if (cm.fs && p.y + PS > BOT - 18) die(T("Ouch! Spikes!", "אאוץ'! קוצים!")); if (cm.cs && p.y < TOP + 18) die(T("Ouch! Spikes!", "אאוץ'! קוצים!"));
+            const ci = Math.floor((140 + off) / CW); const c = cols[ci];
+            if (c && c.g) { const gy = c.g > 0 ? BOT - 50 : TOP + 50; if (Math.abs(p.y + PS / 2 - gy) < 34) { c.g = 0; gems++; Kit.stat("gems", gems); parts.burst(140, gy, "#ffc94d", 12, 3); beep(1200 + gems * 20, 0.06, "triangle", 0.04); } }
+            Kit.stat("dist", Math.floor(dist) + " m");
+        }
+        function draw() {
+            hue = (hue + 0.1) % 360; const bg = ctx.createLinearGradient(0, 0, W, H); bg.addColorStop(0, `hsl(${250 + Math.sin(t * 0.2) * 20},45%,14%)`); bg.addColorStop(1, `hsl(${200 + Math.sin(t * 0.2) * 20},50%,10%)`); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+            const scroll = (dist || 0) * 20;
+            for (const st of STARS) { const x = ((st.x - scroll * st.z) % 1600 + 1600) % 1600 - 400; if (x < -5 || x > W + 5) continue; ctx.fillStyle = `rgba(255,255,255,${0.3 + st.z})`; ctx.beginPath(); ctx.arc(x, st.y, st.r, 0, 7); ctx.fill(); }
+            const px = ((900 - scroll * 0.05) % 1400 + 1400) % 1400 - 200; ctx.fillStyle = "#ff8a3d55"; ctx.beginPath(); ctx.arc(px, H / 2, 60, 0, 7); ctx.fill(); ctx.strokeStyle = "#ffd0ad44"; ctx.lineWidth = 6; ctx.beginPath(); ctx.ellipse(px, H / 2, 100, 18, -0.3, 0, 7); ctx.stroke();
+            const mx = ((300 - scroll * 0.12) % 1100 + 1100) % 1100 - 100; ctx.fillStyle = "#7c5cff44"; ctx.beginPath(); ctx.arc(mx, H * 0.35, 26, 0, 7); ctx.fill();
+            if (!cols) { Kit.text(ctx, "🔃", W / 2, H / 2, 90); return; }
+            for (let i = 0; i < Math.ceil(W / CW) + 2; i++) { const c = cols[i]; if (!c) continue; const x = i * CW - off;
+                if (c.f) { ctx.fillStyle = "#2ee6c9"; ctx.fillRect(x, BOT, CW + 1, 4); ctx.fillStyle = "#1a6a6a"; ctx.fillRect(x, BOT + 4, CW + 1, H - BOT); }
+                if (c.c) { ctx.fillStyle = "#ff4dd2"; ctx.fillRect(x, TOP - 4, CW + 1, 4); ctx.fillStyle = "#6a1a5a"; ctx.fillRect(x, 0, CW + 1, TOP - 4); }
+                if (c.fs) { ctx.fillStyle = "#fff"; for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.moveTo(x + k * 20, BOT); ctx.lineTo(x + k * 20 + 10, BOT - 18); ctx.lineTo(x + k * 20 + 20, BOT); ctx.fill(); } }
+                if (c.cs) { ctx.fillStyle = "#fff"; for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.moveTo(x + k * 20, TOP); ctx.lineTo(x + k * 20 + 10, TOP + 18); ctx.lineTo(x + k * 20 + 20, TOP); ctx.fill(); } }
+                if (c.g) { const gy = c.g > 0 ? BOT - 50 : TOP + 50, s = 10 + Math.sin(t * 6 + i) * 1.5; ctx.fillStyle = "#ffc94d"; ctx.beginPath(); ctx.moveTo(x + CW / 2, gy - s); ctx.lineTo(x + CW / 2 + s * 0.8, gy); ctx.lineTo(x + CW / 2, gy + s); ctx.lineTo(x + CW / 2 - s * 0.8, gy); ctx.fill(); }
+            }
+            if (state !== "dead" || deadT > 1) {
+                ctx.save(); ctx.translate(140, p.y + PS / 2); if (p.dir < 0) ctx.scale(1, -1);
+                const sq = p.ground ? 1 : 0.9; ctx.scale(1 / sq, sq);
+                ctx.fillStyle = "#fff"; Kit.rr(ctx, -PS / 2, -PS / 2, PS, PS, 7); ctx.fill();
+                ctx.shadowColor = "#2ee6c9"; ctx.shadowBlur = 16; ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#0b0d1a"; Kit.rr(ctx, -2, -9, 16, 10, 4); ctx.fill(); ctx.fillStyle = "#2ee6c9"; ctx.fillRect(1, -6, 4, 4); ctx.fillRect(8, -6, 4, 4); ctx.fillStyle = "#ff4dd2"; ctx.fillRect(-3, -PS / 2 - 6, 3, 6); ctx.beginPath(); ctx.arc(-1.5, -PS / 2 - 7, 3, 0, 7); ctx.fill();
+                const leg = p.ground ? Math.sin(t * 22) * 4 : 0; ctx.fillStyle = "#fff"; ctx.fillRect(-8 + leg, PS / 2 - 2, 5, 6); ctx.fillRect(3 - leg, PS / 2 - 2, 5, 6);
+                ctx.restore();
+                if (!p.ground) { ctx.fillStyle = "#ffffff22"; for (let k = 1; k < 4; k++) ctx.fillRect(140 - PS / 2 - k * 10, p.y + 4, 6, PS - 8); }
+            }
+            parts.draw(ctx);
+            if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, W, H); }
+            if (state === "play" && dist < 30) Kit.text(ctx, T("Tap / Space to flip gravity", "הקשה / רווח כדי להפוך את כוח המשיכה"), W / 2, H / 2, 20, "#ffffffcc");
+        }
+        cv.addEventListener("pointerdown", (e) => { e.preventDefault(); flip(); });
+        Kit.onKeys({ Space: "flip", ArrowUp: "flip", ArrowDown: "flip", KeyW: "flip", KeyS: "flip", Enter: "enter" }, (a) => { if (a === "enter") { if (state !== "play") start(); } else flip(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (flash > 0) flash -= dt; if (state === "play") update(dt); parts.update(dt); if (state === "dead") { deadT -= dt; if (deadT <= 0) { state = "over"; Kit.show("over"); } } draw(); }).start();
+        if (window.__test) window.__test.gf = { get s() { return { state, dist: Math.floor(dist || 0), gems, ground: p && p.ground, dir: p && p.dir }; }, flip, ahead() { const out = []; for (let k = 0; k < 6; k++) out.push(colAt(140 + k * CW + 20)); return out; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Gravity Flip</h2><p>A one-button runner with a twist: there's no jump button. Instead, every tap reverses gravity, so your little robot falls upwards onto the ceiling or back down to the floor. The track scrolls faster and faster, with gaps to fall through, rows of spikes on both sides and golden gems to collect. Your score is the distance you run plus 25 for every gem.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space / ↑ / ↓</td><td>Flip gravity</td></tr><tr><td>Enter</td><td>Start</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>You can only flip when you're touching the floor or ceiling, so plan one flip ahead.</li><li>Flip early for gaps: falling across the screen takes a moment.</li><li>Gems sit close to one side. Flip towards them, then flip back.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Gravity Flip</h3><p>Gravity Flip is about <b>timing your fall</b>. Unlike a jump, a flip doesn't happen instantly: the robot has to fall the whole height of the track. That means you need to flip a little before the danger, not when you reach it.</p><p>Read the track two obstacles ahead. A gap in the floor means you must be on the ceiling as you pass, and a row of spikes on the ceiling means you must be on the floor. When both kinds come close together, you'll need two quick flips.</p><p>You can't flip in mid-air, so don't panic-tap. Each tap only counts once you've landed, and a wasted tap can leave you on the wrong side.</p><p>Gems are worth 25 metres each. They usually sit on the opposite side from the danger, so collecting them is often the safe choice anyway.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/DinoGame/dinogame">Dino Run</a><a href="/Noametry/noametry">Noametry</a><a href="/NeonSlope/neonslope">Neon Slope</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Make Ten: a fast mental-maths game. Drag a box around numbers that add up to exactly 10 to clear them before the two-minute timer runs out. Free in your browser.">
+    <title>Make Ten · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style>.mtbar{display:flex;justify-content:center;margin:10px auto 0}.mtbar .ghost{background:#262a4d}</style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Make <span>Ten</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="720" height="530"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Make Ten</h2>
+                <p id="startText">Drag a box around apples whose numbers add up to exactly 10 and they disappear. Bigger groups score more, and quick clears in a row build a combo. You have 2 minutes!</p>
+                <button class="btn" id="startBtn">🍎 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag across the apples. The box turns green when it adds up to 10.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Make Ten: drag a box around numbers that add up to exactly 10 to clear them. Two minutes on the clock.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "maketenBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = 12, ROWS = 8, CS = 56, OX = (W - COLS * CS) / 2, OY = 66, TIME = 120;
+        let g, score, time, state = "ready", drag = null, pops = [], t = 0, shake = 0, combo = 0, lastClear = 0, hint = null, hintT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function fill() { g = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 1 + Math.floor(Math.random() * 9))); }
+        function start() { fill(); score = 0; time = TIME; state = "play"; combo = 0; pops = []; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const cell = (p) => ({ x: Math.max(0, Math.min(COLS - 1, Math.floor((p.x - OX) / CS))), y: Math.max(0, Math.min(ROWS - 1, Math.floor((p.y - OY) / CS))) });
+        function box(d) { return { x0: Math.min(d.a.x, d.b.x), x1: Math.max(d.a.x, d.b.x), y0: Math.min(d.a.y, d.b.y), y1: Math.max(d.a.y, d.b.y) }; }
+        function sumBox(b) { let s = 0, n = 0; for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) if (g[y][x]) { s += g[y][x]; n++; } return [s, n]; }
+        function findMove() { for (let y0 = 0; y0 < ROWS; y0++) for (let x0 = 0; x0 < COLS; x0++) for (let y1 = y0; y1 < ROWS; y1++) for (let x1 = x0; x1 < COLS; x1++) { const [s, n] = sumBox({ x0, x1, y0, y1 }); if (s === 10 && n) return { x0, x1, y0, y1 }; if (s > 10) break; } return null; }
+        function release() {
+            if (!drag) return; const b = box(drag); drag = null; const [s, n] = sumBox(b);
+            if (s === 10 && n) {
+                const now = performance.now(); combo = now - lastClear < 2500 ? combo + 1 : 1; lastClear = now;
+                const pts = n * (n >= 4 ? 2 : 1) * Math.min(3, combo); score += pts; Kit.stat("score", score);
+                for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) if (g[y][x]) { pops.push({ x: OX + (x + 0.5) * CS, y: OY + (y + 0.5) * CS, v: g[y][x], a: 1, vy: -2 - Math.random() * 2, vx: (Math.random() - 0.5) * 3 }); g[y][x] = 0; }
+                tune([660 + combo * 40, 880 + combo * 40], 0.05, "triangle", 0.04); hint = null;
+                if (!findMove()) { // board stuck: refill empty cells
+                    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!g[y][x]) g[y][x] = 1 + Math.floor(Math.random() * 9);
+                    time = Math.min(TIME, time + 10); pops.push({ x: W / 2, y: H / 2, txt: T("New numbers! +10s", "מספרים חדשים! +10 שנ׳"), a: 1.5, vy: -0.5, vx: 0 }); }
+            } else if (n > 1) { shake = 0.3; beep(150, 0.08, "square", 0.03); }
+        }
+        function draw() {
+            const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#fff3e0"); bg.addColorStop(1, "#ffe0c2"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+            if (!g) { Kit.text(ctx, "🔟", W / 2, H / 2, 100); return; }
+            const sx = shake > 0 ? Math.sin(t * 80) * 5 * shake : 0;
+            ctx.save(); ctx.translate(sx, 0);
+            const b = drag ? box(drag) : null, [s] = b ? sumBox(b) : [0];
+            for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+                const v = g[y][x], cx = OX + (x + 0.5) * CS, cy = OY + (y + 0.5) * CS; if (!v) continue;
+                const inB = b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1, inH = hint && x >= hint.x0 && x <= hint.x1 && y >= hint.y0 && y <= hint.y1 && Math.sin(t * 8) > 0;
+                ctx.fillStyle = inB ? (s === 10 ? "#2ee6c9" : s > 10 ? "#ff6b81" : "#ffd36b") : inH ? "#ffe066" : "#ff7a59";
+                ctx.beginPath(); ctx.arc(cx, cy + 2, CS * 0.42, 0, 7); ctx.fill();
+                ctx.fillStyle = "#ffffff55"; ctx.beginPath(); ctx.ellipse(cx - 8, cy - 9, 9, 6, -0.5, 0, 7); ctx.fill();
+                ctx.fillStyle = "#3a8a2a"; ctx.fillRect(cx - 1.5, cy - CS * 0.46, 3, 8); ctx.fillStyle = "#57d164"; ctx.beginPath(); ctx.ellipse(cx + 6, cy - CS * 0.42, 6, 3, -0.4, 0, 7); ctx.fill();
+                Kit.text(ctx, String(v), cx, cy + 4, 24, "#fff");
+            }
+            if (b) { ctx.strokeStyle = s === 10 ? "#14a88f" : s > 10 ? "#e0314d" : "#b8860b"; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); ctx.strokeRect(OX + b.x0 * CS + 2, OY + b.y0 * CS + 2, (b.x1 - b.x0 + 1) * CS - 4, (b.y1 - b.y0 + 1) * CS - 4); ctx.setLineDash([]);
+                Kit.text(ctx, `= ${s}`, Math.min(W - 40, OX + (b.x1 + 1) * CS + 4), OY + b.y0 * CS + 4, 20, s === 10 ? "#14a88f" : s > 10 ? "#e0314d" : "#8a6a00", "left"); }
+            ctx.restore();
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); if (p.txt) Kit.text(ctx, p.txt, p.x, p.y, 28, "#e05a2a"); else { ctx.fillStyle = "#ff7a59"; ctx.beginPath(); ctx.arc(p.x, p.y, 16 * p.a, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
+            // timer bar
+            ctx.fillStyle = "#0000001a"; Kit.rr(ctx, OX, 22, COLS * CS, 14, 7); ctx.fill();
+            ctx.fillStyle = time < 15 ? "#e0314d" : "#ff7a59"; Kit.rr(ctx, OX, 22, COLS * CS * Math.max(0, time / TIME), 14, 7); ctx.fill();
+            Kit.text(ctx, `${Math.ceil(time)}s`, OX + COLS * CS, 50, 16, "#8a4a2a", "right");
+            if (combo > 1 && performance.now() - lastClear < 2500) Kit.text(ctx, `${T("Combo", "קומבו")} x${Math.min(3, combo)}!`, OX, 50, 16, "#e05a2a", "left");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); const c = cell(Kit.point(cv, e)); drag = { a: c, b: c }; });
+        cv.addEventListener("pointermove", (e) => { if (drag) drag.b = cell(Kit.point(cv, e)); });
+        cv.addEventListener("pointerup", release); cv.addEventListener("pointercancel", () => (drag = null));
+        Kit.onKeys({ Enter: "enter", KeyH: "hint" }, (a) => { if (a === "enter" && state !== "play") start(); if (a === "hint") showHint(); });
+        function showHint() { if (state !== "play" || hintT > 0) return; hint = findMove(); hintT = 1; time = Math.max(1, time - 5); }
+        const bar = document.createElement("div"); bar.className = "mtbar"; bar.innerHTML = `<button class="btn ghost" id="hintBtn">💡 Hint (-5s)</button>`; cv.closest(".playwrap").after(bar); $("hintBtn").onclick = showHint;
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => {
+            t += dt; if (shake > 0) shake -= dt; if (hintT > 0) hintT -= dt / 3;
+            for (const p of pops) { p.x += p.vx; p.y += p.vy; p.vy += p.txt ? 0 : 0.25; p.a -= dt * 1.5; } pops = pops.filter((p) => p.a > 0);
+            if (state === "play") { time -= dt; if (time <= 0) { time = 0; state = "over"; drag = null; Kit.save(score); Kit.setBest(BEST, score); tune([784, 659, 523], 0.12, "triangle", 0.05); $("overText").innerHTML = `${T("Time's up!", "הזמן נגמר!")} ${score} ${T("points", "נקודות")}`; Kit.show("over"); } }
+            draw();
+        }).start();
+        if (window.__test) window.__test.mt = { get s() { return { state, score, time: Math.round(time) }; }, auto(n) { let c = 0; for (let i = 0; i < n; i++) { const m = findMove(); if (!m) break; drag = { a: { x: m.x0, y: m.y0 }, b: { x: m.x1, y: m.y1 } }; release(); c++; } return c; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Make Ten</h2><p>A quick-fire mental maths game played on a field of numbered apples. Drag a rectangle around any group of apples; if their numbers add up to exactly ten, they pop and you score a point for each one. Groups of four or more score double, and clearing again within a couple of seconds builds a combo. Gaps left by cleared apples don't count, so you can reach across empty spaces to join numbers far apart. If the board runs out of possible tens, it refills and you get ten extra seconds.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Draw a box</td></tr><tr><td>H / 💡 Hint</td><td>Show a move (costs 5 seconds)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look for easy pairs first: 9+1, 8+2, 7+3, 6+4, 5+5.</li><li>Empty spaces don't count, so a long box can join numbers that are far apart.</li><li>Groups of four or more numbers score double.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Make Ten</h3><p>Make Ten trains a skill called <b>number bonds</b>: knowing instantly which numbers make ten. If 7 and 3 jump out at you together, you'll be fast at this game, and at mental maths in general.</p><p>Start each game by grabbing pairs, which are quick and easy to see. As the board empties, the gaps make it possible to box together numbers that were far apart, and three- or four-number groups become easier to find.</p><p>Bigger groups are worth more. A box with 1+2+3+4 clears four apples for double points, while 9+1 only clears two. When you have a choice, go for the bigger group.</p><p>Keep a rhythm going for combos. The combo resets if you pause for more than a couple of seconds, so it pays to scan for your next ten while you're still dragging this one.</p><p>Want more speed with numbers? Read <a href="/articles/mental-math-tricks">mental math tricks</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/Sudoku/sudoku">Sudoku</a><a href="/Game2048/2048">2048</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

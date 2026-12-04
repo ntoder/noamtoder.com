@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Color Flood: a colourful strategy puzzle. Change your colour to grow from the corner and fill the whole board within the move limit. Free in your browser.">
+    <title>Color Flood · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Color <span>Flood</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1</b><small>Level</small></div><div class="stat"><b id="left">0</b><small>Moves left</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Color Flood</h2>
+                <p id="startText">You own the 🚩 corner. Each time you pick a colour, your area changes to that colour and swallows every touching square of the same colour. Fill the whole board before the moves run out!</p>
+                <button class="btn" id="startBtn">🌊 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a colour button, tap a square of that colour, or press 1 to 6.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Color Flood: you own the top-left corner. Pick colours to flood the whole board before you run out of moves.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "colorfloodBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLORS = ["#ff4d6d", "#ffc94d", "#2ee6c9", "#5c8bff", "#b26bff", "#ff8a3d"];
+        const LVS = [[8, 4], [9, 4], [10, 5], [10, 5], [11, 5], [12, 5], [12, 6], [13, 6], [14, 6], [14, 6]];
+        let N, K, g, own, left, limit, lv = 0, score = 0, state = "ready", wave = [], winT = 0, t = 0, failT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const BOARD = 440, BX = (W - BOARD) / 2, BY = 64;
+        function region(grid) { const c = grid[0][0], seen = new Set(["0,0"]), q = [[0, 0]]; while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = x + dx, b = y + dy, k = a + "," + b; if (a >= 0 && b >= 0 && a < N && b < N && !seen.has(k) && grid[b][a] === c) { seen.add(k); q.push([a, b]); } } } return seen; }
+        function paint(grid, c) { const r = region(grid); for (const k of r) { const [x, y] = k.split(",").map(Number); grid[y][x] = c; } return region(grid); }
+        function greedy(grid) { const gg = grid.map((r) => r.slice()); let m = 0; while (region(gg).size < N * N && m < 99) { let best = -1, bc = 0; for (let c = 0; c < K; c++) { if (c === gg[0][0]) continue; const tmp = gg.map((r) => r.slice()); const s = paint(tmp, c).size; if (s > best) { best = s; bc = c; } } paint(gg, bc); m++; } return m; }
+        function load(i) {
+            lv = i; [N, K] = LVS[Math.min(i, LVS.length - 1)];
+            g = Array.from({ length: N }, () => Array.from({ length: N }, () => Math.floor(Math.random() * K)));
+            own = region(g); limit = greedy(g) + (i < 3 ? 2 : i < 6 ? 1 : 0); left = limit; state = "play"; winT = 0; failT = 0; wave = [];
+            Kit.stat("level", i + 1); Kit.stat("left", left);
+        }
+        function start() { Kit.hide("start"); Kit.hide("over"); score = 0; Kit.stat("score", 0); load(0); }
+        function pick(c) {
+            if (state !== "play" || winT || failT || c === g[0][0] || c >= K) return;
+            const before = own; own = paint(g, c); left--; Kit.stat("left", left);
+            const added = [...own].filter((k) => !before.has(k)); for (const k of added) { const [x, y] = k.split(",").map(Number); wave.push({ x, y, d: (x + y) * 0.03, a: 1 }); }
+            beep(300 + c * 80, 0.07, "triangle", 0.04);
+            if (own.size === N * N) { const pts = 100 + left * 50; score += pts; Kit.stat("score", score); winT = 1.6; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); Kit.save(score); Kit.setBest(BEST, score); }
+            else if (left <= 0) { failT = 1.8; tune([392, 330, 262], 0.15, "sawtooth", 0.04); }
+        }
+        const pal = () => { const s = 56, gap = 12, w = K * s + (K - 1) * gap, x0 = (W - w) / 2, y = BY + BOARD + 22; return Array.from({ length: K }, (_, i) => ({ x: x0 + i * (s + gap), y, s })); };
+        function draw() {
+            ctx.fillStyle = "#12152b"; ctx.fillRect(0, 0, W, H);
+            if (!g) { Kit.text(ctx, "🌊", W / 2, H / 2, 100); return; }
+            const cs = BOARD / N;
+            for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = COLORS[g[y][x]]; ctx.fillRect(BX + x * cs, BY + y * cs, cs + 0.5, cs + 0.5); }
+            for (const w of wave) { if (w.d > 0) continue; ctx.fillStyle = `rgba(255,255,255,${w.a * 0.6})`; ctx.fillRect(BX + w.x * cs, BY + w.y * cs, cs, cs); }
+            // outline your area
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.beginPath();
+            for (const k of own) { const [x, y] = k.split(",").map(Number), px = BX + x * cs, py = BY + y * cs;
+                if (!own.has(x + "," + (y - 1))) { ctx.moveTo(px, py); ctx.lineTo(px + cs, py); } if (!own.has(x + "," + (y + 1))) { ctx.moveTo(px, py + cs); ctx.lineTo(px + cs, py + cs); }
+                if (!own.has(x - 1 + "," + y)) { ctx.moveTo(px, py); ctx.lineTo(px, py + cs); } if (!own.has(x + 1 + "," + y)) { ctx.moveTo(px + cs, py); ctx.lineTo(px + cs, py + cs); } }
+            ctx.stroke();
+            ctx.fillStyle = "#fff"; ctx.font = `${cs * 0.6}px serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("🚩", BX + cs / 2, BY + cs / 2);
+            for (const [i, p] of pal().entries()) { const cur = i === g[0][0]; ctx.globalAlpha = cur ? 0.35 : 1; ctx.fillStyle = COLORS[i]; Kit.rr(ctx, p.x, p.y, p.s, p.s, 14); ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = "#ffffff55"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, String(i + 1), p.x + p.s / 2, p.y + p.s / 2, 18, "#0b0d1acc"); }
+            Kit.text(ctx, `${T("Level", "שלב")} ${lv + 1}`, 24, 34, 20, "#eef0ff", "left");
+            Kit.text(ctx, `${Math.round(own.size / (N * N) * 100)}%`, W - 24, 34, 20, "#2ee6c9", "right");
+            Kit.text(ctx, winT ? T("Flooded! 🌊", "הוצף! 🌊") : failT ? T("Out of moves!", "נגמרו המהלכים!") : `${left} ${T("moves left", "מהלכים נשארו")}`, W / 2, 34, 20, winT ? "#2ee6c9" : failT || left <= 2 ? "#ff4d6d" : "#eef0ff");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e);
+            for (const [i, q] of pal().entries()) if (p.x >= q.x && p.x <= q.x + q.s && p.y >= q.y && p.y <= q.y + q.s) return pick(i);
+            const cs = BOARD / N, x = Math.floor((p.x - BX) / cs), y = Math.floor((p.y - BY) / cs); if (g && x >= 0 && y >= 0 && x < N && y < N) pick(g[y][x]); });
+        Kit.onKeys({ Digit1: "0", Digit2: "1", Digit3: "2", Digit4: "3", Digit5: "4", Digit6: "5", Enter: "enter" }, (a) => { if (a === "enter") { if (state !== "play") start(); } else pick(+a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => {
+            t += dt; for (const w of wave) { if (w.d > 0) w.d -= dt; else w.a -= dt * 2.5; } wave = wave.filter((w) => w.a > 0);
+            if (winT) { winT -= dt; if (winT <= 0) { winT = 0; load(lv + 1); } }
+            if (failT) { failT -= dt; if (failT <= 0) { failT = 0; state = "over"; $("overText").innerHTML = `${T("You reached level", "הגעתם לשלב")} ${lv + 1} · ${score} ${T("points", "נקודות")}`; Kit.show("over"); } }
+            draw();
+        }).start();
+        if (window.__test) window.__test.cf = { get s() { return { state, lv, left, limit, own: own && own.size, N }; }, load, pick, solve() { while (state === "play" && !winT && !failT) { let best = -1, bc = 0; for (let c = 0; c < K; c++) { if (c === g[0][0]) continue; const tmp = g.map((r) => r.slice()); const s = paint(tmp, c).size; if (s > best) { best = s; bc = c; } } pick(bc); } return { winT, failT }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Color Flood</h2><p>A simple-looking strategy puzzle. The board is a patchwork of coloured squares. You own the area in the top-left corner. Choosing a colour paints your whole area that colour, so it joins up with every neighbouring square of the same colour and grows. You have a limited number of moves to flood the entire board. Boards get bigger and use more colours as you go, and the move limit gets tighter.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a colour</td><td>Change your area to that colour</td></tr><tr><td>1 to 6</td><td>Pick a colour with the keyboard</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Pick the colour that grabs the most squares, but also think about what it opens up next.</li><li>Head for the middle of the board early. From there you touch more colours.</li><li>Leftover moves give bonus points.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Color Flood</h3><p>Color Flood looks like a game of luck, but it's really about planning two moves ahead. Every move grows your area, and the colours along your border decide what you can grab next.</p><p>A good starting habit is to <b>grow towards the centre</b>. A blob in the corner only touches a few squares; a blob that reaches the middle touches squares in every direction, so each later move grabs more.</p><p>The obvious move, the colour that grabs the most squares right now, is often right, but not always. Sometimes a smaller move opens a path into a big patch of another colour. Look at what will be on your border after the move.</p><p>Near the end, count the colours that are left. If only a few patches of one colour remain, pick it once and they're all gone. On harder levels the move limit is very tight, so every move needs to count.</p><p>Flood-fill, the trick that spreads colour across touching squares, is the same algorithm used by the paint bucket in drawing apps. Read <a href="/articles/colour-mixing-for-pixel-art">colour mixing for pixel art</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/LightsOut/lightsout">Lights Out</a><a href="/PaintTerritory/paintterritory">Paint Territory</a><a href="/WaterSort/watersort">Water Sort</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

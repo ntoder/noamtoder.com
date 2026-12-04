@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Paper Plane: a one-button gliding game. Dive to build speed, climb to spend it, and fly through rings over the rooftops. Free to play in your browser.">
+    <title>Paper Plane · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Paper <span>Plane</span></h1>
+        <div class="stats"><div class="stat"><b id="dist">0 m</b><small>Distance</small></div><div class="stat"><b id="score">0</b><small>Rings</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="800" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Paper Plane</h2>
+                <p id="startText">Hold the screen (or Space) to pull up. Let go to dive. Diving makes you faster, climbing makes you slower. Climb too long and you stall! Fly through rings for points and speed. Don't touch the roofs, birds or kites.</p>
+                <button class="btn" id="startBtn">✈️ Fly</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Crash landing!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Fly again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">One button: hold to climb, release to dive. Watch your speed bar in the corner.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Paper Plane: hold to pull up, let go to dive. Diving builds speed, climbing uses it up. Fly through rings, dodge rooftops and birds.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "paperplaneBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let p, cam = 0, objs, clouds = Array.from({ length: 9 }, (_, i) => ({ x: i * 160, y: 40 + (i * 53) % 220, s: 0.6 + (i % 3) * 0.3, z: 0.3 })), rings, score, dist, state = "ready", hold = false, t = 0, deadT = 0, parts = Kit.particles(), combo = 0, msg = null;
+        Kit.stat("best", Kit.best(BEST));
+        function reset() {
+            p = { x: 160, y: H * 0.4, a: 0, v: 260 }; cam = 0; objs = []; rings = []; score = 0; dist = 0; combo = 0; deadT = 0; msg = null;
+            clouds = Array.from({ length: 9 }, (_, i) => ({ x: i * 160 + Math.random() * 80, y: 40 + Math.random() * 220, s: 0.6 + Math.random() * 0.8, z: 0.2 + Math.random() * 0.4 }));
+            for (let x = 500; x < 2200; x += 260) spawn(x);
+            Kit.stat("score", 0); Kit.stat("dist", "0 m");
+        }
+        function spawn(x) {
+            const diff = Math.min(1, dist / 4000), r = Math.random();
+            if (r < 0.55) { const h = 70 + Math.random() * (120 + diff * 140); objs.push({ k: "house", x, w: 90 + Math.random() * 60, h, c: ["#ff8a6a", "#ffc46b", "#8ac6ff", "#b39cff"][Math.floor(Math.random() * 4)] }); }
+            else if (r < 0.8 || dist < 250) objs.push({ k: "bird", x: x + 60, y: 80 + Math.random() * (H - 280), ph: Math.random() * 6 });
+            else { const y = 60 + Math.random() * 90; objs.push({ k: "kite", x: x + 40, y, c: ["#ff4d6d", "#2ee6c9", "#ffc94d"][Math.floor(Math.random() * 3)] }); }
+            if (Math.random() < 0.75) rings.push({ x: x + 130, y: 90 + Math.random() * (H - 300), got: false, gold: Math.random() < 0.18 });
+        }
+        function start() { reset(); state = "play"; Kit.hide("start"); Kit.hide("over"); }
+        function crash(why) {
+            if (state !== "play") return; state = "dead"; deadT = 1.4; parts.burst(p.x - cam, p.y, "#ffffff", 26, 5); tune([440, 330, 220], 0.12, "sawtooth", 0.04);
+            const total = score + Math.floor(dist / 10); Kit.save(total); Kit.setBest(BEST, total);
+            $("overText").innerHTML = `${why}<br>${Math.floor(dist)} m · ${score} ${T("ring points", "נקודות טבעות")} · <b>${total}</b> ${T("total", "סה״כ")}`;
+        }
+        function update(dt) {
+            // pitch
+            const target = hold ? -0.75 : dist < 40 ? 0.08 : 0.55; p.a += (target - p.a) * Math.min(1, dt * (hold ? 3.2 : 2.2));
+            // energy: diving speeds up, climbing slows down
+            p.v += Math.sin(p.a) * (p.a < 0 ? 300 : 420) * dt - (p.v - 260) * 0.45 * dt; p.v = Math.max(90, Math.min(620, p.v));
+            if (p.v < 125 && hold) { p.a += dt * 3; if (!msg || msg.k !== "stall") msg = { k: "stall", t: 1, s: T("Stall! Let go to dive", "איבוד מהירות! שחררו כדי לצלול") }; }
+            p.x += Math.cos(p.a) * p.v * dt; p.y += Math.sin(p.a) * p.v * dt + 18 * dt;
+            dist = (p.x - 160) / 6; cam = p.x - 220;
+            if (p.y < 10) { p.y = 10; p.a = Math.max(p.a, 0.1); }
+            if (p.y > H - 40) crash(T("You hit the ground!", "נחתתם על הקרקע!"));
+            const last = Math.max(...objs.map((o) => o.x), 0); if (last < p.x + W + 200) spawn(last + 220 + Math.random() * 120 - Math.min(80, dist / 60));
+            objs = objs.filter((o) => o.x > cam - 200); rings = rings.filter((r) => r.x > cam - 100);
+            for (const o of objs) {
+                if (o.k === "house" && p.x > o.x - 10 && p.x < o.x + o.w + 10 && p.y > H - 40 - o.h - (p.x > o.x + 10 && p.x < o.x + o.w - 10 ? 34 : 0)) crash(T("Bonk! You hit a roof.", "בום! פגעתם בגג."));
+                if (o.k === "bird") { o.y += Math.sin(t * 2 + o.ph) * 0.6; o.x -= 40 * dt; if (Math.hypot(p.x - o.x, p.y - o.y) < 21) crash(T("A bird got in the way!", "ציפור נכנסה לכם בדרך!")); }
+                if (o.k === "kite" && Math.hypot(p.x - o.x, p.y - o.y) < 24) crash(T("Tangled in a kite!", "הסתבכתם בעפיפון!"));
+                if (o.k === "kite") { const sx = o.x + 140, sy = H - 40; const tt = (p.x - o.x) / (sx - o.x); if (tt > 0 && tt < 1 && Math.abs(p.y - (o.y + (sy - o.y) * tt)) < 6) crash(T("Tangled in a kite string!", "הסתבכתם בחוט של עפיפון!")); }
+            }
+            for (const r of rings) if (!r.got && Math.abs(p.x - r.x) < 14 && Math.abs(p.y - r.y) < 34) {
+                r.got = true; combo++; const pts = (r.gold ? 50 : 10) * Math.min(5, combo); score += pts; p.v = Math.min(620, p.v + 60); Kit.stat("score", score);
+                parts.burst(r.x - cam, r.y, r.gold ? "#ffc94d" : "#2ee6c9", 16, 3); beep(r.gold ? 1320 : 880 + combo * 40, 0.08, "triangle", 0.04);
+                msg = { k: "ring", t: 0.9, s: `+${pts}${combo > 1 ? `  x${Math.min(5, combo)}` : ""}` };
+            } else if (!r.got && r.x < p.x - 30 && !r.missed) { r.missed = true; combo = 0; }
+            Kit.stat("dist", Math.floor(dist) + " m");
+        }
+        function plane(x, y, a) {
+            ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+            ctx.fillStyle = "#0b0d1a22"; ctx.beginPath(); ctx.moveTo(30, 6); ctx.lineTo(-22, -4); ctx.lineTo(-16, 14); ctx.fill();
+            ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(28, 0); ctx.lineTo(-24, -14); ctx.lineTo(-14, 0); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#dfe6f5"; ctx.beginPath(); ctx.moveTo(28, 0); ctx.lineTo(-24, 8); ctx.lineTo(-14, 0); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = "#b8c2dc"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(28, 0); ctx.lineTo(-14, 0); ctx.stroke();
+            ctx.restore();
+        }
+        function draw() {
+            const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#7fc8ff"); sky.addColorStop(1, "#ffe6c7"); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#fff4c2"; ctx.beginPath(); ctx.arc(W - 110, 90, 44, 0, 7); ctx.fill();
+            for (const c of clouds) { const x = ((c.x - cam * c.z) % (W + 300) + W + 300) % (W + 300) - 150; ctx.fillStyle = "#ffffffcc"; for (const [dx, dy, r] of [[0, 0, 26], [24, -10, 30], [50, 0, 24], [22, 8, 24]]) { ctx.beginPath(); ctx.arc(x + dx * c.s, c.y + dy * c.s, r * c.s, 0, 7); ctx.fill(); } }
+            // far hills
+            ctx.fillStyle = "#a6d6a0"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H - 90 - Math.sin((x + cam * 0.3) / 120) * 30); ctx.lineTo(W, H); ctx.fill();
+            if (!p) { plane(W / 2, H / 2, -0.1); return; }
+            for (const o of objs) {
+                const x = o.x - cam;
+                if (o.k === "house") { const y = H - 40 - o.h; ctx.fillStyle = o.c; ctx.fillRect(x, y, o.w, o.h); ctx.fillStyle = "#7a3a2a"; ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x + o.w / 2, y - 34); ctx.lineTo(x + o.w + 8, y); ctx.fill();
+                    ctx.fillStyle = "#fff8d6"; for (let wy = y + 16; wy < H - 70; wy += 34) for (let wx = x + 14; wx < x + o.w - 20; wx += 30) ctx.fillRect(wx, wy, 14, 16); }
+                if (o.k === "bird") { const f = Math.sin(t * 12 + o.ph) * 8; ctx.strokeStyle = "#2a2d42"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 14, o.y - f); ctx.quadraticCurveTo(x - 6, o.y - 4, x, o.y); ctx.quadraticCurveTo(x + 6, o.y - 4, x + 14, o.y - f); ctx.stroke(); }
+                if (o.k === "kite") { ctx.strokeStyle = "#ffffffaa"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, o.y + 18); ctx.lineTo(x + 140, H - 40); ctx.stroke(); ctx.fillStyle = o.c; ctx.beginPath(); ctx.moveTo(x, o.y - 20); ctx.lineTo(x + 14, o.y); ctx.lineTo(x, o.y + 18); ctx.lineTo(x - 14, o.y); ctx.closePath(); ctx.fill(); }
+            }
+            for (const r of rings) { if (r.got) continue; const x = r.x - cam; ctx.strokeStyle = r.gold ? "#ffc94d" : "#2ee6c9"; ctx.lineWidth = 6; ctx.beginPath(); ctx.ellipse(x, r.y, 10, 32, 0, 0, 7); ctx.stroke(); ctx.strokeStyle = "#ffffff88"; ctx.lineWidth = 2; ctx.stroke(); }
+            ctx.fillStyle = "#6fb86a"; ctx.fillRect(0, H - 40, W, 40); ctx.fillStyle = "#5aa456"; for (let x = -(cam % 40); x < W; x += 40) ctx.fillRect(x, H - 40, 20, 6);
+            if (state !== "dead" || deadT > 1.2) plane(p.x - cam, p.y, p.a);
+            // trail
+            parts.draw && parts.draw(ctx);
+            // speed bar
+            ctx.fillStyle = "#0b0d1a55"; Kit.rr(ctx, 18, H - 30, 140, 12, 6); ctx.fill(); ctx.fillStyle = p.v < 140 ? "#ff4d6d" : p.v > 420 ? "#2ee6c9" : "#ffffff"; Kit.rr(ctx, 18, H - 30, 140 * (p.v - 90) / 530, 12, 6); ctx.fill();
+            Kit.text(ctx, T("speed", "מהירות"), 166, H - 24, 12, "#ffffff", "left");
+            if (msg) Kit.text(ctx, msg.s, W / 2, 46, msg.k === "stall" ? 22 : 26, msg.k === "stall" ? "#ff4d6d" : "#ffffff");
+            if (state === "play" && t < 3 && dist < 60) Kit.text(ctx, T("Hold to climb · let go to dive", "החזיקו כדי לטפס · שחררו כדי לצלול"), W / 2, H - 70, 18, "#1a3a6a");
+        }
+        const down = () => { hold = true; if (state === "ready") start(); }, up = () => (hold = false);
+        cv.addEventListener("pointerdown", (e) => { e.preventDefault(); down(); }); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+        Kit.onKeys({ Space: "fly", ArrowUp: "fly", KeyW: "fly", Enter: "enter" }, (a) => { if (a === "enter") { if (state !== "play") start(); } else hold = true; }, (a) => { if (a === "fly") hold = false; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => {
+            t += dt; if (state === "play") update(dt); if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+            parts.update && parts.update(dt);
+            if (state === "dead") { deadT -= dt; if (deadT <= 0) { state = "over"; Kit.show("over"); } }
+            draw();
+        }).start();
+        if (window.__test) window.__test.pp = { get s() { return { state, dist: Math.floor(dist || 0), score, v: p && Math.round(p.v), y: p && Math.round(p.y) }; }, setHold: (h) => (hold = h), start, pause() { state = "pause"; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Paper Plane</h2><p>A one-button flying game with real gliding physics. Your paper plane never has an engine: pulling up turns speed into height, and diving turns height back into speed. Hold too long and the plane runs out of speed and stalls. Fly over a town of colourful rooftops, through rings that give points and a speed boost, and past birds and kites. Rings in a row build a combo up to five times the points, and gold rings are worth five times more.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold Space / ↑ / screen</td><td>Pull up</td></tr><tr><td>Let go</td><td>Dive</td></tr><tr><td>Enter</td><td>Start</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Dive first, then climb: speed is what lets you go up.</li><li>Short taps keep you level. Long holds are for clearing tall buildings.</li><li>Don't skip rings: missing one resets your combo.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Paper Plane</h3><p>Paper Plane is about managing <b>energy</b>. A glider has two kinds: height and speed. Diving swaps height for speed; climbing swaps speed for height. Real gliders and birds fly the same way.</p><p>The speed bar in the corner is your most important gauge. If it turns red you're about to stall, so let go immediately and dive. A plane with lots of speed can climb over almost anything.</p><p>A smooth rhythm works best: a short dive to build speed, then a gentle climb, over and over. Big swoops look exciting but leave you slow at the top, which is exactly when a tall building or a kite string appears.</p><p>Rings give a little speed boost too, so chaining them keeps you flying fast. Gold rings are worth five times as much; it's often worth a small detour to get one.</p><p>The plane's glide is a few lines of physics. Read <a href="/articles/how-game-physics-works">how game physics works</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FlappyBird/flappybird">Flappy Chicken</a><a href="/JetpackDash/jetpackdash">Jetpack Dash</a><a href="/HillRider/hillrider">Hill Rider</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

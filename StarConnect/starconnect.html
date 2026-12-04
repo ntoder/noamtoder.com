@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Star Connect: draw eight real constellations by joining their stars, and learn a fact about each one, from Orion and the Big Dipper to the Southern Cross. Free in your browser.">
+    <title>Star Connect · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Star <span>Connect</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/8</b><small>Constellation</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="800" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Star Connect</h2>
+                <p id="startText">The night sky is full of stars, but only some belong to the constellation. Look at the small map, then drag from star to star (or tap one, then the next) to draw its lines. Wrong lines cost time!</p>
+                <button class="btn" id="startBtn">✨ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Star gazer!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag between bright stars to draw a line. The small map shows the shape to make.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Star Connect: draw real constellations by connecting their stars, then learn a fact about each one.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "starconnectBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const C = [
+            { en: "The Big Dipper", he: "העגלה הגדולה", s: [[0.05, 0.35], [0.22, 0.28], [0.36, 0.32], [0.5, 0.38], [0.55, 0.62], [0.82, 0.62], [0.85, 0.32]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
+              f: ["Part of Ursa Major, the Great Bear. The two stars at the end of the bowl point to Polaris, the North Star.", "חלק מקבוצת הדובה הגדולה. שני הכוכבים בקצה הקערה מצביעים על כוכב הצפון."] },
+            { en: "Cassiopeia", he: "קסיופאה", s: [[0.04, 0.3], [0.27, 0.72], [0.5, 0.42], [0.72, 0.76], [0.96, 0.26]], e: [[0, 1], [1, 2], [2, 3], [3, 4]],
+              f: ["Shaped like a W (or an M). In Greek myth Cassiopeia was a proud queen. From much of the northern half of the world she never sets below the horizon.", "בצורת W (או M). במיתולוגיה היוונית קסיופאה הייתה מלכה גאוותנית. מרוב חצי הכדור הצפוני היא אף פעם לא שוקעת מתחת לאופק."] },
+            { en: "Orion", he: "אוריון", s: [[0.2, 0.14], [0.72, 0.2], [0.38, 0.5], [0.48, 0.48], [0.58, 0.46], [0.3, 0.9], [0.78, 0.86], [0.46, 0.02]], e: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 7], [7, 1]],
+              f: ["The Hunter. Betelgeuse, his red shoulder, is a supergiant star hundreds of times wider than the Sun. The three stars in a row are Orion's Belt.", "הצייד. בטלג'וז, הכתף האדומה שלו, הוא כוכב ענק־על שרוחבו פי מאות מהשמש. שלושת הכוכבים בשורה הם החגורה של אוריון."] },
+            { en: "The Southern Cross", he: "הצלב הדרומי", s: [[0.5, 0.04], [0.5, 0.96], [0.14, 0.46], [0.86, 0.4], [0.66, 0.62]], e: [[0, 1], [2, 3]],
+              f: ["Crux is the smallest of the 88 official constellations. It appears on the flags of Australia, New Zealand and Brazil.", "הצלב הדרומי הוא הקטן מבין 88 קבוצות הכוכבים הרשמיות. הוא מופיע בדגלים של אוסטרליה, ניו זילנד וברזיל."] },
+            { en: "Lyra", he: "הנבל", s: [[0.5, 0.06], [0.7, 0.14], [0.4, 0.34], [0.62, 0.4], [0.56, 0.88], [0.34, 0.82]], e: [[0, 2], [0, 1], [2, 3], [3, 4], [4, 5], [5, 2]],
+              f: ["Lyra is a small harp. Its brightest star, Vega, is one of the brightest stars in the night sky and part of the Summer Triangle.", "הנבל הוא כלי מיתר קטן. הכוכב הבהיר שלו, וגה, הוא אחד הכוכבים הבהירים בשמי הלילה וחלק ממשולש הקיץ."] },
+            { en: "Cygnus, the Swan", he: "הברבור", s: [[0.5, 0.04], [0.5, 0.42], [0.5, 0.7], [0.5, 0.97], [0.18, 0.3], [0.03, 0.16], [0.82, 0.52], [0.97, 0.68]], e: [[0, 1], [1, 2], [2, 3], [1, 4], [4, 5], [1, 6], [6, 7]],
+              f: ["Also called the Northern Cross. Its tail star, Deneb, is so powerful that it shines brightly even though it is thousands of light years away.", "נקרא גם הצלב הצפוני. כוכב הזנב שלו, דנב, כל כך חזק שהוא זורח בבהירות אפילו שהוא נמצא במרחק אלפי שנות אור."] },
+            { en: "Leo, the Lion", he: "אריה", s: [[0.68, 0.8], [0.66, 0.58], [0.62, 0.4], [0.66, 0.22], [0.76, 0.1], [0.86, 0.18], [0.3, 0.38], [0.3, 0.62], [0.05, 0.52]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [6, 8], [8, 7], [7, 0]],
+              f: ["The curve of stars at the front looks like a backwards question mark and forms the lion's head. Regulus, at the bottom of it, marks the lion's heart.", "קשת הכוכבים בחזית נראית כמו סימן שאלה הפוך ויוצרת את ראש האריה. רגולוס, בתחתית שלה, מסמן את לב האריה."] },
+            { en: "Scorpius", he: "עקרב", s: [[0.86, 0.03], [0.96, 0.2], [0.82, 0.24], [0.68, 0.32], [0.57, 0.44], [0.52, 0.6], [0.48, 0.76], [0.36, 0.88], [0.2, 0.93], [0.08, 0.83], [0.12, 0.68]], e: [[0, 2], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10]],
+              f: ["The Scorpion's heart is Antares, a red supergiant. Its name means 'rival of Mars', because it looks as red as the planet Mars.", "הלב של העקרב הוא אנטארס, כוכב ענק־על אדום. שמו אומר 'יריב מאדים', כי הוא אדום כמו כוכב הלכת מאדים."] },
+        ];
+        const SX = 40, SY = 60, SW = 560, SH = 440;
+        let lv, stars, bg, done, sel, drag, state = "ready", t = 0, wrong = null, card = 0, score = 0, lvT = 0, sparks = [];
+        Kit.stat("best", Kit.best(BEST));
+        function load(i) {
+            lv = i; const c = C[i], sc = 0.85 + Math.random() * 0.1, ox = SX + (SW - SW * sc) / 2 + (Math.random() - 0.5) * 30, oy = SY + (SH - SH * sc) / 2 + (Math.random() - 0.5) * 20;
+            stars = c.s.map(([x, y]) => ({ x: ox + x * SW * sc, y: oy + y * SH * sc, r: 5 + Math.random() * 2.5, tw: Math.random() * 6 }));
+            bg = []; while (bg.length < 32) { const x = SX + Math.random() * SW, y = SY + Math.random() * SH; if (stars.every((s) => Math.hypot(s.x - x, s.y - y) > 34)) bg.push({ x, y, r: 0.8 + Math.random() * 1.6, tw: Math.random() * 6 }); }
+            done = new Set(); sel = null; drag = null; card = 0; lvT = 0; state = "play"; Kit.stat("level", `${i + 1}/${C.length}`);
+        }
+        function start() { score = 0; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); load(0); }
+        const ek = (a, b) => (a < b ? a + "-" + b : b + "-" + a);
+        function near(p) { let best = -1, bd = 30; stars.forEach((s, i) => { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; best = i; } }); return best; }
+        function connect(a, b) {
+            if (a === b || a < 0 || b < 0) return; const k = ek(a, b), c = C[lv];
+            if (done.has(k)) return;
+            if (c.e.some(([x, y]) => ek(x, y) === k)) { done.add(k); beep(700 + done.size * 60, 0.07, "sine", 0.04); for (let i = 0; i < 8; i++) sparks.push({ x: stars[b].x, y: stars[b].y, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, a: 1 });
+                if (done.size === c.e.length) finish(); }
+            else { wrong = { a, b, t: 0.5 }; beep(160, 0.08, "square", 0.03); lvT += 3; }
+        }
+        function finish() { const pts = Math.max(20, 100 - Math.floor(lvT) * 2); score += pts; Kit.stat("score", score); card = 1; state = "card"; tune([523, 659, 784, 1047, 1319], 0.07, "triangle", 0.04); Kit.save(score); Kit.setBest(BEST, score); }
+        function next() { if (lv + 1 >= C.length) { state = "over"; $("overText").innerHTML = `${T("You drew all 8 constellations!", "ציירתם את כל 8 קבוצות הכוכבים!")} ✨ ${score} ${T("points", "נקודות")}`; Kit.show("over"); } else load(lv + 1); }
+        function wrap(text, x, y, maxW, lh, size, color) { ctx.font = `600 ${size}px Inter, Rubik, sans-serif`; const words = text.split(" "); let line = "", yy = y; const rtl = document.documentElement.lang === "he"; ctx.fillStyle = color; ctx.textAlign = rtl ? "right" : "left"; ctx.direction = rtl ? "rtl" : "ltr"; ctx.textBaseline = "top";
+            for (const w of words) { const tst = line ? line + " " + w : w; if (ctx.measureText(tst).width > maxW && line) { ctx.fillText(line, x, yy); line = w; yy += lh; } else line = tst; } ctx.fillText(line, x, yy); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#050818"); g.addColorStop(1, "#1a1440"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            if (!stars) { Kit.text(ctx, "✨", W / 2, H / 2, 90); return; }
+            for (const s of bg) { ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.25 * Math.sin(t * 2 + s.tw)})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill(); }
+            const c = C[lv];
+            ctx.lineCap = "round";
+            for (const k of done) { const [a, b] = k.split("-").map(Number); ctx.strokeStyle = "rgba(124,200,255,.35)"; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(stars[a].x, stars[a].y); ctx.lineTo(stars[b].x, stars[b].y); ctx.stroke(); ctx.strokeStyle = "#cfe8ff"; ctx.lineWidth = 2.5; ctx.stroke(); }
+            if (drag && sel !== null) { ctx.strokeStyle = "#ffffff88"; ctx.setLineDash([5, 6]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(stars[sel].x, stars[sel].y); ctx.lineTo(drag.x, drag.y); ctx.stroke(); ctx.setLineDash([]); }
+            if (wrong) { ctx.strokeStyle = `rgba(255,80,100,${wrong.t * 2})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(stars[wrong.a].x, stars[wrong.a].y); ctx.lineTo(stars[wrong.b].x, stars[wrong.b].y); ctx.stroke(); }
+            stars.forEach((s, i) => { const r = s.r + Math.sin(t * 3 + s.tw) * 0.8, glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 4); glow.addColorStop(0, i === sel ? "rgba(255,220,120,.9)" : "rgba(200,230,255,.7)"); glow.addColorStop(1, "rgba(200,230,255,0)");
+                ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(s.x, s.y, r * 4, 0, 7); ctx.fill(); ctx.fillStyle = i === sel ? "#ffe08a" : "#fff"; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill(); });
+            for (const p of sparks) { ctx.fillStyle = `rgba(255,240,180,${p.a})`; ctx.fillRect(p.x, p.y, 2.5, 2.5); }
+            // map card
+            const mx = 622, my = 72, mw = 158, mh = 130; ctx.fillStyle = "#ffffff10"; Kit.rr(ctx, mx, my, mw, mh, 12); ctx.fill(); ctx.strokeStyle = "#ffffff30"; ctx.stroke();
+            const P = ([x, y]) => [mx + 14 + x * (mw - 28), my + 14 + y * (mh - 28)];
+            ctx.strokeStyle = "#9fd0ff"; ctx.lineWidth = 2; for (const [a, b] of c.e) { const [x1, y1] = P(c.s[a]), [x2, y2] = P(c.s[b]); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+            ctx.fillStyle = "#fff"; for (const p of c.s) { const [x, y] = P(p); ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
+            Kit.text(ctx, T("Draw this:", "ציירו את זה:"), mx + mw / 2, my - 12, 14, "#9aa0c8");
+            Kit.text(ctx, T(c.en, c.he), mx + mw / 2, my + mh + 22, 16, "#eef0ff");
+            Kit.text(ctx, `${done.size}/${c.e.length} ${T("lines", "קווים")}`, mx + mw / 2, my + mh + 46, 14, "#2ee6c9");
+            Kit.text(ctx, `${T("Constellation", "קבוצת כוכבים")} ${lv + 1}`, 24, 30, 20, "#eef0ff", "left");
+            if (state === "card") {
+                ctx.fillStyle = "#0b0d1ae6"; Kit.rr(ctx, 120, 150, 560, 230, 18); ctx.fill(); ctx.strokeStyle = "#7c5cff"; ctx.lineWidth = 2; ctx.stroke();
+                Kit.text(ctx, `✨ ${T(c.en, c.he)}`, W / 2, 186, 26, "#ffe08a");
+                ctx.save(); wrap(T(c.f[0], c.f[1]), document.documentElement.lang === "he" ? 650 : 150, 216, 500, 26, 17, "#dfe3ff"); ctx.restore();
+                Kit.text(ctx, T("Tap to continue", "הקישו כדי להמשיך"), W / 2, 356, 15, "#9aa0c8");
+            }
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (state === "card") { next(); return; } if (state !== "play") return;
+            const i = near(p); if (i < 0) { sel = null; return; } if (sel !== null && sel !== i) { connect(sel, i); sel = i; } else sel = i; drag = p; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; drag = Kit.point(cv, e); const i = near(drag); if (i >= 0 && sel !== null && i !== sel && Math.hypot(stars[i].x - drag.x, stars[i].y - drag.y) < 18) { connect(sel, i); sel = i; } });
+        cv.addEventListener("pointerup", () => (drag = null));
+        Kit.onKeys({ Enter: "enter", Space: "enter" }, () => { if (state === "card") next(); else if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (state === "play") lvT += dt; if (wrong) { wrong.t -= dt; if (wrong.t <= 0) wrong = null; } for (const p of sparks) { p.x += p.vx; p.y += p.vy; p.a -= dt * 1.5; } sparks = sparks.filter((p) => p.a > 0); draw(); }).start();
+        if (window.__test) window.__test.sc = { get s() { return { state, lv, done: done && done.size, score }; }, solve() { for (const [a, b] of C[lv].e) connect(a, b); }, conn: (a, b) => connect(a, b), next, load };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Star Connect</h2><p>An astronomy game about the shapes people have seen in the night sky for thousands of years. Each round shows a dark sky full of twinkling stars and a small map of a real constellation. Find its bright stars in the big sky and connect them in the right shape. When you finish, you learn a true fact about it: why the Big Dipper points north, which star is Orion's red shoulder, and why the Southern Cross is on several countries' flags. Draw all eight, from Cassiopeia to Scorpius.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag between stars</td><td>Draw a line</td></tr><tr><td>Tap one star, then another</td><td>Draw a line (phone)</td></tr><tr><td>Enter</td><td>Next constellation</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Only the big, bright stars belong to the constellation. The faint ones are just background.</li><li>Match the shape on the map, not its size: the real one is much bigger.</li><li>Fast and with no wrong lines scores the most.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Star Connect</h3><p>Star Connect works like real stargazing. Astronomers find constellations by spotting a <b>pattern</b> first, then the stars that make it. Look at the small map, find the most obvious part (like Orion's three belt stars in a row), and start there.</p><p>Each star you click becomes the start of your next line, so drawing a chain of stars in order is quick: tap one, then the next, then the next. Lines that aren't part of the constellation flash red and add time.</p><p>Scores are higher when you're quick, so a good habit is to trace the map with your eyes first and plan the order before you draw.</p><p>There are 88 official constellations covering the whole sky. The ones in this game are some of the easiest to find for real. Try spotting Orion on a clear winter evening, or Cassiopeia's W in the north.</p><p>Want more space? Read <a href="/articles/apollo-11-moon-landing">the real Moon landing behind Moon Lander</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MoonLander/moonlander">Moon Lander</a><a href="/OrbitBuilder/orbitbuilder">Orbit Builder</a><a href="/FlagQuiz/flagquiz">Flag Quiz</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

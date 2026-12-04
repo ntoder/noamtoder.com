@@ -765,4 +765,14 @@ export function addLangButton(lang) {
     const b = make(); b.classList.add("float"); document.body.appendChild(b);
 }
 
+/*ng:lasermirrors*/Object.assign(NAMES, {"Laser Mirrors": "מראות לייזר"}); Object.assign(TEXT, {"Laser Mirrors": "מראות לייזר", "Turn the mirrors to bounce the laser through every crystal.": "סובבו את המראות כדי שקרן הלייזר תעבור דרך כל הקריסטלים."});
+/*ng:iceslide*/Object.assign(NAMES, {"Ice Slide": "החלקה על הקרח"}); Object.assign(TEXT, {"Ice Slide": "החלקה על הקרח", "Slide the penguin across the ice to the fishing hole. It only stops at rocks!": "החליקו את הפינגווין על הקרח עד לחור הדיג. הוא עוצר רק בסלעים!"});
+/*ng:colorflood*/Object.assign(NAMES, {"Color Flood": "הצפת צבעים"}); Object.assign(TEXT, {"Color Flood": "הצפת צבעים", "Pick colours to flood the whole board from the corner before your moves run out.": "בחרו צבעים כדי להציף את כל הלוח מהפינה לפני שנגמרים המהלכים."});
+/*ng:maketen*/Object.assign(NAMES, {"Make Ten": "תעשו עשר"}); Object.assign(TEXT, {"Make Ten": "תעשו עשר", "Drag a box around apples that add up to exactly 10. Clear as many as you can in two minutes!": "גררו מסגרת סביב תפוחים שסכומם בדיוק 10. נקו כמה שיותר בשתי דקות!"});
+/*ng:harbourpilot*/Object.assign(NAMES, {"Harbour Pilot": "טייס הנמל"}); Object.assign(TEXT, {"Harbour Pilot": "טייס הנמל", "Draw a path for every boat to the dock of its colour. Don't let them crash!": "ציירו מסלול לכל סירה אל הרציף בצבע שלה. אל תתנו להן להתנגש!"});
+/*ng:gardengrow*/Object.assign(NAMES, {"Garden Grow": "הגינה שלי"}); Object.assign(TEXT, {"Garden Grow": "הגינה שלי", "Plant, water, harvest and sell. Grow the richest garden before the market closes!": "שתלו, השקו, קטפו ומכרו. גדלו את הגינה הכי עשירה לפני שהשוק נסגר!"});
+/*ng:starconnect*/Object.assign(NAMES, {"Star Connect": "מחברים כוכבים"}); Object.assign(TEXT, {"Star Connect": "מחברים כוכבים", "Connect the stars to draw real constellations, from Orion to the Southern Cross.": "חברו את הכוכבים כדי לצייר קבוצות כוכבים אמיתיות, מאוריון ועד הצלב הדרומי."});
+/*ng:gravityflip*/Object.assign(NAMES, {"Gravity Flip": "הפוך את הכבידה"}); Object.assign(TEXT, {"Gravity Flip": "הפוך את הכבידה", "You can't jump, but you can flip gravity! Run on the floor and ceiling past spikes and gaps.": "אי אפשר לקפוץ, אבל אפשר להפוך את כוח המשיכה! רוצו על הרצפה והתקרה בין קוצים ובורות."});
+/*ng:robotcode*/Object.assign(NAMES, {"Robot Code": "רובוט מתכנת"}); Object.assign(TEXT, {"Robot Code": "רובוט מתכנת", "Program the robot with arrow blocks and guide it to the battery. A first coding game!": "תכנתו את הרובוט עם בלוקים של חצים והובילו אותו לסוללה. משחק תכנות ראשון!"});
+/*ng:paperplane*/Object.assign(NAMES, {"Paper Plane": "מטוס נייר"}); Object.assign(TEXT, {"Paper Plane": "מטוס נייר", "Hold to climb, let go to dive. Glide through rings over the rooftops.": "החזיקו כדי לטפס, שחררו כדי לצלול. גלשו דרך טבעות מעל הגגות."});
 export { NAMES, TEXT };

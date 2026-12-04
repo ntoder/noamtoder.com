@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Robot Code: a first coding game for kids. Build a program from forward and turn blocks, press Run, and guide the robot to its battery. 12 levels, free in your browser.">
+    <title>Robot Code · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Robot <span>Code</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/12</b><small>Level</small></div><div class="stat"><b id="blocks">0</b><small>Blocks</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="800" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Robot Code</h2>
+                <p id="startText">The robot needs to reach the ⚡ battery, but it only does what its program says. Tap blocks to build a program (⬆ forward, ↶ turn left, ↷ turn right), then press ▶ Run. Tap a block in your program to remove it.</p>
+                <button class="btn" id="startBtn">🤖 Start coding</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Master programmer!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Remember: turning happens on the spot. Left and right are from the robot's point of view!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Robot Code: program the robot with arrow blocks, press Run, and guide it to the battery. A first coding game.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "robotcodeBest";
+        const T = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 6, CS = 68, GX = 26, GY = 74, PX = GX + N * CS + 26, PW = W - PX - 20, LEVELS = 12;
+        const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+        let L, prog, run = null, lv = 0, stars = 0, state = "ready", t = 0, msg = null, bot, winT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const inb = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+        function solve(walls, s, goal, maxLen) { // shortest program with BFS over (x, y, dir)
+            const k = (x, y, d) => x + "," + y + "," + d, seen = new Map([[k(s.x, s.y, s.d), ""]]), q = [[s.x, s.y, s.d]];
+            while (q.length) { const [x, y, d] = q.shift(), p = seen.get(k(x, y, d)); if (x === goal.x && y === goal.y) return p; if (p.length >= maxLen) continue;
+                const nx = x + DX[d], ny = y + DY[d];
+                const nexts = [["F", nx, ny, d], ["L", x, y, (d + 3) % 4], ["R", x, y, (d + 1) % 4]];
+                for (const [c, a, b, dd] of nexts) { if (c === "F" && (!inb(a, b) || walls.has(a + "," + b))) continue; const kk = k(a, b, dd); if (!seen.has(kk)) { seen.set(kk, p + c); q.push([a, b, dd]); } } }
+            return null;
+        }
+        function gen(n) {
+            const want = Math.min(13, 3 + Math.floor(n * 0.9)); let best = null;
+            for (let tries = 0; tries < 400; tries++) {
+                const walls = new Set(), dens = n < 2 ? 0 : 0.12 + Math.min(0.14, n * 0.015);
+                for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.random() < dens) walls.add(x + "," + y);
+                const s = { x: Math.floor(Math.random() * N), y: Math.floor(Math.random() * N), d: Math.floor(Math.random() * 4) }, g = { x: Math.floor(Math.random() * N), y: Math.floor(Math.random() * N) };
+                walls.delete(s.x + "," + s.y); walls.delete(g.x + "," + g.y); if (s.x === g.x && s.y === g.y) continue;
+                const sol = solve(walls, s, g, 14); if (!sol) continue;
+                const L = { walls, s, g, sol, max: sol.length + 2 };
+                if (sol.length >= want - 1 && sol.length <= want + 1) return L; if (!best || Math.abs(sol.length - want) < Math.abs(best.sol.length - want)) best = L;
+            }
+            return best;
+        }
+        function load(i) { lv = i; L = gen(i + 1); prog = []; run = null; winT = 0; msg = null; bot = { x: L.s.x, y: L.s.y, d: L.s.d, px: L.s.x, py: L.s.y, pa: L.s.d * Math.PI / 2, bump: 0 }; state = "play"; Kit.stat("level", `${i + 1}/${LEVELS}`); Kit.stat("blocks", `0/${L.max}`); }
+        function start() { stars = 0; Kit.hide("start"); Kit.hide("over"); load(0); }
+        const PAL = [{ c: "F", e: "⬆", en: "Forward", he: "קדימה", col: "#2ee6c9" }, { c: "L", e: "↶", en: "Turn left", he: "פנייה שמאלה", col: "#ffc94d" }, { c: "R", e: "↷", en: "Turn right", he: "פנייה ימינה", col: "#ff8ad8" }];
+        const palRect = (i) => ({ x: PX + i * (PW / 3), y: 92, w: PW / 3 - 8, h: 70 });
+        const slotRect = (i) => ({ x: PX + (i % 5) * (PW / 5), y: 206 + Math.floor(i / 5) * 58, w: PW / 5 - 6, h: 50 });
+        const runRect = { x: PX, y: H - 74, w: PW * 0.62, h: 52 }, clrRect = { x: PX + PW * 0.66, y: H - 74, w: PW * 0.34, h: 52 };
+        const within = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+        function add(c) { if (state !== "play" || run || winT) return; if (prog.length >= L.max) { msg = { s: T("No more room! Remove a block first.", "אין מקום! הסירו קודם בלוק."), t: 2 }; beep(150, 0.08, "square", 0.03); return; } prog.push(c); Kit.stat("blocks", `${prog.length}/${L.max}`); beep(500 + prog.length * 20, 0.04, "triangle", 0.03); }
+        function go() { if (state !== "play" || run || winT || !prog.length) return; bot.x = L.s.x; bot.y = L.s.y; bot.d = L.s.d; bot.px = bot.x; bot.py = bot.y; bot.pa = bot.d * Math.PI / 2; run = { i: 0, f: 0 }; msg = null; }
+        function step() {
+            const c = prog[run.i];
+            if (c === "F") { const nx = bot.x + DX[bot.d], ny = bot.y + DY[bot.d]; if (!inb(nx, ny) || L.walls.has(nx + "," + ny)) { bot.bump = 0.4; beep(120, 0.12, "sawtooth", 0.04); run = null; msg = { s: T("Bonk! The robot hit a wall. Fix your program and try again.", "בום! הרובוט נתקע בקיר. תקנו את התוכנית ונסו שוב."), t: 3 }; return; } bot.x = nx; bot.y = ny; beep(330, 0.05, "square", 0.025); }
+            if (c === "L") { bot.d = (bot.d + 3) % 4; beep(440, 0.04, "sine", 0.03); } if (c === "R") { bot.d = (bot.d + 1) % 4; beep(520, 0.04, "sine", 0.03); }
+            if (bot.x === L.g.x && bot.y === L.g.y) { run = null; const s = prog.length <= L.sol.length ? 3 : prog.length <= L.sol.length + 1 ? 2 : 1; stars += s; winT = 1.8; bot.stars = s; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); Kit.save(stars * 5); Kit.setBest(BEST, lv + 1); return; }
+            run.i++; if (run.i >= prog.length) { run = null; msg = { s: T("The program finished, but the robot didn't reach the battery.", "התוכנית נגמרה, אבל הרובוט לא הגיע לסוללה."), t: 3 }; beep(200, 0.1, "triangle", 0.03); }
+        }
+        function draw() {
+            const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#151a36"); bg.addColorStop(1, "#0f1228"); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+            if (!L) { Kit.text(ctx, "🤖", W / 2, H / 2, 100); return; }
+            for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = (x + y) % 2 ? "#1f2550" : "#242b5c"; ctx.fillRect(GX + x * CS, GY + y * CS, CS, CS); }
+            for (const k of L.walls) { const [x, y] = k.split(",").map(Number); ctx.fillStyle = "#4a3a7a"; Kit.rr(ctx, GX + x * CS + 4, GY + y * CS + 4, CS - 8, CS - 8, 10); ctx.fill(); ctx.fillStyle = "#5c4a92"; ctx.fillRect(GX + x * CS + 10, GY + y * CS + 20, CS - 20, 6); ctx.fillRect(GX + x * CS + 18, GY + y * CS + 40, CS - 28, 6); }
+            // battery
+            const bx = GX + (L.g.x + 0.5) * CS, by = GY + (L.g.y + 0.5) * CS + Math.sin(t * 3) * 3; ctx.fillStyle = "#2ee6c9"; Kit.rr(ctx, bx - 14, by - 22, 28, 42, 6); ctx.fill(); ctx.fillRect(bx - 6, by - 28, 12, 7); ctx.fillStyle = "#0f1228"; ctx.beginPath(); ctx.moveTo(bx + 3, by - 14); ctx.lineTo(bx - 6, by + 2); ctx.lineTo(bx, by + 2); ctx.lineTo(bx - 3, by + 14); ctx.lineTo(bx + 6, by - 2); ctx.lineTo(bx, by - 2); ctx.closePath(); ctx.fill();
+            // robot
+            const rx = GX + (bot.px + 0.5) * CS + (bot.bump > 0 ? Math.sin(t * 60) * 4 : 0), ry = GY + (bot.py + 0.5) * CS;
+            ctx.save(); ctx.translate(rx, ry); ctx.rotate(bot.pa);
+            ctx.fillStyle = "#c9d2ff"; Kit.rr(ctx, -20, -18, 40, 38, 10); ctx.fill(); ctx.fillStyle = "#0f1228"; Kit.rr(ctx, -14, -12, 28, 16, 6); ctx.fill();
+            ctx.fillStyle = winT ? "#2ee6c9" : "#ffc94d"; ctx.beginPath(); ctx.arc(-6, -4, 3.5, 0, 7); ctx.arc(6, -4, 3.5, 0, 7); ctx.fill();
+            ctx.fillStyle = "#ff4d6d"; ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(7, -20); ctx.lineTo(-7, -20); ctx.fill(); ctx.fillStyle = "#8a93c8"; ctx.fillRect(-24, 4, 6, 14); ctx.fillRect(18, 4, 6, 14);
+            ctx.restore();
+            // panel
+            Kit.text(ctx, T("Blocks", "בלוקים"), PX, 76, 15, "#9aa0c8", "left");
+            PAL.forEach((p, i) => { const r = palRect(i); ctx.fillStyle = p.col; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); Kit.text(ctx, p.e, r.x + r.w / 2, r.y + 26, 28, "#0f1228"); Kit.text(ctx, T(p.en, p.he), r.x + r.w / 2, r.y + 54, 12, "#0f1228"); });
+            Kit.text(ctx, `${T("Your program", "התוכנית שלכם")} (${prog.length}/${L.max})`, PX, 190, 15, "#9aa0c8", "left");
+            for (let i = 0; i < L.max; i++) { const r = slotRect(i), c = prog[i]; const cur = run && run.i === i;
+                if (!c) { ctx.strokeStyle = "#ffffff22"; ctx.setLineDash([4, 4]); Kit.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.stroke(); ctx.setLineDash([]); continue; }
+                const p = PAL.find((q) => q.c === c); ctx.fillStyle = p.col; Kit.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill(); if (cur) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke(); }
+                Kit.text(ctx, p.e, r.x + r.w / 2, r.y + r.h / 2, 24, "#0f1228"); Kit.text(ctx, String(i + 1), r.x + 8, r.y + 10, 10, "#0f122888", "left"); }
+            ctx.fillStyle = run ? "#555b80" : "#7c5cff"; Kit.rr(ctx, runRect.x, runRect.y, runRect.w, runRect.h, 14); ctx.fill(); Kit.text(ctx, run ? T("Running…", "רץ…") : T("▶ Run", "▶ הרצה"), runRect.x + runRect.w / 2, runRect.y + runRect.h / 2, 20, "#fff");
+            ctx.fillStyle = "#2a3060"; Kit.rr(ctx, clrRect.x, clrRect.y, clrRect.w, clrRect.h, 14); ctx.fill(); Kit.text(ctx, T("🗑 Clear", "🗑 ניקוי"), clrRect.x + clrRect.w / 2, clrRect.y + clrRect.h / 2, 16, "#fff");
+            Kit.text(ctx, `${T("Level", "שלב")} ${lv + 1}`, GX, 40, 20, "#eef0ff", "left");
+            if (winT) Kit.text(ctx, "⭐".repeat(bot.stars) + "☆".repeat(3 - bot.stars) + "  " + T("Charged!", "נטען!"), GX + N * CS, 40, 22, "#ffc94d", "right");
+            else Kit.text(ctx, `⭐ ${stars} · ${T("best", "הכי טוב")}: ${L.sol.length} ${T("blocks", "בלוקים")}`, GX + N * CS, 40, 14, "#9aa0c8", "right");
+            if (msg) { ctx.fillStyle = "#0b0d1ae0"; Kit.rr(ctx, GX, GY + N * CS - 56, N * CS, 50, 10); ctx.fill(); Kit.text(ctx, msg.s, GX + N * CS / 2, GY + N * CS - 31, 13, "#ffd0d8"); }
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (state !== "play") return;
+            for (let i = 0; i < 3; i++) if (within(p, palRect(i))) return add(PAL[i].c);
+            for (let i = 0; i < prog.length; i++) if (within(p, slotRect(i))) { if (run) return; prog.splice(i, 1); Kit.stat("blocks", `${prog.length}/${L.max}`); beep(250, 0.04, "sine", 0.03); return; }
+            if (within(p, runRect)) return go(); if (within(p, clrRect) && !run) { prog = []; Kit.stat("blocks", `0/${L.max}`); } });
+        Kit.onKeys({ ArrowUp: "F", KeyW: "F", ArrowLeft: "L", KeyA: "L", ArrowRight: "R", KeyD: "R", Enter: "run", Space: "run", Backspace: "del" }, (a) => {
+            if (state !== "play") { if (a === "run") start(); return; } if (a === "run") return go(); if (a === "del") { if (!run) { prog.pop(); Kit.stat("blocks", `${prog.length}/${L.max}`); } return; } add(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => {
+            t += dt; if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; } if (bot && bot.bump > 0) bot.bump -= dt;
+            if (bot) { bot.px += (bot.x - bot.px) * Math.min(1, dt * 12); bot.py += (bot.y - bot.py) * Math.min(1, dt * 12); let da = bot.d * Math.PI / 2 - bot.pa; da = Math.atan2(Math.sin(da), Math.cos(da)); bot.pa += da * Math.min(1, dt * 12); }
+            if (run) { run.f += dt; if (run.f >= 0.42) { run.f = 0; step(); } }
+            if (winT) { winT -= dt; if (winT <= 0) { winT = 0; if (lv + 1 >= LEVELS) { state = "over"; $("overText").innerHTML = `${T("You programmed the robot through all 12 levels!", "תכנתתם את הרובוט בכל 12 השלבים!")} ⭐ ${stars}`; Kit.show("over"); } else load(lv + 1); } }
+            draw();
+        }).start();
+        if (window.__test) window.__test.rc = { get s() { return { state, lv, prog: prog && prog.join(""), sol: L && L.sol, max: L && L.max }; }, load, gen, typeSol() { prog = L.sol.split(""); go(); }, half() { prog = L.sol.slice(0, Math.ceil(L.sol.length * 0.7)).split(""); Kit.stat("blocks", `${prog.length}/${L.max}`); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Robot Code</h2><p>A gentle introduction to programming. The robot stands on a grid with walls, and its battery is somewhere else on the board. You can't steer it directly: instead you write a program from three blocks, forward, turn left and turn right, and then press Run to watch the robot follow your instructions one step at a time. If it bumps into a wall or stops in the wrong place, change the program and try again. Every level is generated and checked by the computer, which also finds the shortest program, so you know how many blocks you need for three stars.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a block / ↑ ← →</td><td>Add it to the program</td></tr><tr><td>Tap a block in the program / Backspace</td><td>Remove it</td></tr><tr><td>▶ Run / Enter</td><td>Run the program</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Turning doesn't move the robot. It just changes which way it faces.</li><li>Left and right are the robot's left and right, not yours. Look at its red nose.</li><li>If the program goes wrong, watch which step it was on. That's where the bug is!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Robot Code</h3><p>Robot Code teaches the most important idea in programming: a computer does <b>exactly</b> what you tell it, in order, nothing more. That's why planning the whole route before you press Run is the key skill.</p><p>Start by tracing the path with your finger: count how many squares forward, then where you need to turn. A good method is to say it out loud: "forward, forward, turn right, forward".</p><p>The trickiest part is left and right. When the robot faces down the screen, its left is your right. Imagine you're the robot, or look at the red triangle on its head, which always points the way it's facing.</p><p>When something goes wrong, programmers call it a <b>bug</b>, and fixing it is called <b>debugging</b>. Watch the white outline move along your program as it runs: the block it was on when things went wrong is usually where the bug is.</p><p>Want to try real code next? Read <a href="/articles/teach-kids-coding-with-games">teach kids coding with games</a> or <a href="/articles/first-game">make your first game</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/CodeBreaker/codebreaker">Code Breaker</a><a href="/BoxPusher/boxpusher">Box Pusher</a><a href="/MazeEscape/mazeescape">Maze Escape</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
