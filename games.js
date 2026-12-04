@@ -143,13 +143,13 @@ export const GAMES = {
     lasermirrors: { name: "Laser Mirrors", path: "/LaserMirrors/lasermirrors", img: "/thumbs/lasermirrors.png", tags: ["puzzle", "brain"], desc: "Turn the mirrors to bounce the laser through every crystal.", isNew: true },
     iceslide: { name: "Ice Slide", path: "/IceSlide/iceslide", img: "/thumbs/iceslide.png", tags: ["puzzle", "brain"], desc: "Slide the penguin across the ice to the fishing hole. It only stops at rocks!", isNew: true },
     colorflood: { name: "Color Flood", path: "/ColorFlood/colorflood", img: "/thumbs/colorflood.png", tags: ["puzzle", "brain"], desc: "Pick colours to flood the whole board from the corner before your moves run out.", isNew: true },
+    paperplane: { name: "Paper Plane", path: "/PaperPlane/paperplane", img: "/thumbs/paperplane.png", tags: ["arcade", "runner"], desc: "Hold to climb, let go to dive. Glide through rings over the rooftops.", isNew: true },
     maketen: { name: "Make Ten", path: "/MakeTen/maketen", img: "/thumbs/maketen.png", tags: ["puzzle", "brain"], desc: "Drag a box around apples that add up to exactly 10. Clear as many as you can in two minutes!", isNew: true },
     harbourpilot: { name: "Harbour Pilot", path: "/HarbourPilot/harbourpilot", img: "/thumbs/harbourpilot.png", tags: ["arcade", "brain"], desc: "Draw a path for every boat to the dock of its colour. Don't let them crash!", isNew: true },
     gardengrow: { name: "Garden Grow", path: "/GardenGrow/gardengrow", img: "/thumbs/gardengrow.png", tags: ["creative", "brain"], desc: "Plant, water, harvest and sell. Grow the richest garden before the market closes!", isNew: true },
     starconnect: { name: "Star Connect", path: "/StarConnect/starconnect", img: "/thumbs/starconnect.png", tags: ["puzzle", "creative"], desc: "Connect the stars to draw real constellations, from Orion to the Southern Cross.", isNew: true },
     gravityflip: { name: "Gravity Flip", path: "/GravityFlip/gravityflip", img: "/thumbs/gravityflip.png", tags: ["arcade", "runner"], desc: "You can't jump, but you can flip gravity! Run on the floor and ceiling past spikes and gaps.", isNew: true },
     robotcode: { name: "Robot Code", path: "/RobotCode/robotcode", img: "/thumbs/robotcode.png", tags: ["puzzle", "brain"], desc: "Program the robot with arrow blocks and guide it to the battery. A first coding game!", isNew: true },
-    paperplane: { name: "Paper Plane", path: "/PaperPlane/paperplane", img: "/thumbs/paperplane.png", tags: ["arcade", "runner"], desc: "Hold to climb, let go to dive. Glide through rings over the rooftops.", isNew: true },
 };
 
 // Games that only count plays (no score)

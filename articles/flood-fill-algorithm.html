@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="How drawing apps fill an area with one click, how Color Flood uses the same idea, and how to write a flood fill in JavaScript.">
+    <title>The flood fill algorithm: how the paint bucket works · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style>
+        body { -webkit-user-select: auto; user-select: auto; }
+        article { max-width: 760px; margin: 0 auto; padding: 40px 16px 40px; line-height: 1.75; width: 100%; }
+        .crumbs { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+        .crumbs a { color: var(--accent-2); text-decoration: none; }
+        .emoji { font-size: 54px; }
+        h1.t { font-size: clamp(26px, 5vw, 38px); font-weight: 800; line-height: 1.25; margin: 8px 0 10px; }
+        .meta { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+        article h2 { font-size: 22px; margin: 30px 0 8px; color: var(--accent-2); }
+        article p, article li { color: #cfd3f5; font-size: 17px; }
+        article p { margin-bottom: 14px; }
+        article ol, article ul { padding-left: 24px; margin-bottom: 14px; display: grid; gap: 6px; }
+        article a { color: var(--accent-2); }
+        code { background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: .92em; }
+        pre { background: #0f1124; border: 1px solid var(--line); border-radius: 14px; padding: 16px; overflow-x: auto; margin: 10px 0 20px; }
+        pre code { background: none; border: 0; padding: 0; font-size: 14px; line-height: 1.6; color: #d9dcff; }
+        .cta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--line); }
+        .cta a { text-decoration: none; }
+        .more { max-width: 760px; margin: 0 auto 60px; padding: 0 16px; width: 100%; }
+        .more h3 { margin-bottom: 12px; }
+        .more a { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px;
+                  color: var(--text); text-decoration: none; font-weight: 700; }
+        .more a:hover { border-color: var(--accent); }
+        .more span { display: block; color: var(--muted); font-weight: 400; font-size: 14px; margin-top: 2px; }
+    </style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Game Hub <span>Articles</span></h1>
+        <a class="back" href="/articles/">All articles</a>
+    </div>
+    <article>
+        <div class="crumbs"><a href="/">Home</a> › <a href="/articles/">Articles</a></div>
+        <div class="emoji">🌊</div>
+        <h1 class="t">The flood fill algorithm: how the paint bucket works</h1>
+        <div class="meta">By <a href="/about" style="color:inherit">Noam</a> · 4 December 2026 · 7 min read</div>
+        
+<p>Click the paint bucket in a drawing app and a whole shape fills with colour in an instant, stopping exactly at the edges. The trick behind it is called <b>flood fill</b>, and it's also the heart of <a href="/ColorFlood/colorflood">Color Flood</a>.</p>
+
+<h2>The idea</h2>
+<p>Start at the pixel you clicked. Colour it. Then look at its four neighbours: up, down, left and right. Any neighbour that had the same old colour gets coloured too, and then you look at <i>its</i> neighbours, and so on. The colour spreads like water flowing into every connected space, and stops at any pixel of a different colour, just like water stops at a wall.</p>
+
+<h2>In Color Flood</h2>
+<p>In the game, your area starts in the top-left corner. When you choose a new colour, the game repaints your area, then floods outwards to grab every touching square that already had the new colour. The white outline you see is exactly the set of squares the flood fill reached.</p>
+
+<h2>Writing it in JavaScript</h2>
+<p>Here's a simple flood fill for a grid stored as rows of numbers. It uses a list of squares still to visit, often called a <b>queue</b> or <b>stack</b>.</p>
+<pre><code>function floodFill(grid, startX, startY, newColor) {
+  const oldColor = grid[startY][startX];
+  if (oldColor === newColor) return;
+  const todo = [[startX, startY]];
+  while (todo.length) {
+    const [x, y] = todo.pop();
+    if (y &lt; 0 || y &gt;= grid.length || x &lt; 0 || x &gt;= grid[0].length) continue;
+    if (grid[y][x] !== oldColor) continue;
+    grid[y][x] = newColor;
+    todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+}</code></pre>
+<p>Each square is coloured once and then never matches the old colour again, so the loop always finishes.</p>
+
+<h2>Four neighbours or eight?</h2>
+<p>The code above only spreads up, down, left and right. Some programs also spread diagonally, using eight neighbours. That fills more, but it can leak through diagonal gaps in a thin outline. Most paint programs use four.</p>
+
+<h2>Where else it's used</h2>
+<ul>
+<li><b>Mine-finding games:</b> clicking an empty square opens a whole area at once. That's flood fill.</li>
+<li><b>Puzzle games:</b> games that clear groups of matching tiles use it to find the group.</li>
+<li><b>Maps and mazes:</b> finding every room you can reach from a starting point is the same algorithm.</li>
+<li><b>Photo editing:</b> the "magic wand" selection tool picks a region of similar colours with a version of it.</li>
+</ul>
+
+<h2>Strategy tip</h2>
+<p>Knowing how flood fill works helps in Color Flood: your next move can only reach colours that are touching your current edge. Grow towards the middle early so your edge touches as many colours as possible. For a bigger look at how games use code, read <a href="/articles/how-browser-games-work">how browser games work</a>.</p>
+
+        <div class="cta"><a class="btn" href="/ColorFlood/colorflood">▶ Play Color Flood</a><a class="btn ghost" href="/">All games</a></div>
+    </article>
+    <div data-ad="banner"></div>
+    <section class="more"><h3>More articles</h3><a href="/articles/how-mirrors-bend-light">🔦 How mirrors bend light: the science behind Laser Mirrors<span>Why light bounces off a mirror at the same angle it arrives, how periscopes and lasers use it, and how a 45-degree mirror turns a beam around a corner.</span></a><a href="/articles/how-paper-planes-fly">✈️ How paper planes fly: lift, drag and the secret of gliding<span>The four forces on every plane, why a paper plane glides instead of dropping, and simple tips for making one that flies further.</span></a><a href="/articles/number-bonds-to-ten">🔟 Number bonds to 10: the maths trick behind Make Ten<span>What number bonds are, why knowing pairs that make 10 makes all mental maths faster, and fun ways to practise them.</span></a></section>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
