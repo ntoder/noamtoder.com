@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play Dominoes free in your browser against the computer. Match numbers at either end of the line, draw from the boneyard when you&#x27;re stuck, and be first to 50 points.">
+    <title>Dominoes · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1><span>Dominoes</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>You</small></div><div class="stat"><b id="cpu">0</b><small>Computer</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Dominoes</h2>
+                <p id="startText">Each player gets 7 tiles. Take turns adding a tile to either end of the line: the touching numbers must match. Can't play? Draw from the boneyard. Empty your hand first to win the round and score the dots left in the computer's hand. First to 50 wins!</p>
+                <button class="btn" id="startBtn">🁫 Play vs Computer</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New game</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a tile to play it. If it fits both ends, choose which end. When you can't play, draw a tile or pass.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Dominoes: match the numbers at either end of the line. First to empty their hand wins the round. First to 50 points wins the game.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "dominoesBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GOAL = 50, TW = 62, TH = 31, ROWK = 8;
+        let state = "ready", chain, hands, bone, turn, sel = null, scores = [0, 0], msg = null, t = 0, choose = null, passes = 0, roundOver = false, thinking = false;
+        Kit.stat("best", Kit.best(BEST));
+        const L = () => chain[0].a, R = () => chain[chain.length - 1].b;
+        const fits = (d) => !chain.length ? [true, false] : [d[0] === L() || d[1] === L(), d[0] === R() || d[1] === R()];
+        const pips = (h) => h.reduce((s, d) => s + d[0] + d[1], 0);
+        function deal() {
+            const set = []; for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) set.push([a, b]); for (let i = set.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [set[i], set[j]] = [set[j], set[i]]; }
+            hands = [set.slice(0, 7), set.slice(7, 14)]; bone = set.slice(14); chain = []; sel = null; choose = null; passes = 0; roundOver = false;
+            // highest double starts
+            let who = 0, best = -1; for (let p = 0; p < 2; p++) for (const d of hands[p]) if (d[0] === d[1] && d[0] > best) { best = d[0]; who = p; }
+            turn = who; msg = { s: who === 0 ? TT("You start!", "אתם מתחילים!") : TT("The computer starts", "המחשב מתחיל"), t: 1.6 };
+            if (turn === 1) cpuSoon();
+        }
+        function start() { scores = [0, 0]; state = "play"; Kit.hide("start"); Kit.hide("over"); stats(); deal(); }
+        function stats() { Kit.stat("score", scores[0]); Kit.stat("cpu", scores[1]); }
+        function place(p, i, end) {
+            const d = hands[p][i]; hands[p].splice(i, 1);
+            if (!chain.length) chain.push({ a: d[0], b: d[1] });
+            else if (end === 0) chain.unshift(d[1] === L() ? { a: d[0], b: d[1] } : { a: d[1], b: d[0] });
+            else chain.push(d[0] === R() ? { a: d[0], b: d[1] } : { a: d[1], b: d[0] });
+            passes = 0; beep(p ? 330 : 520, 0.06, "triangle", 0.05);
+            if (!hands[p].length) return endRound(p);
+            turn = 1 - p; if (turn === 1) cpuSoon();
+        }
+        function canPlay(p) { return hands[p].some((d) => fits(d).some(Boolean)); }
+        function cpuSoon() { thinking = true; setTimeout(cpu, 700); }
+        function cpu() {
+            thinking = false; if (state !== "play" || roundOver || turn !== 1) return;
+            let bi = -1, bs = -1; hands[1].forEach((d, i) => { const f = fits(d); if (f[0] || f[1]) { const sc = d[0] + d[1] + (d[0] === d[1] ? 5 : 0); if (sc > bs) { bs = sc; bi = i; } } });
+            if (bi >= 0) { const f = fits(hands[1][bi]); return place(1, bi, f[1] && (!f[0] || Math.random() < 0.5) ? 1 : 0); }
+            if (bone.length) { hands[1].push(bone.pop()); beep(220, 0.04, "sine", 0.03); return setTimeout(cpu, 350); }
+            pass(1);
+        }
+        function pass(p) { passes++; msg = { s: p ? TT("The computer passes", "המחשב מוותר על התור") : TT("You pass", "אתם מוותרים על התור"), t: 1.2 }; if (passes >= 2) return endRound(pips(hands[0]) <= pips(hands[1]) ? (pips(hands[0]) === pips(hands[1]) ? -1 : 0) : 1); turn = 1 - p; if (turn === 1) cpuSoon(); }
+        function endRound(w) {
+            roundOver = true; let pts = 0;
+            if (w >= 0) { pts = pips(hands[1 - w]); scores[w] += pts; } stats();
+            msg = { s: w < 0 ? TT("Blocked! It's a tie", "חסום! תיקו") : w === 0 ? `${TT("You win the round", "ניצחתם בסיבוב")} +${pts}` : `${TT("The computer wins the round", "המחשב ניצח בסיבוב")} +${pts}`, t: 2.4 };
+            if (w === 0) tune([523, 659, 784], 0.08, "triangle", 0.05); else beep(260, 0.2, "triangle", 0.04);
+            setTimeout(() => { if (scores[0] >= GOAL || scores[1] >= GOAL) return finish(); deal(); }, 2500);
+        }
+        function finish() { state = "over"; const won = scores[0] >= GOAL && scores[0] >= scores[1]; const sc = scores[0] + (won ? 50 : 0); Kit.save(sc); Kit.setBest(BEST, sc); $("overText").innerHTML = won ? `${TT("You won the game", "ניצחתם במשחק")} ${scores[0]}–${scores[1]}! 🏆` : `${TT("The computer won", "המחשב ניצח")} ${scores[1]}–${scores[0]}. ${TT("Try again!", "נסו שוב!")}`; Kit.show("over"); }
+        function pipsAt(cx, cy, n, s) { const P = { 0: [], 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }[n]; ctx.fillStyle = "#1a1a2a"; for (const [x, y] of P) { ctx.beginPath(); ctx.arc(cx + x * s, cy + y * s, s * 0.42, 0, 7); ctx.fill(); } }
+        function tile(x, y, a, b, vert, hl, w = TW, h = TH) { // x,y = top-left
+            const ww = vert ? h : w, hh = vert ? w : h; ctx.fillStyle = "#0004"; Kit.rr(ctx, x + 2, y + 3, ww, hh, 6); ctx.fill(); ctx.fillStyle = hl ? "#fff7d0" : "#fbf8f0"; Kit.rr(ctx, x, y, ww, hh, 6); ctx.fill(); ctx.strokeStyle = hl ? "#ffb02e" : "#c8c0b0"; ctx.lineWidth = hl ? 3 : 1.5; ctx.stroke();
+            ctx.strokeStyle = "#a8a090"; ctx.lineWidth = 1.5; ctx.beginPath(); if (vert) { ctx.moveTo(x + 4, y + hh / 2); ctx.lineTo(x + ww - 4, y + hh / 2); } else { ctx.moveTo(x + ww / 2, y + 4); ctx.lineTo(x + ww / 2, y + hh - 4); } ctx.stroke();
+            const s = Math.min(ww, hh) * 0.2; if (vert) { pipsAt(x + ww / 2, y + hh / 4, a, s); pipsAt(x + ww / 2, y + hh * 3 / 4, b, s); } else { pipsAt(x + ww / 4, y + hh / 2, a, s); pipsAt(x + ww * 3 / 4, y + hh / 2, b, s); }
+        }
+        const handPos = (i, n) => { const w = Math.min(46, (W - 30) / Math.max(n, 1)); return { x: W / 2 - (n * w) / 2 + i * w + 4, y: H - 104, w: w - 8, h: 84 }; };
+        const endBtns = () => [{ e: 0, x: 20, y: H - 168, w: 150, h: 44 }, { e: 1, x: W - 170, y: H - 168, w: 150, h: 44 }];
+        const drawBtn = { x: W / 2 - 80, y: H - 168, w: 160, h: 44 };
+        function chainLayout() { const out = [], rows = Math.ceil(chain.length / ROWK), top = 90 + Math.max(0, (4 - rows)) * 26; chain.forEach((d, i) => { const r = Math.floor(i / ROWK), k = i % ROWK, rev = r % 2 === 1, col = rev ? ROWK - 1 - k : k; const span = rows === 1 ? chain.length : ROWK, x = W / 2 - (span * (TW + 3)) / 2 + col * (TW + 3), y = top + r * (TH + 18); out.push({ x, y, a: rev ? d.b : d.a, b: rev ? d.a : d.b }); }); return out; }
+        function draw() {
+            ctx.fillStyle = "#1f6b4a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#ffffff08"; ctx.fillRect(10, 70, W - 20, H - 260);
+            if (state === "ready") { [[1, 6], [6, 6], [6, 3], [3, 3], [3, 5]].forEach((d, i) => tile(70 + i * 66, H / 2 - 16, d[0], d[1], false)); return; }
+            // computer hand (face down)
+            const n = hands[1].length; for (let i = 0; i < n; i++) { ctx.fillStyle = "#2a3a6a"; Kit.rr(ctx, W / 2 - n * 13 + i * 26, 14, 22, 40, 4); ctx.fill(); }
+            Kit.text(ctx, thinking ? TT("thinking…", "חושב…") : "🤖", W / 2 + n * 13 + 24, 34, 16, "#cfe9d9");
+            Kit.text(ctx, `🦴 ${bone.length}`, 30, 34, 15, "#cfe9d9", "left");
+            for (const p of chainLayout()) tile(p.x, p.y, p.a, p.b, false);
+            if (chain.length) Kit.text(ctx, `${L()} … ${R()}`, W - 20, 34, 15, "#cfe9d9", "right");
+            const myTurn = turn === 0 && !roundOver && state === "play";
+            hands[0].forEach((d, i) => { const p = handPos(i, hands[0].length), f = fits(d), can = myTurn && (f[0] || f[1]); ctx.globalAlpha = myTurn && !can ? 0.55 : 1; tile(p.x, p.y - (sel === i ? 12 : 0), d[0], d[1], true, can && sel === i, p.h, p.w); ctx.globalAlpha = 1; });
+            if (choose) for (const b of endBtns()) { ctx.fillStyle = "#ffb02e"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, b.e === 0 ? `◀ ${TT("Start", "התחלה")} (${L()})` : `${TT("End", "סוף")} (${R()}) ▶`, b.x + b.w / 2, b.y + 22, 16, "#1a1a2a"); }
+            if (myTurn && !canPlay(0)) { ctx.fillStyle = "#7c5cff"; Kit.rr(ctx, drawBtn.x, drawBtn.y, drawBtn.w, drawBtn.h, 12); ctx.fill(); Kit.text(ctx, bone.length ? TT("🦴 Draw a tile", "🦴 לקחת אבן") : TT("Pass", "לוותר על התור"), W / 2, drawBtn.y + 22, 16, "#fff"); }
+            if (msg) { ctx.fillStyle = "#0b1a14dd"; Kit.rr(ctx, W / 2 - 170, H / 2 - 50, 340, 44, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, H / 2 - 28, 18, "#ffe14d"); }
+            else if (myTurn && !choose) Kit.text(ctx, chain.length ? `${TT("Your turn: match", "התור שלכם: התאימו ל־")} ${L()} ${TT("or", "או")} ${R()}` : TT("Your turn: play any tile", "התור שלכם: שחקו כל אבן"), W / 2, H - 186, 15, "#cfe9d9");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || roundOver || turn !== 0) return; const p = Kit.point(cv, e), hit = (r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+            if (choose) { for (const b of endBtns()) if (hit(b)) { const i = choose.i; choose = null; sel = null; return place(0, i, b.e); } }
+            if (!canPlay(0) && hit(drawBtn)) { if (bone.length) { hands[0].push(bone.pop()); beep(300, 0.04, "sine", 0.03); } else pass(0); return; }
+            for (let i = 0; i < hands[0].length; i++) if (hit({ ...handPos(i, hands[0].length), y: H - 116, h: 100 })) { const f = fits(hands[0][i]); if (!f[0] && !f[1]) { beep(150, 0.06, "square", 0.03); return; }
+                if (f[0] && f[1] && L() !== R() && chain.length) { sel = i; choose = { i }; beep(600, 0.03, "triangle", 0.03); return; } sel = null; choose = null; return place(0, i, f[0] ? 0 : 1); } });
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; } draw(); }).start();
+        if (window.__test) window.__test.dom = { get s() { return { state, scores, turn, chain: chain && chain.length, hand: hands && hands[0].length, bone: bone && bone.length, ok: chain ? chain.every((d, i) => i === 0 || chain[i - 1].b === d.a) : true }; }, start, auto() { if (state !== "play" || roundOver || turn !== 0) return; const i = hands[0].findIndex((d) => fits(d).some(Boolean)); if (i >= 0) { const f = fits(hands[0][i]); return place(0, i, f[0] ? 0 : 1); } if (bone.length) hands[0].push(bone.pop()); else pass(0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Dominoes</h2><p>Draw Dominoes is one of the most popular ways to play dominoes around the world. A full set has 28 tiles, each with two numbers from 0 to 6. You and the computer get seven tiles each, and the rest go face down into the boneyard. The player with the highest double starts. On your turn, add one tile to either end of the line so that the touching numbers match. If you can't, draw tiles from the boneyard until you can, and if the boneyard is empty, pass. The first to play all their tiles wins the round and scores the total of the dots left in the other player's hand. If nobody can move, the round is blocked and the player with fewer dots wins. The first to 50 points wins the game.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a tile</td><td>Play it</td></tr><tr><td>Tap ◀ or ▶</td><td>Choose which end</td></tr><tr><td>Draw / Pass</td><td>When you can't play</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Play heavy tiles (lots of dots) early: if you lose the round, they count against you.</li><li>Keep a variety of numbers in your hand so you can match more ends.</li><li>Watch which numbers the computer can't match: when it draws, it doesn't have them.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Dominoes</h3><p>Dominoes is about <b>keeping your options open</b>. Every number from 0 to 6 appears on exactly eight halves in the set, and you can use that to work out what's left.</p><p>Get rid of high tiles like 6-6 and 5-6 early. If the computer goes out first, every dot in your hand becomes points for it.</p><p>Doubles are the hardest tiles to play because they only match one number. Play them when you get the chance.</p><p>If the computer draws from the boneyard, it couldn't match either end. Try to keep those numbers on the ends of the line.</p><p>Discover the long history of the game in <a href="/articles/history-of-dominoes">the history of dominoes</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Mancala/mancala">Mancala</a><a href="/Pyramid/pyramid">Pyramid Solitaire</a><a href="/DiceFive/dicefive">Dice Five</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

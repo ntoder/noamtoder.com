@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Binary Bits: a free game that teaches binary numbers. Switch light bulbs worth 1, 2, 4, 8 and more to build each number, then read binary numbers back. Learn how computers count.">
+    <title>Binary Bits · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Binary <span>Bits</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Numbers</small></div><div class="stat"><b id="time">60s</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Binary Bits</h2>
+                <p id="startText">Every bulb has a value: 1, 2, 4, 8 and so on, doubling each time. Switch on the bulbs that add up to the number at the top. Each right answer gives you extra seconds. Later you get 6 and then 8 bulbs, and sometimes you have to read the bulbs and choose the number!</p>
+                <button class="btn" id="startBtn">💡 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a bulb to switch it on or off. Keyboard: 1–8 flip the bulbs from left to right.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Binary Bits: switch light bulbs on and off to build the number in binary, the way computers count.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "binarybitsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", nb = 4, bits = [], target = 0, score = 0, time = 60, t = 0, fb = null, glow = [], streak = 0, mode = "make", opts = [];
+        Kit.stat("best", Kit.best(BEST));
+        const val = () => bits.reduce((s, b, i) => s + (b ? 2 ** (nb - 1 - i) : 0), 0);
+        function next() {
+            nb = score < 6 ? 4 : score < 14 ? 6 : 8;
+            let n; do { n = 1 + Math.floor(Math.random() * (2 ** nb - 1)); } while (n === target);
+            target = n; bits = new Array(nb).fill(false); glow = new Array(nb).fill(0); fb = null;
+            mode = score >= 10 && Math.random() < 0.35 ? "read" : "make";
+            if (mode === "read") { bits = [...n.toString(2).padStart(nb, "0")].map((c) => c === "1"); const s = new Set([n]); for (const d of [1, -1, 2 ** Math.floor(Math.random() * nb), -(2 ** Math.floor(Math.random() * nb)), 2, -2]) { const o = n + d; if (o > 0 && o < 2 ** nb) s.add(o); if (s.size >= 4) break; } while (s.size < 4) s.add(1 + Math.floor(Math.random() * (2 ** nb - 1))); opts = [...s].sort(() => Math.random() - 0.5); }
+        }
+        function start() { score = 0; time = 60; streak = 0; target = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); next(); }
+        function good() { score++; streak++; time += nb === 8 ? 4 : 3; Kit.stat("score", score); tune([523, 659, 784, 1047].slice(0, 2 + Math.min(2, Math.floor(streak / 3))), 0.06, "triangle", 0.05); fb = { ok: true, t: 0.6 }; }
+        function flip(i) { if (state !== "play" || fb || mode !== "make") return; bits[i] = !bits[i]; glow[i] = 1; beep(bits[i] ? 440 + i * 60 : 300, 0.05, "square", 0.03); if (val() === target) good(); }
+        function pick(i) { if (state !== "play" || fb || mode !== "read") return; if (opts[i] === target) good(); else { streak = 0; time = Math.max(0, time - 5); fb = { ok: false, t: 1, i }; beep(150, 0.2, "square", 0.04); } }
+        function update(dt) {
+            for (let i = 0; i < glow.length; i++) glow[i] = Math.max(0, glow[i] - dt * 3);
+            if (state !== "play") return;
+            if (fb) { fb.t -= dt; if (fb.t <= 0) { if (fb.ok) next(); else fb = null; } return; }
+            time -= dt; Kit.stat("time", Math.ceil(Math.max(0, time)) + "s");
+            if (time <= 0) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); $("overText").innerHTML = `${TT("Time's up! You made", "נגמר הזמן! בניתם")} ${score} ${TT("binary numbers", "מספרים בינאריים")} 💡`; Kit.show("over"); }
+        }
+        const bulb = (i) => { const bw = Math.min(80, (W - 40) / nb); return { x: W / 2 - (nb * bw) / 2 + i * bw + bw / 2, y: 290, r: bw * 0.36, bw }; };
+        const optR = (i) => ({ x: 40 + (i % 2) * ((W - 80) / 2) + 6, y: 430 + Math.floor(i / 2) * 76, w: (W - 80) / 2 - 12, h: 64 });
+        function draw() {
+            ctx.fillStyle = "#101828"; ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = "#1c2a44"; ctx.lineWidth = 1; for (let x = 0; x < W; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+            if (state === "ready" && !bits.length) { nb = 4; bits = [true, false, true, true]; glow = [0, 0, 0, 0]; target = 11; }
+            if (mode === "make") { Kit.text(ctx, TT("Make this number", "בנו את המספר"), W / 2, 40, 18, "#8ea2c8"); Kit.text(ctx, String(target), W / 2, 110, 84, fb && fb.ok ? "#7cff9a" : "#ffffff"); }
+            else { Kit.text(ctx, TT("Which number is this?", "איזה מספר זה?"), W / 2, 40, 18, "#8ea2c8"); Kit.text(ctx, "?", W / 2, 110, 84, "#ffd24d"); }
+            for (let i = 0; i < nb; i++) { const b = bulb(i), on = bits[i];
+                if (on) { const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * 2.2); g.addColorStop(0, "#ffe9708a"); g.addColorStop(1, "#ffe97000"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2.2, 0, 7); ctx.fill(); }
+                ctx.fillStyle = on ? "#ffe14d" : "#2a3550"; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + glow[i] * 4, 0, 7); ctx.fill(); ctx.strokeStyle = on ? "#fff3b0" : "#3d4a6a"; ctx.lineWidth = 3; ctx.stroke();
+                ctx.fillStyle = "#6a7590"; ctx.fillRect(b.x - b.r * 0.45, b.y + b.r, b.r * 0.9, b.r * 0.5);
+                Kit.text(ctx, on ? "1" : "0", b.x, b.y, b.r * 0.9, on ? "#5a4000" : "#6a7aa0");
+                Kit.text(ctx, String(2 ** (nb - 1 - i)), b.x, b.y - b.r - 22, Math.min(18, b.bw * 0.3), "#8ea2c8"); }
+            if (mode === "make") {
+                const parts = []; for (let i = 0; i < nb; i++) if (bits[i]) parts.push(2 ** (nb - 1 - i));
+                Kit.text(ctx, parts.length ? `${parts.join(" + ")} = ${val()}` : "0", W / 2, 380, parts.length > 5 ? 18 : 22, val() === target ? "#7cff9a" : val() > target ? "#ff8a8a" : "#cfd8ee");
+                Kit.text(ctx, TT("Tap the bulbs to switch them on and off", "הקישו על הנורות כדי להדליק ולכבות"), W / 2, H - 30, 14, "#6a7aa0");
+            } else opts.forEach((o, i) => { const r = optR(i), bad = fb && !fb.ok && fb.i === i, ok = fb && fb.ok && o === target; ctx.fillStyle = ok ? "#2a9a4a" : bad ? "#a03040" : "#1f2a44"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); Kit.text(ctx, String(o), r.x + r.w / 2, r.y + r.h / 2, 28, "#fff"); });
+            if (state === "play") { const f = Math.min(1, time / 60); ctx.fillStyle = "#1f2a44"; ctx.fillRect(0, 0, W, 6); ctx.fillStyle = time < 10 ? "#ff6a6a" : "#5c9cff"; ctx.fillRect(0, 0, W * f, 6); }
+            Kit.text(ctx, `${nb} ${TT("bits", "ביטים")}`, 20, 26, 14, "#5c9cff", "left");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (state !== "play") return;
+            if (mode === "make") { for (let i = 0; i < nb; i++) { const b = bulb(i); if (Math.abs(p.x - b.x) < b.bw / 2 && Math.abs(p.y - b.y) < b.r + 30) return flip(i); } }
+            else for (let i = 0; i < 4; i++) { const r = optR(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return pick(i); } });
+        const km = { Space: "go", Enter: "go" }; for (let d = 1; d <= 8; d++) km["Digit" + d] = d - 1;
+        Kit.onKeys(km, (a) => { if (a === "go") { if (state !== "play") start(); return; } if (mode === "make") { if (a < nb) flip(a); } else if (a < 4) pick(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.bb = { get s() { return { state, score, nb, mode, target, val: val() }; }, start, auto() { if (fb) return; if (mode === "read") return pick(opts.indexOf(target)); const want = target.toString(2).padStart(nb, "0"); for (let i = 0; i < nb; i++) if ((want[i] === "1") !== bits[i]) { flip(i); return; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Binary Bits</h2><p>A fast game about binary numbers, the number system computers use. In binary, every digit is either 0 or 1, and each place is worth double the one to its right: 1, 2, 4, 8, 16, 32, 64 and 128. Here every digit is a light bulb. Switch on the bulbs that add up to the number shown, and the game shows the sum as you go. You start with 4 bulbs (numbers up to 15), then 6 bulbs (up to 63) and finally 8 bulbs, one byte, for numbers up to 255. After ten numbers, some rounds turn the puzzle around: the bulbs are already lit and you pick which number they show. Every correct answer adds a few seconds to the clock.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a bulb</td><td>Switch it on or off</td></tr><tr><td>1 – 8</td><td>Flip a bulb (keyboard)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with the biggest bulb that isn't more than the number, then work right.</li><li>Odd numbers always need the 1 bulb on.</li><li>To read binary, just add up the values of the lit bulbs.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Binary Bits</h3><p>Binary Bits teaches <b>base 2</b>. We normally count in base 10, where each place is worth ten times the one to its right: ones, tens, hundreds. In binary each place is worth twice as much: 1, 2, 4, 8, 16 and so on.</p><p>To build a number, use the <b>biggest first</b> method. For 13: the 8 fits (5 left), the 4 fits (1 left), the 2 doesn't fit, the 1 fits. So 13 is 1101 in binary.</p><p>Computers use binary because their tiny switches, called transistors, are either on or off. One on-or-off digit is a <b>bit</b>, and eight bits make a <b>byte</b>, which can store any number from 0 to 255.</p><p>A quick check: if a number is odd, the last bulb must be on. If it's even, the last bulb must be off.</p><p>Learn why computers use 0s and 1s in <a href="/articles/how-binary-numbers-work">how binary numbers work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/MorseCode/morsecode">Morse Code</a><a href="/LightsOut/lightsout">Lights Out</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

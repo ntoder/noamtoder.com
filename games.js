@@ -170,6 +170,16 @@ export const GAMES = {
     pyramid: { name: "Pyramid Solitaire", path: "/Pyramid/pyramid", img: "/thumbs/pyramid.png", tags: ["cards", "brain"], desc: "Remove pairs of cards that add up to 13 and clear the whole pyramid!", isNew: true },
     frogpond: { name: "Frog Pond", path: "/FrogPond/frogpond", img: "/thumbs/frogpond.png", tags: ["arcade", "kids"], desc: "Hop across a never-ending river on drifting lily pads and logs. Time every jump!", isNew: true },
     trainswitch: { name: "Train Switch", path: "/TrainSwitch/trainswitch", img: "/thumbs/trainswitch.png", tags: ["brain", "arcade", "kids"], desc: "Flip the track switches to send every coloured train to its matching station!", isNew: true },
+    morsecode: { name: "Morse Code", path: "/MorseCode/morsecode", img: "/thumbs/morsecode.png", tags: ["brain", "kids"], desc: "Learn Morse code by sending it: tap for a dot, hold for a dash!", isNew: true },
+    sailrace: { name: "Sail Race", path: "/SailRace/sailrace", img: "/thumbs/sailrace.png", tags: ["arcade", "brain"], desc: "Sail round as many buoys as you can in 90 seconds. You can't sail straight into the wind, so zig-zag!", isNew: true },
+    binarybits: { name: "Binary Bits", path: "/BinaryBits/binarybits", img: "/thumbs/binarybits.png", tags: ["brain", "kids"], desc: "Switch light bulbs on and off to build numbers in binary, the way computers count!", isNew: true },
+    makechange: { name: "Make Change", path: "/MakeChange/makechange", img: "/thumbs/makechange.png", tags: ["brain", "kids"], desc: "Run the shop: give every customer the right change with coins and notes!", isNew: true },
+    symmetrypaint: { name: "Symmetry Paint", path: "/SymmetryPaint/symmetrypaint", img: "/thumbs/symmetrypaint.png", tags: ["creative", "brain", "kids"], desc: "Paint the missing half of each mirror picture, or draw magic patterns in kaleidoscope mode!", isNew: true },
+    darkmaze: { name: "Dark Maze", path: "/DarkMaze/darkmaze", img: "/thumbs/darkmaze.png", tags: ["brain", "arcade"], desc: "Explore a pitch-black maze with only a torch. Find the keys and the door before your light runs out!", isNew: true },
+    balloonride: { name: "Balloon Ride", path: "/BalloonRide/balloonride", img: "/thumbs/balloonride.png", tags: ["arcade", "kids"], desc: "Fly a hot-air balloon by finding the right winds, and land softly on each flag to deliver the post!", isNew: true },
+    dominoes: { name: "Dominoes", path: "/Dominoes/dominoes", img: "/thumbs/dominoes.png", tags: ["brain", "cards"], desc: "The classic tile game: match the ends of the line, empty your hand first, and reach 50 points!", isNew: true },
+    icecreamstack: { name: "Ice Cream Stack", path: "/IceCreamStack/icecreamstack", img: "/thumbs/icecreamstack.png", tags: ["arcade", "kids"], desc: "Catch the falling scoops in the right order to build each customer's ice cream!", isNew: true },
+    planetorder: { name: "Planet Order", path: "/PlanetOrder/planetorder", img: "/thumbs/planetorder.png", tags: ["brain", "kids"], desc: "Sort the planets by distance, size, heat, weight and day length. How well do you know the Solar System?", isNew: true },
 };
 
 // Games that only count plays (no score)

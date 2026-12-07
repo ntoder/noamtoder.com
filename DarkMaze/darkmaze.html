@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Dark Maze: a spooky but friendly maze game. Explore with a torch that slowly fades, collect keys and batteries, remember the paths you&#x27;ve seen, and escape through the door. Free in your browser.">
+    <title>Dark Maze · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Dark <span>Maze</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1</b><small>Level</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Dark Maze</h2>
+                <p id="startText">You're in a dark maze with only a torch! Find every 🔑 key to unlock the 🚪 door. Your torch slowly runs out, so grab 🔋 batteries along the way. Walls you've seen stay on your map in blue. Each new maze is bigger!</p>
+                <button class="btn" id="startBtn">🔦 Switch on the torch</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Lights out!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Try again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Move with the arrow keys or WASD. On a phone, hold the side of the screen in the direction you want to walk.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Dark Maze: explore a pitch-black maze with a torch. Find the keys, grab batteries, and reach the door before your light runs out.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "darkmazeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CS = 52;
+        let state = "ready", lvl = 0, N, walls, seen, pl, keys, need, items, door, battery = 1, score = 0, t = 0, dir = null, holdDir = null, moveT = 0, msg = null, fog;
+        Kit.stat("best", Kit.best(BEST));
+        function gen(n) {
+            // recursive backtracker: walls[r][c] = [top, right, bottom, left]
+            const w = [...Array(n)].map(() => [...Array(n)].map(() => [1, 1, 1, 1])), vis = [...Array(n)].map(() => new Array(n).fill(false)), st = [[0, 0]]; vis[0][0] = true;
+            const D = [[-1, 0, 0, 2], [0, 1, 1, 3], [1, 0, 2, 0], [0, -1, 3, 1]];
+            while (st.length) { const [r, c] = st[st.length - 1], opts = D.filter(([dr, dc]) => { const rr = r + dr, cc = c + dc; return rr >= 0 && cc >= 0 && rr < n && cc < n && !vis[rr][cc]; });
+                if (!opts.length) { st.pop(); continue; } const [dr, dc, a, b] = opts[Math.floor(Math.random() * opts.length)]; w[r][c][a] = 0; w[r + dr][c + dc][b] = 0; vis[r + dr][c + dc] = true; st.push([r + dr, c + dc]); }
+            // knock out a few extra walls so there are loops
+            for (let k = 0; k < n; k++) { const r = 1 + Math.floor(Math.random() * (n - 2)), c = 1 + Math.floor(Math.random() * (n - 2)), d = Math.floor(Math.random() * 4), [dr, dc, a, b] = D[d]; w[r][c][a] = 0; w[r + dr][c + dc][b] = 0; }
+            return w;
+        }
+        function freeCell(taken) { let r, c; do { r = Math.floor(Math.random() * N); c = Math.floor(Math.random() * N); } while (taken.some(([a, b]) => Math.abs(a - r) + Math.abs(b - c) < 3)); taken.push([r, c]); return [r, c]; }
+        function newLevel() {
+            lvl++; N = Math.min(17, 6 + lvl * 2); walls = gen(N); seen = [...Array(N)].map(() => new Array(N).fill(0));
+            const taken = [[0, 0]]; pl = { r: 0, c: 0, x: 0, y: 0 };
+            door = freeCell(taken); if (Math.abs(door[0]) + Math.abs(door[1]) < N) { door = [N - 1, N - 1]; }
+            need = Math.min(4, 1 + Math.floor((lvl + 1) / 2)); keys = 0; items = [];
+            for (let i = 0; i < need; i++) items.push({ k: "key", p: freeCell(taken) });
+            for (let i = 0; i < 1 + Math.floor(lvl / 2); i++) items.push({ k: "bat", p: freeCell(taken) });
+            for (let i = 0; i < 3; i++) items.push({ k: "gem", p: freeCell(taken) });
+            battery = Math.min(1, battery + 0.35); msg = { s: `${TT("Level", "שלב")} ${lvl}`, t: 1.5 }; Kit.stat("level", lvl);
+        }
+        function start() { lvl = 0; score = 0; battery = 0.65; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newLevel(); }
+        const DIRS = { u: [-1, 0, 0], r: [0, 1, 1], d: [1, 0, 2], l: [0, -1, 3] };
+        function tryMove(d) {
+            const [dr, dc, wi] = DIRS[d]; if (walls[pl.r][pl.c][wi]) return false;
+            pl.r += dr; pl.c += dc; beep(180 + Math.random() * 30, 0.02, "sine", 0.02);
+            for (const it of items) if (!it.got && it.p[0] === pl.r && it.p[1] === pl.c) { it.got = true;
+                if (it.k === "key") { keys++; tune([784, 1175], 0.06, "triangle", 0.05); msg = { s: keys >= need ? TT("🔑 All keys! Find the door 🚪", "🔑 כל המפתחות! מצאו את הדלת 🚪") : `🔑 ${keys}/${need}`, t: 1.4 }; }
+                else if (it.k === "bat") { battery = Math.min(1, battery + 0.4); tune([523, 784], 0.05, "square", 0.03); msg = { s: TT("🔋 Battery!", "🔋 סוללה!"), t: 1 }; }
+                else { score += 10; Kit.stat("score", score); tune([1047, 1319], 0.05, "triangle", 0.04); } }
+            if (pl.r === door[0] && pl.c === door[1]) { if (keys >= need) { const bonus = 100 + Math.round(battery * 100); score += bonus; Kit.stat("score", score); tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.05); newLevel(); } else if (!msg) msg = { s: TT("🔒 Locked! Find all the keys", "🔒 נעול! מצאו את כל המפתחות"), t: 1.2 }; }
+            return true;
+        }
+        function update(dt) {
+            if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+            if (state !== "play") return;
+            battery -= dt / (75 + lvl * 8);
+            if (battery <= 0) { battery = 0; state = "over"; Kit.save(score); Kit.setBest(BEST, score); beep(120, 0.6, "sine", 0.05); setTimeout(() => { $("overText").innerHTML = `${TT("Your torch went out on level", "הפנס כבה בשלב")} ${lvl}. ${TT("Score", "ניקוד")}: ${score} 🔦`; Kit.show("over"); }, 600); return; }
+            moveT -= dt; const d = holdDir || dir; if (d && moveT <= 0) { if (tryMove(d)) moveT = 0.14; dir = null; }
+            pl.x += (pl.c - pl.x) * Math.min(1, dt * 18); pl.y += (pl.r - pl.y) * Math.min(1, dt * 18);
+            const R = light() / CS; for (let r = Math.max(0, Math.floor(pl.r - R)); r <= Math.min(N - 1, Math.ceil(pl.r + R)); r++) for (let c = Math.max(0, Math.floor(pl.c - R)); c <= Math.min(N - 1, Math.ceil(pl.c + R)); c++) if (Math.hypot(r - pl.r, c - pl.c) < R) seen[r][c] = 1;
+        }
+        const light = () => 40 + battery * 120;
+        function draw() {
+            ctx.fillStyle = "#05060c"; ctx.fillRect(0, 0, W, H);
+            if (!walls) { N = 8; walls = gen(N); seen = [...Array(N)].map(() => new Array(N).fill(1)); pl = { r: 3, c: 3, x: 3, y: 3 }; items = []; door = [7, 7]; }
+            const ox = W / 2 - (pl.x + 0.5) * CS, oy = H / 2 - (pl.y + 0.5) * CS;
+            const wallsPath = (onlySeen) => { ctx.beginPath(); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { if (onlySeen && !seen[r][c]) continue; const x = ox + c * CS, y = oy + r * CS, w = walls[r][c]; if (w[0]) { ctx.moveTo(x, y); ctx.lineTo(x + CS, y); } if (w[1]) { ctx.moveTo(x + CS, y); ctx.lineTo(x + CS, y + CS); } if (w[2]) { ctx.moveTo(x, y + CS); ctx.lineTo(x + CS, y + CS); } if (w[3]) { ctx.moveTo(x, y); ctx.lineTo(x, y + CS); } } };
+            // remembered walls, dim
+            ctx.strokeStyle = "#2a3a6a"; ctx.lineWidth = 3; ctx.lineCap = "round"; wallsPath(true); ctx.stroke();
+            // lit area
+            ctx.save(); const px = W / 2, py = H / 2, L = light() * (0.97 + Math.sin(t * 13) * 0.02 * (battery < 0.2 ? 3 : 1));
+            ctx.beginPath(); ctx.arc(px, py, L, 0, 7); ctx.clip();
+            ctx.fillStyle = "#3a3222"; ctx.fillRect(0, 0, W, H);
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((r + c) % 2) { ctx.fillStyle = "#423a28"; ctx.fillRect(ox + c * CS, oy + r * CS, CS, CS); }
+            const dx = ox + door[1] * CS, dy = oy + door[0] * CS; ctx.fillStyle = keys >= need ? "#7cff9a" : "#8a5a32"; Kit.rr(ctx, dx + 8, dy + 6, CS - 16, CS - 10, 6); ctx.fill(); Kit.text(ctx, keys >= need ? "🚪" : "🔒", dx + CS / 2, dy + CS / 2, 24);
+            for (const it of items) if (!it.got) Kit.text(ctx, { key: "🔑", bat: "🔋", gem: "💎" }[it.k], ox + it.p[1] * CS + CS / 2, oy + it.p[0] * CS + CS / 2 + Math.sin(t * 3 + it.p[0]) * 2, 26);
+            ctx.strokeStyle = "#c9b48a"; ctx.lineWidth = 5; wallsPath(false); ctx.stroke();
+            const g = ctx.createRadialGradient(px, py, L * 0.3, px, py, L); g.addColorStop(0, "#00000000"); g.addColorStop(1, "#05060cee"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.restore();
+            // player
+            ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(W / 2, H / 2, 13, 0, 7); ctx.fill(); ctx.fillStyle = "#1a1a2a"; ctx.beginPath(); ctx.arc(W / 2 - 4, H / 2 - 3, 2.5, 0, 7); ctx.arc(W / 2 + 4, H / 2 - 3, 2.5, 0, 7); ctx.fill();
+            if (state === "play") { ctx.fillStyle = "#ffffff22"; Kit.rr(ctx, 16, 16, 130, 14, 7); ctx.fill(); ctx.fillStyle = battery < 0.2 ? "#ff6a6a" : "#ffe14d"; Kit.rr(ctx, 16, 16, 130 * battery, 14, 7); ctx.fill(); Kit.text(ctx, "🔦", 160, 23, 16);
+                Kit.text(ctx, `🔑 ${keys}/${need}`, W - 20, 24, 18, "#fff", "right"); }
+            if (msg) { ctx.fillStyle = "#000a"; Kit.rr(ctx, W / 2 - 170, H - 70, 340, 44, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, H - 48, 18, "#ffe14d"); }
+            if (state === "play" && lvl === 1 && t % 100 < 100 && keys === 0 && !msg) Kit.text(ctx, TT("Arrows / WASD, swipe, or hold a side of the screen", "חצים / WASD, החלקה, או החזקת צד של המסך"), W / 2, H - 20, 14, "#cfd3ff");
+        }
+        function dirFrom(p) { const dx = p.x - W / 2, dy = p.y - H / 2; return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "r" : "l") : dy > 0 ? "d" : "u"; }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; cv.setPointerCapture(e.pointerId); holdDir = dirFrom(Kit.point(cv, e)); moveT = 0; });
+        cv.addEventListener("pointermove", (e) => { if (holdDir && e.buttons) holdDir = dirFrom(Kit.point(cv, e)); });
+        addEventListener("pointerup", () => (holdDir = null));
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } holdDir = a; dir = a; moveT = 0; }, (a) => { if (holdDir === a) holdDir = null; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.dm = { get s() { return { state, lvl, score, keys, need, battery: +battery.toFixed(2), N }; }, start, solve() { // walk the shortest path to the next target
+                const tgts = items.filter((i) => !i.got && i.k !== "gem").map((i) => i.p); if (keys >= need) tgts.unshift(door); const goal = keys >= need ? door : tgts.find((p) => true); if (!goal) return;
+                const prev = new Map(), q = [[pl.r, pl.c]], key = (r, c) => r * 100 + c; prev.set(key(pl.r, pl.c), null);
+                while (q.length) { const [r, c] = q.shift(); if (r === goal[0] && c === goal[1]) break; for (const [d, [dr, dc, wi]] of Object.entries(DIRS)) { if (walls[r][c][wi]) continue; const k = key(r + dr, c + dc); if (prev.has(k)) continue; prev.set(k, [r, c, d]); q.push([r + dr, c + dc]); } }
+                let k = key(goal[0], goal[1]), step = null; while (prev.get(k)) { const [r, c, d] = prev.get(k); step = d; k = key(r, c); } if (step) tryMove(step); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Dark Maze</h2><p>A maze game played almost in the dark. A new maze is made every level, and all you can see is the small circle lit by your torch. As you explore, the walls you've seen are remembered as faint blue lines, so you slowly build up a map. Find all the keys to unlock the exit door, and pick up batteries to keep your torch going, because the light slowly fades, and when it goes out the game is over. Gems are worth bonus points, and escaping with lots of battery left earns more. Each level the maze grows and needs more keys.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← ↑ → ↓ / WASD</td><td>Walk</td></tr><tr><td>Hold a side of the screen</td><td>Walk that way</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Follow one wall with the same hand and you'll never go round in circles.</li><li>Use the blue map: if you've already seen a corridor, there's no need to light it again.</li><li>When the light gets low, head for a battery first, then the keys.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Dark Maze</h3><p>Dark Maze is about <b>memory and planning</b>. You can only see a few steps around you, so the map of walls you've already seen is your most important tool.</p><p>A classic way to explore a maze is the <b>wall follower</b>: keep one hand on a wall and keep walking. In a maze without loops it visits every corridor. These mazes have a few loops, so use it together with your map.</p><p>Battery is your real timer. Leaving each level with plenty of light left gives more bonus points, so don't wander once you have all the keys.</p><p>Mazes like these are built by a computer using a method called <b>recursive backtracking</b>: it digs a random tunnel, and when it gets stuck it goes back and branches off somewhere else.</p><p>Learn the tricks for escaping any maze in <a href="/articles/how-to-solve-a-maze">how to solve a maze</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SheepHerder/sheepherder">Sheep Herder</a><a href="/TreasureDig/treasuredig">Treasure Dig</a><a href="/MemoryMatch/memorymatch">Memory Match</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

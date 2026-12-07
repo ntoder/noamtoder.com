@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sail Race: a sailing game with real wind physics. Steer a sailing boat round the buoys, find the fastest angle to the wind, and tack in zig-zags to sail upwind. Free in your browser.">
+    <title>Sail Race · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Sail <span>Race</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Buoys</small></div><div class="stat"><b id="time">90s</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Sail Race</h2>
+                <p id="startText">Steer your sailing boat to the orange buoys. The wind decides how fast you go: sailing across the wind is fastest, and pointing straight into it stops the boat. To reach a buoy upwind, zig-zag from side to side, just like real sailors do!</p>
+                <button class="btn" id="startBtn">⛵ Set sail</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Race over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Race again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Hold the left or right side of the screen (or ← →) to steer. The red zone in front of the boat is where the wind is too close.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sail Race: steer a sailing boat round the buoys. You can't sail straight into the wind, so zig-zag (tack) to go upwind.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "sailraceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const DUR = 90, MAXV = 95, NOGO = 0.72;
+        let state = "ready", boat, wind = 0, windT = 0, buoy, got = 0, time = DUR, t = 0, turn = 0, wake = [], streaks, pops = [], touch = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        // heading 0 = up the screen. wind = direction the wind comes FROM (0 = from the top)
+        function polar(off) { const a = Math.abs(off); if (a < NOGO) return 0; if (a < 1.75) return 0.45 + 0.55 * (a - NOGO) / (1.75 - NOGO); return 1 - 0.4 * (a - 1.75) / (Math.PI - 1.75); }
+        function placeBuoy() { let x, y, tries = 0; do { const up = Math.random() < 0.55; x = 50 + Math.random() * (W - 100); y = up ? 50 + Math.random() * (H * 0.4) : H * 0.45 + Math.random() * (H * 0.5 - 50); tries++; } while (tries < 50 && Math.hypot(x - boat.x, y - boat.y) < 230); buoy = { x, y }; }
+        function start() { boat = { x: W / 2, y: H - 80, h: -0.9, v: 30 }; wind = 0; windT = 0; got = 0; time = DUR; wake = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); placeBuoy(); }
+        function update(dt) {
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            for (const s of streaks) { s.x -= Math.sin(wind) * 60 * dt; s.y += Math.cos(wind) * 60 * dt; if (s.y > H + 20) s.y = -20; if (s.y < -20) s.y = H + 20; if (s.x > W + 20) s.x = -20; if (s.x < -20) s.x = W + 20; }
+            if (state !== "play") return;
+            time -= dt; Kit.stat("time", Math.ceil(Math.max(0, time)) + "s"); if (time <= 0) return end();
+            windT += dt; wind = Math.sin(windT * 0.11) * 0.28 + Math.sin(windT * 0.037 + 1) * 0.15;
+            boat.h = wrap(boat.h + turn * 1.9 * dt);
+            const off = wrap(boat.h - wind), target = MAXV * polar(off);
+            boat.v += (target - boat.v) * Math.min(1, dt * (target > boat.v ? 0.9 : 1.6));
+            boat.x += Math.sin(boat.h) * boat.v * dt; boat.y -= Math.cos(boat.h) * boat.v * dt;
+            if (boat.x < 16 || boat.x > W - 16 || boat.y < 16 || boat.y > H - 16) { boat.x = Math.max(16, Math.min(W - 16, boat.x)); boat.y = Math.max(16, Math.min(H - 16, boat.y)); boat.v *= 0.5; }
+            if (boat.v > 10 && Math.random() < 0.6) wake.push({ x: boat.x - Math.sin(boat.h) * 18, y: boat.y + Math.cos(boat.h) * 18, a: 1 });
+            for (const w of wake) w.a -= dt * 0.8; wake = wake.filter((w) => w.a > 0);
+            if (Math.hypot(buoy.x - boat.x, buoy.y - boat.y) < 26) { got++; Kit.stat("score", got); tune([659, 880, 1175], 0.06, "triangle", 0.05); pops.push({ x: buoy.x, y: buoy.y - 20, s: "+1", a: 1 }); placeBuoy(); }
+        }
+        function end() { state = "over"; Kit.save(got); Kit.setBest(BEST, got); tune([523, 659, 784, 1047], 0.1, "triangle", 0.05); $("overText").innerHTML = `${TT("Race over! You rounded", "המרוץ נגמר! הקפתם")} ${got} ${TT("buoys", "מצופים")} ⛵`; Kit.show("over"); }
+        function draw() {
+            ctx.fillStyle = "#1f74b8"; ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = "#ffffff26"; ctx.lineWidth = 2; for (const s of streaks) { ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.sin(wind) * 26, s.y - Math.cos(wind) * 26); ctx.stroke(); }
+            if (!boat) { boat = { x: W / 2, y: H / 2, h: -1.2, v: 0 }; buoy = { x: W * 0.7, y: H * 0.3 }; }
+            // no-go zone hint
+            if (state === "play") { ctx.fillStyle = "#ff4d5e14"; ctx.beginPath(); ctx.moveTo(boat.x, boat.y); ctx.arc(boat.x, boat.y, 90, -Math.PI / 2 + wind - NOGO, -Math.PI / 2 + wind + NOGO); ctx.closePath(); ctx.fill(); }
+            for (const w of wake) { ctx.fillStyle = `rgba(255,255,255,${w.a * 0.5})`; ctx.beginPath(); ctx.arc(w.x, w.y, 3 + (1 - w.a) * 6, 0, 7); ctx.fill(); }
+            // buoy
+            const by = buoy.y + Math.sin(t * 3) * 2; ctx.strokeStyle = "#ffffff55"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(buoy.x, by, 26 + Math.sin(t * 4) * 3, 0, 7); ctx.stroke(); ctx.fillStyle = "#ff8a2e"; ctx.beginPath(); ctx.arc(buoy.x, by, 12, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillRect(buoy.x - 12, by - 2, 24, 4);
+            if (state === "play") { const a = Math.atan2(buoy.y - boat.y, buoy.x - boat.x), d = Math.hypot(buoy.x - boat.x, buoy.y - boat.y); if (d > 80) { ctx.fillStyle = "#ffffffaa"; ctx.save(); ctx.translate(boat.x + Math.cos(a) * 50, boat.y + Math.sin(a) * 50); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -6); ctx.lineTo(-5, 6); ctx.fill(); ctx.restore(); } }
+            // boat
+            const off = wrap(boat.h - wind), luff = Math.abs(off) < NOGO;
+            ctx.save(); ctx.translate(boat.x, boat.y); ctx.rotate(boat.h); ctx.scale(1.3, 1.3);
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(0, -22); ctx.quadraticCurveTo(11, -6, 9, 18); ctx.lineTo(-9, 18); ctx.quadraticCurveTo(-11, -6, 0, -22); ctx.fill(); ctx.strokeStyle = "#20334a"; ctx.lineWidth = 2; ctx.stroke();
+            const side = off > 0 ? -1 : 1, sa = luff ? Math.sin(t * 25) * 0.35 : side * Math.min(1.3, Math.max(0.15, (Math.abs(off) - 0.5) * 0.8));
+            ctx.save(); ctx.translate(0, -6); ctx.rotate(sa); ctx.strokeStyle = "#5a3a20"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 26); ctx.stroke(); ctx.fillStyle = luff ? "#ffe0e0" : "#ffe14d"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-side * 12 * (luff ? 0.3 : 1), 14, 0, 26); ctx.closePath(); ctx.fill(); ctx.restore();
+            ctx.fillStyle = "#20334a"; ctx.beginPath(); ctx.arc(0, -6, 3, 0, 7); ctx.fill(); ctx.restore();
+            // wind indicator
+            ctx.save(); ctx.translate(W - 50, 50); ctx.fillStyle = "#0b1a2a88"; ctx.beginPath(); ctx.arc(0, 0, 34, 0, 7); ctx.fill(); ctx.rotate(wind); ctx.strokeStyle = "#cfe9ff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(0, 20); ctx.moveTo(-8, 10); ctx.lineTo(0, 22); ctx.lineTo(8, 10); ctx.stroke(); ctx.restore(); Kit.text(ctx, TT("wind", "רוח"), W - 50, 98, 12, "#cfe9ff");
+            Kit.text(ctx, `${Math.round(boat.v / MAXV * 10)} ${TT("knots", "קשר")}`, 16, 24, 16, "#fff", "left"); Kit.text(ctx, `🟠 ${got}`, 16, 48, 18, "#fff", "left");
+            if (state === "play" && luff) Kit.text(ctx, TT("Too close to the wind! Turn away", "קרוב מדי לרוח! פנו הצידה"), W / 2, H - 20, 16, "#ffd0d0");
+            else if (state === "play" && DUR - time < 6) Kit.text(ctx, TT("Hold the left or right side to steer", "החזיקו בצד שמאל או ימין כדי לנווט"), W / 2, H - 20, 15, "#fff");
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, p.a); Kit.text(ctx, p.s, p.x, p.y, 22, "#fff"); } ctx.globalAlpha = 1;
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); turn = p.x < W / 2 ? -1 : 1; touch = e.pointerId; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (state !== "play" || e.pointerId !== touch || !e.buttons) return; turn = Kit.point(cv, e).x < W / 2 ? -1 : 1; });
+        addEventListener("pointerup", () => (turn = 0));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } turn = a === "l" ? -1 : 1; }, (a) => { if (a !== "go") turn = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        streaks = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * H }));
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        let tack = 1;
+        if (window.__test) window.__test.sr = { get s() { return { state, got, time: Math.round(time), v: Math.round(boat.v) }; }, start, polar, auto() { const brg = Math.atan2(buoy.x - boat.x, -(buoy.y - boat.y)); let want = brg; if (Math.abs(wrap(brg - wind)) < NOGO + 0.1) { const A = wrap(wind + (NOGO + 0.15)), B = wrap(wind - (NOGO + 0.15)), dA = Math.abs(wrap(brg - A)), dB = Math.abs(wrap(brg - B)); const cur = tack > 0 ? dA : dB, oth = tack > 0 ? dB : dA; if (oth + 0.35 < cur || boat.x < 40 || boat.x > W - 40) { if (boat.x < 40) tack = boat.h > 0 ? tack : 1; else if (boat.x > W - 40) tack = -1; else tack = -tack; } want = tack > 0 ? A : B; } const d = wrap(want - boat.h); turn = Math.abs(d) < 0.05 ? 0 : Math.sign(d); }, set time(v) { time = v; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Sail Race</h2><p>A sailing game that uses the same rules as real sailing boats. The wind arrow in the corner shows where the wind is coming from, and it slowly shifts during the race. Your boat is fastest when the wind comes from the side, a bit slower with the wind behind you, and it can't sail into the wind at all: if you point inside the red no-go zone, the sail flaps and the boat stops. To reach a buoy that's upwind, you sail at an angle, then turn the other way and sail at an angle again. Sailors call this tacking. You have 90 seconds to round as many buoys as you can.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold left / right side</td><td>Steer</td></tr><tr><td>← → / A D</td><td>Steer</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>When the buoy is upwind, aim just outside the red zone and zig-zag towards it.</li><li>Turning slows you down, so make fewer, longer zig-zags.</li><li>With the wind behind you, sail slightly to one side instead of straight downwind: it's faster.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Sail Race</h3><p>Sail Race is about the <b>angle to the wind</b>. A sail works a bit like an aeroplane wing: wind flowing past it creates a sideways push, and the boat's keel turns that push into forward motion.</p><p>That's why the fastest point of sailing is with the wind coming from the side, called a <b>beam reach</b>. Going straight downwind is slower, because the sail is only being pushed, not lifted.</p><p>No sailing boat can go directly into the wind. Real boats can sail at about 40 to 45 degrees from it. To get upwind, you <b>tack</b>: sail at an angle on one side, then turn through the wind and sail at an angle on the other.</p><p>Watch the wind arrow. When the wind shifts, a different tack might suddenly point much closer to the buoy.</p><p>Find out how a boat can sail against the wind in <a href="/articles/how-sailing-boats-work">how sailing boats work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HarbourPilot/harbourpilot">Harbour Pilot</a><a href="/PaperPlane/paperplane">Paper Plane</a><a href="/SkyTraffic/skytraffic">Sky Traffic</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

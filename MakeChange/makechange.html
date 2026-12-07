@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Make Change: a free shop game for practising money maths. Work out the change and pay it back with coins and notes, in dollars or shekels. Serve as many customers as you can in 90 seconds.">
+    <title>Make Change · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Make <span>Change</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Customers</small></div><div class="stat"><b id="time">90s</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Make Change</h2>
+                <p id="startText">You're working at the shop counter! Each customer pays for something, and you give back the right change by tapping coins and notes. The first few customers show you how much change to give. After that, you work it out yourself. Use as few coins as you can for bonus time!</p>
+                <button class="btn" id="startBtn">🛒 Open the shop</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Shop closed!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Open again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap coins and notes to put them in the tray. Tap money in the tray to take it back. In English the shop uses dollars, in Hebrew shekels.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Make Change: a customer pays, you give back the right change with coins and notes. How many customers can you serve?
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "makechangeBest";
+        const he = () => document.documentElement.lang === "he";
+        const TT = (en, hb) => (he() ? hb : en);
+        // all amounts in cents / agorot
+        const CUR = {
+            en: { money: [1, 5, 10, 25, 100, 500, 1000], label: (v) => (v < 100 ? v + "¢" : "$" + v / 100), fmt: (v) => "$" + (v / 100).toFixed(2), pays: [100, 200, 500, 1000, 2000], step: 5, coinCol: { 1: "#c87a3a", 5: "#c0c4cc", 10: "#c0c4cc", 25: "#c0c4cc", 100: "#7fbf7f", 500: "#7fbf7f", 1000: "#7fbf7f" }, size: { 1: 30, 5: 34, 10: 28, 25: 38 } },
+            he: { money: [10, 50, 100, 200, 500, 1000, 2000], label: (v) => (v < 100 ? v + " אג׳" : "₪" + v / 100), fmt: (v) => "₪" + (v % 100 ? (v / 100).toFixed(2) : v / 100), pays: [1000, 2000, 5000, 10000], step: 10, coinCol: { 10: "#d8a840", 50: "#d8a840", 100: "#c0c4cc", 200: "#c0c4cc", 500: "#c0c4cc", 1000: "#d8b860", 2000: "#e07a9a" }, size: { 10: 28, 50: 32, 100: 32, 200: 36, 500: 38, 1000: 40 } } };
+        const ITEMS = ["🍎", "🧃", "🍪", "🥐", "📒", "✏️", "🧸", "🍦", "🍌", "🥤", "🧀", "🎈"];
+        let state = "ready", C = CUR.en, price, paid, tray = [], served = 0, time = 90, t = 0, fb = null, cust, streak = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const traySum = () => tray.reduce((s, v) => s + v, 0);
+        function newCustomer() {
+            C = he() ? CUR.he : CUR.en; const lv = served;
+            const payIdx = Math.min(C.pays.length - 1, Math.floor(Math.random() * Math.min(C.pays.length, 2 + Math.floor(lv / 3))));
+            paid = C.pays[payIdx]; const unit = lv < 3 ? 100 / (he() ? 2 : 4) : C.step;
+            do { price = Math.round((paid * (0.15 + Math.random() * 0.8)) / unit) * unit; } while (price <= 0 || price >= paid);
+            tray = []; fb = null; cust = { item: ITEMS[Math.floor(Math.random() * ITEMS.length)], face: ["🧒", "👩", "👨", "👵", "🧑", "👴"][Math.floor(Math.random() * 6)] };
+        }
+        function start() { served = 0; time = 90; streak = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newCustomer(); }
+        function add(v) { if (state !== "play" || fb || tray.length >= 16) return; tray.push(v); beep(v < 100 ? 1200 : 500, 0.04, v < 100 ? "triangle" : "sine", 0.04); if (traySum() === paid - price) give(); }
+        function rem(i) { if (fb) return; tray.splice(i, 1); beep(300, 0.04, "triangle", 0.03); }
+        function give() { served++; streak++; Kit.stat("score", served); const opt = minPieces(paid - price); const bonus = tray.length <= opt ? 2 : 0; time += bonus; fb = { ok: true, t: 0.9, bonus }; tune([784, 988, 1319], 0.05, "triangle", 0.05); }
+        function minPieces(v) { let n = 0; for (const m of [...C.money].reverse()) while (v >= m) { v -= m; n++; } return n; }
+        function update(dt) {
+            if (state !== "play") return;
+            if (fb) { fb.t -= dt; if (fb.t <= 0) newCustomer(); return; }
+            time -= dt; Kit.stat("time", Math.ceil(Math.max(0, time)) + "s");
+            if (time <= 0) { state = "over"; Kit.save(served); Kit.setBest(BEST, served); $("overText").innerHTML = `${TT("Shop closed! You served", "החנות נסגרה! שירתתם")} ${served} ${TT("customers", "לקוחות")} 🛒`; Kit.show("over"); }
+        }
+        function piece(x, y, v, s = 1) {
+            const note = (he() ? v >= 2000 : v >= 100);
+            if (note) { ctx.fillStyle = C.coinCol[v] || "#7fbf7f"; Kit.rr(ctx, x - 34 * s, y - 18 * s, 68 * s, 36 * s, 4); ctx.fill(); ctx.strokeStyle = "#00000033"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, C.label(v), x, y, 15 * s, "#1a3a1a"); return; }
+            const r = (C.size[v] || 32) / 2 * s; ctx.fillStyle = C.coinCol[v] || "#c0c4cc"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = "#00000033"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, C.label(v), x, y, Math.max(9, r * 0.62), "#2a2a2a");
+        }
+        const pal = (i) => { const n = C.money.length, cw = (W - 40) / n; return { x: 20 + i * cw + cw / 2, y: H - 70, w: cw }; };
+        function trayPos(i) { return { x: 70 + (i % 8) * 60, y: 330 + Math.floor(i / 8) * 54 }; }
+        function draw() {
+            ctx.fillStyle = "#f6ead8"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready") { C = he() ? CUR.he : CUR.en; C.money.forEach((v, i) => piece(80 + (i % 4) * 130, 200 + Math.floor(i / 4) * 110, v, 1.6)); return; }
+            ctx.fillStyle = "#e3cfae"; ctx.fillRect(0, 250, W, 8);
+            Kit.text(ctx, cust.face, 70, 110, 70); Kit.text(ctx, cust.item, 160, 130, 44);
+            const hx = (x) => x; ctx.fillStyle = "#fff"; Kit.rr(ctx, 210, 30, W - 230, 190, 16); ctx.fill();
+            Kit.text(ctx, TT("Price", "מחיר"), 240, 70, 18, "#7a6a5a", "left"); Kit.text(ctx, C.fmt(price), W - 40, 70, 26, "#1a1a2a", "right");
+            Kit.text(ctx, TT("Paid", "שולם"), 240, 115, 18, "#7a6a5a", "left"); Kit.text(ctx, C.fmt(paid), W - 40, 115, 26, "#1a1a2a", "right");
+            ctx.fillStyle = "#e3cfae"; ctx.fillRect(240, 140, W - 280, 3);
+            Kit.text(ctx, TT("Change", "עודף"), 240, 180, 20, "#7a6a5a", "left"); Kit.text(ctx, served < 4 || fb ? C.fmt(paid - price) : "?", W - 40, 180, 30, "#c0302c", "right");
+            Kit.text(ctx, `${TT("Your change", "העודף שלכם")}: ${C.fmt(traySum())}`, W / 2, 290, 20, traySum() > paid - price ? "#c0302c" : "#1a1a2a");
+            tray.forEach((v, i) => { const p = trayPos(i); piece(p.x, p.y, v, 0.85); });
+            if (traySum() > paid - price) Kit.text(ctx, TT("Too much! Tap money in the tray to take it back", "יותר מדי! הקישו על כסף במגש כדי להחזיר"), W / 2, 450, 15, "#c0302c");
+            ctx.fillStyle = "#d9c09a"; ctx.fillRect(0, H - 130, W, 130);
+            C.money.forEach((v, i) => { const p = pal(i); piece(p.x, p.y, v, Math.min(1.1, p.w / 70)); });
+            if (fb) { ctx.fillStyle = "#2a9a4add"; Kit.rr(ctx, W / 2 - 150, 300, 300, 56, 14); ctx.fill(); Kit.text(ctx, TT("Thank you! 😊", "תודה רבה! 😊") + (fb.bonus ? ` +${fb.bonus}s` : ""), W / 2, 328, 22, "#fff"); }
+            if (state === "play") { ctx.fillStyle = "#e3cfae"; ctx.fillRect(0, 0, W, 6); ctx.fillStyle = time < 15 ? "#e0503a" : "#4aa860"; ctx.fillRect(0, 0, W * Math.min(1, time / 90), 6); }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e);
+            for (let i = 0; i < C.money.length; i++) { const q = pal(i); if (Math.abs(p.x - q.x) < q.w / 2 && Math.abs(p.y - q.y) < 40) return add(C.money[i]); }
+            for (let i = tray.length - 1; i >= 0; i--) { const q = trayPos(i); if (Math.abs(p.x - q.x) < 30 && Math.abs(p.y - q.y) < 24) return rem(i); } });
+        const km = { Space: "go", Enter: "go", Backspace: "undo" }; for (let d = 1; d <= 7; d++) km["Digit" + d] = d - 1;
+        Kit.onKeys(km, (a) => { if (a === "go") { if (state !== "play") start(); return; } if (a === "undo") { if (tray.length) rem(tray.length - 1); return; } add(C.money[a]); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.chg = { get s() { return { state, served, price, paid, tray: traySum(), time: Math.round(time) }; }, start, auto() { if (fb || state !== "play") return; let need = paid - price - traySum(); for (const m of [...C.money].reverse()) if (need >= m) return add(m); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Make Change</h2><p>A money game set behind a shop counter. Every customer buys something and pays with a note that's worth more than the price, and you have to give them their change. Tap coins and notes from the drawer to add them to the tray, and as soon as the tray holds exactly the right amount, the customer says thank you and the next one arrives. If you give too much, tap money in the tray to take it back. For the first few customers the change is shown for you. After that you have to subtract the price from the amount paid yourself. Give the change using the fewest possible coins and notes and you earn two extra seconds. The English version uses dollars and cents, and the Hebrew version uses shekels and agorot.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a coin or note</td><td>Add it to the change</td></tr><tr><td>Tap money in the tray</td><td>Take it back</td></tr><tr><td>1 – 7</td><td>Add a coin (keyboard)</td></tr><tr><td>Backspace</td><td>Take the last coin back</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Count up from the price to the amount paid, like shopkeepers do.</li><li>Start with the biggest note or coin that fits, then smaller ones.</li><li>Fewest coins means bonus time, so avoid paying 20¢ as four 5¢ coins.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Make Change</h3><p>Make Change practises <b>subtraction with money</b>. The change is the amount paid minus the price.</p><p>Many shopkeepers use <b>counting up</b> instead of subtracting. If the price is 3.60 and the customer paid 5: add 40 to reach 4, then 1 more to reach 5. So the change is 1.40.</p><p>To use the fewest coins, always take the <b>largest</b> coin or note that isn't bigger than what's still needed. This is called a greedy method, and it works for real money systems.</p><p>Watch the amount in your tray turn red if you go over. Tap a coin in the tray to put it back.</p><p>Find out where money came from in <a href="/articles/the-history-of-money">the history of money</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/IdleBakery/idlebakery">Idle Bakery</a><a href="/FractionPizza/fractionpizza">Fraction Pizza</a><a href="/BalanceScale/balancescale">Balance Scale</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

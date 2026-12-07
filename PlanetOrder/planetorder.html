@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Planet Order: a free space quiz game. Put the eight planets in order by distance from the Sun, size, temperature, mass and length of day, and learn surprising facts about the Solar System.">
+    <title>Planet Order · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Planet <span>Order</span></h1>
+        <div class="stats"><div class="stat"><b id="round">1/5</b><small>Round</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Planet Order</h2>
+                <p id="startText">Put the planets in order! Each round asks for a different order: distance from the Sun, size, temperature, weight and length of a day. Tap two planets to swap them, then check. Get it right first time for 100 points.</p>
+                <button class="btn" id="startBtn">🪐 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Space expert!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap one planet, then another, to swap them. Press Check to see which are in the right place.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Planet Order: put the planets in order by distance, size, heat, weight and day length. Tap two planets to swap them.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "planetorderBest";
+        const he = () => document.documentElement.lang === "he";
+        const TT = (en, hb) => (he() ? hb : en);
+        const P = {
+            mercury: { en: "Mercury", he: "כוכב חמה", c: "#a8a29a", r: 9, d: 4879, t: 167, m: 0.055, day: 1408 },
+            venus: { en: "Venus", he: "נוגה", c: "#e8c07a", r: 13, d: 12104, t: 464, m: 0.815, day: 5832 },
+            earth: { en: "Earth", he: "כדור הארץ", c: "#3d8bff", r: 13, d: 12742, t: 15, m: 1, day: 24 },
+            mars: { en: "Mars", he: "מאדים", c: "#d8653a", r: 10, d: 6779, t: -65, m: 0.107, day: 24.6 },
+            jupiter: { en: "Jupiter", he: "צדק", c: "#d8a878", r: 24, d: 139820, t: -110, m: 317.8, day: 9.9, band: 1 },
+            saturn: { en: "Saturn", he: "שבתאי", c: "#e8d090", r: 21, d: 116460, t: -140, m: 95.2, day: 10.7, ring: 1 },
+            uranus: { en: "Uranus", he: "אורנוס", c: "#9ee0e8", r: 16, d: 50724, t: -195, m: 14.5, day: 17.2 },
+            neptune: { en: "Neptune", he: "נפטון", c: "#4a6aff", r: 16, d: 49244, t: -200, m: 17.1, day: 16.1 } };
+        const ALL = ["mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"];
+        const ROUNDS = [
+            { q: ["Closest to the Sun → farthest", "מהקרוב לשמש ← לרחוק"], list: ALL, key: null, val: (p, i) => `${["58", "108", "150", "228", "778", "1,430", "2,870", "4,500"][ALL.indexOf(p)]} ${TT("million km", "מיליון ק״מ")}` },
+            { q: ["Biggest → smallest", "מהגדול ← לקטן"], list: ALL, key: (p) => -P[p].d, val: (p) => `${P[p].d.toLocaleString()} km` },
+            { q: ["Hottest → coldest", "מהחם ← לקר"], list: ["mercury", "venus", "earth", "mars", "jupiter", "saturn"], key: (p) => -P[p].t, val: (p) => `${P[p].t}°C` },
+            { q: ["Heaviest → lightest", "מהכבד ← לקל"], list: ALL, key: (p) => -P[p].m, val: (p) => `${P[p].m} × ${TT("Earth", "כדור הארץ")}` },
+            { q: ["Shortest day → longest day", "מהיום הקצר ← לארוך"], list: ALL, key: (p) => P[p].day, val: (p) => (P[p].day > 48 ? `${Math.round(P[p].day / 24)} ${TT("Earth days", "ימי כדור הארץ")}` : `${P[p].day} ${TT("hours", "שעות")}`) } ];
+        const FACTS = [["The four rocky planets are closest to the Sun, then come the four giants.", "ארבעת כוכבי הלכת הסלעיים הכי קרובים לשמש, ואחריהם ארבעת הענקים."],
+            ["About 11 Earths would fit across Jupiter.", "בערך 11 כדורי ארץ נכנסים לרוחב צדק."],
+            ["Venus is hotter than Mercury because its thick air traps heat.", "נוגה חם יותר מכוכב חמה כי האוויר הסמיך שלו לוכד חום."],
+            ["Neptune is smaller than Uranus, but heavier!", "נפטון קטן מאורנוס, אבל כבד יותר!"],
+            ["A day on Venus is longer than its whole year.", "יום על נוגה ארוך יותר מכל השנה שלו."]];
+        let state = "ready", round = 0, order, answer, sel = -1, checks = 0, total = 0, marks = null, solved = false, t = 0, solvedT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function setup() {
+            const R = ROUNDS[round]; answer = R.key ? [...R.list].sort((a, b) => R.key(a) - R.key(b)) : [...R.list];
+            do { order = [...R.list].sort(() => Math.random() - 0.5); } while (order.every((p, i) => p === answer[i]));
+            sel = -1; checks = 0; marks = null; solved = false; Kit.stat("round", `${round + 1}/${ROUNDS.length}`);
+        }
+        function start() { round = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); setup(); }
+        const cardR = (i) => { const n = order.length, h = Math.min(58, (H - 190) / n); return { x: 30, y: 74 + i * h, w: W - 60, h: h - 6 }; };
+        function tapCard(i) { if (solved) return; marks = null; if (sel < 0) { sel = i; beep(600, 0.03, "triangle", 0.03); return; } if (sel !== i) { [order[sel], order[i]] = [order[i], order[sel]]; beep(450, 0.05, "triangle", 0.04); } sel = -1; }
+        function check() {
+            if (solved) return next(); checks++; marks = order.map((p, i) => p === answer[i]); const ok = marks.filter(Boolean).length;
+            if (ok === order.length) { solved = true; solvedT = 0; const pts = Math.max(20, 100 - (checks - 1) * 20); total += pts; Kit.stat("score", total); tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); }
+            else beep(260, 0.15, "triangle", 0.04);
+        }
+        function next() { round++; if (round >= ROUNDS.length) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Space expert! Your score", "מומחי חלל! הניקוד שלכם")}: ${total} / ${ROUNDS.length * 100} 🪐`; Kit.show("over"); return; } setup(); }
+        function planet(x, y, p, s = 1) { const q = P[p], r = q.r * s; if (q.ring) { ctx.strokeStyle = "#cdb880"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, r * 1.7, r * 0.45, -0.3, 0, 7); ctx.stroke(); } ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); if (q.band) { ctx.fillStyle = "#b07a50aa"; ctx.fillRect(x - r * 0.95, y - r * 0.25, r * 1.9, r * 0.18); ctx.fillRect(x - r * 0.85, y + r * 0.25, r * 1.7, r * 0.14); } if (p === "earth") { ctx.fillStyle = "#3fb04a"; ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.2, r * 0.4, 0, 7); ctx.fill(); } ctx.fillStyle = "#00000030"; ctx.beginPath(); ctx.arc(x + r * 0.35, y + r * 0.2, r * 0.8, -0.6, 2.2); ctx.fill(); }
+        const checkBtn = () => ({ x: W / 2 - 110, y: H - 80, w: 220, h: 56 });
+        function draw() {
+            ctx.fillStyle = "#0b0e22"; ctx.fillRect(0, 0, W, H);
+            for (let i = 0; i < 70; i++) { ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.3 * Math.sin(t + i)})`; ctx.fillRect((i * 97) % W, (i * 61) % H, 2, 2); }
+            if (state === "ready") { ctx.fillStyle = "#ffd24d"; ctx.beginPath(); ctx.arc(-40, H / 2, 120, 0, 7); ctx.fill(); ALL.forEach((p, i) => planet(110 + i * 60, H / 2 + Math.sin(t + i) * 8, p, 1.1)); return; }
+            const R = ROUNDS[Math.min(round, ROUNDS.length - 1)]; if (round >= ROUNDS.length) return; Kit.text(ctx, TT(R.q[0], R.q[1]), W / 2, 36, 20, "#ffe14d");
+            order.forEach((p, i) => { const r = cardR(i), m = marks && marks[i]; ctx.fillStyle = sel === i ? "#3a3f7a" : solved ? "#1f4a3a" : marks ? (m ? "#1f4a3a" : "#4a1f2a") : "#1a1f3e"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); if (sel === i) { ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 2; ctx.stroke(); }
+                Kit.text(ctx, String(i + 1), r.x + 22, r.y + r.h / 2, 16, "#8a90c8"); planet(r.x + 74, r.y + r.h / 2, p, Math.min(1, r.h / 54));
+                Kit.text(ctx, TT(P[p].en, P[p].he), r.x + 120, r.y + r.h / 2, 18, "#fff", "left");
+                if (solved) Kit.text(ctx, R.val(p, i), r.x + r.w - 16, r.y + r.h / 2, 14, "#9ff0c0", "right"); else if (marks) Kit.text(ctx, m ? "✓" : "✗", r.x + r.w - 20, r.y + r.h / 2, 20, m ? "#7cff9a" : "#ff8a8a"); });
+            const b = checkBtn(); ctx.fillStyle = solved ? "#2a9a4a" : "#7c5cff"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); Kit.text(ctx, solved ? TT("Next ▶", "הבא ▶") : TT("✓ Check order", "✓ בדיקת הסדר"), W / 2, b.y + 28, 20, "#fff");
+            if (solved) Kit.text(ctx, `💡 ${TT(FACTS[round][0], FACTS[round][1])}`, W / 2, H - 100, 13, "#cfe0ff");
+            else Kit.text(ctx, TT("Tap two planets to swap them", "הקישו על שני כוכבי לכת כדי להחליף ביניהם"), W / 2, H - 100, 13, "#8a90c8");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), b = checkBtn(); if (p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h) return check(); for (let i = 0; i < order.length; i++) { const r = cardR(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return tapCard(i); } });
+        Kit.onKeys({ Enter: "c", Space: "c" }, () => { if (state !== "play") start(); else check(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.po = { get s() { return { state, round, total, solved, order: order && order.join(","), answer: answer && answer.join(",") }; }, start, check, solve() { order = [...answer]; check(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Planet Order</h2><p>A Solar System sorting quiz. Each of the five rounds asks you to put the planets in a different order: from the closest to the Sun to the farthest, from biggest to smallest, from hottest to coldest, from heaviest to lightest, and from the shortest day to the longest. Tap two planets to swap their places, then check your order: planets in the right place turn green and the rest turn red, so you can fix them and check again. Getting a round right on the first check scores 100 points, and every extra check costs 20. When you finish a round, the real numbers appear next to each planet, along with a surprising fact.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap two planets</td><td>Swap them</td></tr><tr><td>Check / Enter</td><td>Check the order</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>For distance, remember the rocky planets come first: Mercury, Venus, Earth, Mars.</li><li>Size and weight are almost the same order, but not quite. Look closely at Uranus and Neptune.</li><li>Venus is a surprise in two rounds. Think about its thick clouds and very slow spin.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Planet Order</h3><p>Planet Order is about <b>comparing</b>. The Solar System has eight planets, and each one is the record holder in something.</p><p>The four inner planets, Mercury, Venus, Earth and Mars, are small and rocky. The four outer planets, Jupiter, Saturn, Uranus and Neptune, are giants made mostly of gas and ice.</p><p>Being closer to the Sun doesn't always mean hotter. Venus is the hottest planet, even though Mercury is closer, because Venus's thick atmosphere traps heat like a blanket.</p><p>The giant planets spin fast: a day on Jupiter is less than 10 hours. Venus spins so slowly that one day there is longer than its whole year.</p><p>Take a tour of every planet in <a href="/articles/the-solar-system-planet-by-planet">the Solar System, planet by planet</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/OrbitBuilder/orbitbuilder">Orbit Builder</a><a href="/RocketBuilder/rocketbuilder">Rocket Builder</a><a href="/StarConnect/starconnect">Star Connect</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

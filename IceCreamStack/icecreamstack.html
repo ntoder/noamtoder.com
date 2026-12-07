@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ice Cream Stack: a sweet catching game. Move the cone to catch falling scoops in the exact order on the customer&#x27;s card, dodge the wrong flavours and build taller and taller ice creams. Free in your browser.">
+    <title>Ice Cream Stack · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ice Cream <span>Stack</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ice Cream Stack</h2>
+                <p id="startText">Scoops of ice cream are falling! Look at the order card: catch the flavours in that exact order, from the bottom up. A wrong flavour falls off and costs a life. Finish the order to serve it and start the next one, which will be taller!</p>
+                <button class="btn" id="startBtn">🍦 Start scooping</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Out of cones!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag anywhere to move the cone, or use ← → / A D. The circled scoop on the card is the next one you need.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ice Cream Stack: catch falling scoops in the right order to build each customer's ice cream. Wrong flavours cost a life!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "icecreamstackBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const FL = [{ c: "#ffb6c8", en: "strawberry", he: "תות" }, { c: "#7a4a2a", en: "chocolate", he: "שוקולד" }, { c: "#fff3d6", en: "vanilla", he: "וניל" }, { c: "#9be3c0", en: "mint", he: "מנטה" }, { c: "#ffd34d", en: "mango", he: "מנגו" }, { c: "#b59cff", en: "blueberry", he: "אוכמניות" }];
+        const SR = 26, CY = H - 70;
+        let state = "ready", cone = { x: W / 2, vx: 0, tx: W / 2 }, stack = [], order = [], drops = [], score = 0, lives = 3, served = 0, spawnT = 0, t = 0, pops = [], keys = { l: 0, r: 0 }, splats = [];
+        Kit.stat("best", Kit.best(BEST));
+        function newOrder() { const n = Math.min(6, 2 + Math.floor(served / 2)), nf = Math.min(FL.length, 3 + Math.floor(served / 3)); order = Array.from({ length: n }, () => Math.floor(Math.random() * nf)); stack = []; }
+        function start() { score = 0; lives = 3; served = 0; drops = []; splats = []; spawnT = 0.5; cone.x = cone.tx = W / 2; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); newOrder(); }
+        function spawn() {
+            const need = order[stack.length], nf = Math.min(FL.length, 3 + Math.floor(served / 3));
+            const f = Math.random() < 0.45 ? need : Math.floor(Math.random() * nf);
+            drops.push({ f, x: 40 + Math.random() * (W - 80), y: -30, vy: 90 + served * 9 + Math.random() * 40, rot: 0 });
+        }
+        const topY = () => CY - 34 - stack.length * SR * 1.25;
+        function update(dt) {
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            for (const s of splats) s.a -= dt; splats = splats.filter((s) => s.a > 0);
+            if (state !== "play") return;
+            if (keys.l || keys.r) cone.tx = cone.x + (keys.r - keys.l) * 30;
+            cone.tx = Math.max(40, Math.min(W - 40, cone.tx)); const nx = cone.x + (cone.tx - cone.x) * Math.min(1, dt * 14); cone.vx = (nx - cone.x) / dt; cone.x = nx;
+            spawnT -= dt; if (spawnT <= 0) { spawn(); spawnT = Math.max(0.55, 1.3 - served * 0.05); }
+            for (const d of drops) { d.y += d.vy * dt; d.rot += dt * 2;
+                const ty = topY(); if (!d.done && d.y > ty - SR && d.y < ty + 10 && Math.abs(d.x - cone.x) < SR * 1.3) { d.done = true;
+                    if (d.f === order[stack.length]) { stack.push({ f: d.f, off: d.x - cone.x }); score += 5; Kit.stat("score", score); beep(500 + stack.length * 90, 0.06, "triangle", 0.05);
+                        if (stack.length === order.length) { served++; const bonus = order.length * 10; score += bonus; Kit.stat("score", score); tune([659, 784, 988, 1319], 0.07, "triangle", 0.05); pops.push({ x: cone.x, y: topY() - 20, s: `🍦 +${bonus}`, a: 1.4 }); setTimeout(newOrder, 400); } }
+                    else { lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); beep(140, 0.25, "square", 0.04); splats.push({ x: d.x, y: CY + 20, c: FL[d.f].c, a: 1.5 }); pops.push({ x: d.x, y: ty - 20, s: TT("Wrong flavour!", "טעם לא נכון!"), a: 1.2 }); if (lives <= 0) return over(); } }
+                if (!d.done && d.y > H + 30) d.done = true; }
+            drops = drops.filter((d) => !d.done);
+            for (let i = 0; i < stack.length; i++) stack[i].off += (-(cone.vx * 0.004 * (i + 1)) - stack[i].off * 0.5) * Math.min(1, dt * 6);
+        }
+        function over() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); setTimeout(() => { $("overText").innerHTML = `${TT("You served", "הגשתם")} ${served} ${TT("ice creams and scored", "גלידות וצברתם")} ${score}! 🍦`; Kit.show("over"); }, 800); }
+        function scoop(x, y, f, r = SR) { ctx.fillStyle = FL[f].c; ctx.beginPath(); ctx.arc(x, y, r, Math.PI * 0.95, Math.PI * 2.05); ctx.lineTo(x + r, y + r * 0.35); for (let k = 0; k <= 6; k++) ctx.lineTo(x + r - (k * 2 * r) / 6, y + r * 0.35 + (k % 2 ? 6 : 0)); ctx.closePath(); ctx.fill(); ctx.fillStyle = "#ffffff55"; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.25, 0, 7); ctx.fill(); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ffe9f2"); g.addColorStop(1, "#d6f0ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#ff8fb1"; for (let i = 0; i < W; i += 40) { ctx.beginPath(); ctx.arc(i + 20, 0, 22, 0, Math.PI); ctx.fill(); }
+            ctx.fillStyle = "#f0d8c0"; ctx.fillRect(0, H - 30, W, 30);
+            for (const s of splats) { ctx.globalAlpha = Math.max(0, s.a); ctx.fillStyle = s.c; ctx.beginPath(); ctx.ellipse(s.x, H - 26, 30, 8, 0, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+            if (state === "ready") { order = [0, 1, 2]; stack = [{ f: 0, off: 0 }, { f: 1, off: 2 }, { f: 2, off: -2 }]; }
+            // order card
+            ctx.fillStyle = "#fff"; Kit.rr(ctx, W - 96, 34, 80, 40 + order.length * 34, 12); ctx.fill(); ctx.strokeStyle = "#ffb6c8"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, TT("Order", "הזמנה"), W - 56, 50, 13, "#a05070");
+            order.forEach((f, i) => { const y = 34 + 40 + (order.length - 1 - i) * 34; scoop(W - 56, y, f, 13); if (i < stack.length) Kit.text(ctx, "✓", W - 30, y, 16, "#2a9a4a"); else if (i === stack.length) { ctx.strokeStyle = "#ff4d8a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(W - 56, y + 2, 17, 0, 7); ctx.stroke(); } });
+            // cone and stack
+            ctx.fillStyle = "#e0a85a"; ctx.beginPath(); ctx.moveTo(cone.x - 28, CY - 34); ctx.lineTo(cone.x + 28, CY - 34); ctx.lineTo(cone.x, CY + 40); ctx.fill(); ctx.strokeStyle = "#b07a3a"; ctx.lineWidth = 1.5; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(cone.x + k * 12 - 6, CY - 34); ctx.lineTo(cone.x + k * 6, CY + 20); ctx.stroke(); }
+            stack.forEach((s, i) => scoop(cone.x + s.off, CY - 34 - i * SR * 1.25 - 6, s.f));
+            for (const d of drops) { ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(Math.sin(d.rot) * 0.3); scoop(0, 0, d.f); ctx.restore(); }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 20, "#c0306a"); } ctx.globalAlpha = 1;
+            if (state === "play" && order.length && stack.length < order.length) { const f = FL[order[stack.length]]; Kit.text(ctx, `${TT("Next", "הבא")}: ${TT(f.en, f.he)}`, 20, 50, 18, "#a05070", "left"); }
+            if (state === "play" && served === 0 && stack.length === 0) Kit.text(ctx, TT("Drag or use ← → to move the cone", "גררו או השתמשו ב־← → כדי להזיז את הגביע"), W / 2, H - 14, 14, "#7a5060");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; cv.setPointerCapture(e.pointerId); cone.tx = Kit.point(cv, e).x; });
+        cv.addEventListener("pointermove", (e) => { if (state === "play" && e.buttons) cone.tx = Kit.point(cv, e).x; });
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } keys[a] = 1; }, (a) => { if (a !== "go") keys[a] = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ic = { get s() { return { state, score, lives, served, stack: stack.length, order: order.length }; }, start, auto() { const need = order[stack.length], ty = topY(); let best = null; for (const d of drops) if (d.f === need && d.y < ty) { if (!best || d.y > best.y) best = d; } const bad = drops.filter((d) => d.f !== need && d.y < ty && d.y > ty - 140 && Math.abs(d.x - cone.x) < 70); if (best) cone.tx = best.x; else if (bad.length) cone.tx = cone.x + (cone.x < W / 2 ? 120 : -120); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ice Cream Stack</h2><p>A catching game with a twist: order matters. Each customer's card shows the ice cream they want, scoop by scoop from the bottom up, and the next scoop you need is circled. Scoops of strawberry, chocolate, vanilla, mint, mango and blueberry fall from the top. Move the cone under the right flavour and avoid the others, because catching the wrong one costs one of your three lives. Every scoop is worth 5 points, and finishing an order earns a bonus. Orders get taller, there are more flavours to tell apart, and scoops fall faster as you go.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Move the cone</td></tr><tr><td>← → / A D</td><td>Move the cone</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Check the circled scoop on the card before every catch.</li><li>Wrong flavours only hurt if they land on your cone. Step aside and let them fall.</li><li>The top of your stack is where scoops land, so the taller it gets, the sooner they arrive.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ice Cream Stack</h3><p>Ice Cream Stack is about <b>attention</b>. Lots of scoops fall at once, and only one flavour is the right one at any moment.</p><p>Before moving, find the next flavour on the order card, then look for it in the air. Ignore the rest unless they're about to land on your cone.</p><p>Your stack gets taller with every scoop, so scoops reach it a little earlier. Move a bit sooner as the ice cream grows.</p><p>Several similar colours appear later: vanilla and mango, mint and blueberry. Take a careful look at each one.</p><p>Find out what makes ice cream so smooth in <a href="/articles/the-science-of-ice-cream">the science of ice cream</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FruitCatcher/fruitcatcher">Fruit Catcher</a><a href="/BurgerChef/burgerchef">Burger Chef</a><a href="/StackTower/stacktower">Stack Tower</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
