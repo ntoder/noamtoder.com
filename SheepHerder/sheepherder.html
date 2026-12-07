@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sheep Herder: play as a sheepdog and herd a flock of sheep into the pen. Sheep run away from you, so get behind them! 8 levels, free in your browser.">
+    <title>Sheep Herder · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Sheep <span>Herder</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/8</b><small>Level</small></div><div class="stat"><b id="sheep">0</b><small>Penned</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="800" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Sheep Herder</h2>
+                <p id="startText">You're the sheepdog. Sheep run away from you, so get behind them and push the flock through the gate into the pen on the right. Every sheep counts, and leftover time is a bonus!</p>
+                <button class="btn" id="startBtn">🐑 Start herding</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Click or touch where the dog should run (or use the arrow keys). Go slowly: rushing scatters the flock!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sheep Herder: you're the sheepdog. Sheep run away from you, so steer them into the pen before time runs out.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "sheepherderBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PEN = { x: 640, y: 160, w: 140, h: 200, gy0: 210, gy1: 310 }, LEVELS = [3, 5, 7, 9, 11, 13, 15, 18];
+        let sheep, dog, trees, lv = 0, score = 0, time = 0, state = "ready", t = 0, target = null, keys = {}, winT = 0, baa = 0, flowers = [];
+        Kit.stat("best", Kit.best(BEST));
+        const inPen = (x, y) => x > PEN.x && x < PEN.x + PEN.w && y > PEN.y && y < PEN.y + PEN.h;
+        function load(i) {
+            lv = i; const n = LEVELS[Math.min(i, LEVELS.length - 1)];
+            trees = []; for (let k = 0; k < Math.min(5, i); k++) trees.push({ x: 180 + Math.random() * 360, y: 60 + Math.random() * (H - 120), r: 26 + Math.random() * 10 });
+            sheep = []; while (sheep.length < n) { const x = 60 + Math.random() * 420, y = 50 + Math.random() * (H - 100); if (trees.every((tr) => Math.hypot(tr.x - x, tr.y - y) > tr.r + 20)) sheep.push({ x, y, vx: 0, vy: 0, a: Math.random() * 6, penned: false, bob: Math.random() * 6 }); }
+            dog = { x: 30, y: H / 2, vx: 0, vy: 0, face: 1 }; target = null; time = 45 + n * 5; winT = 0; state = "play";
+            flowers = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * H, c: ["#fff", "#ffe14d", "#ff9ad8"][Math.floor(Math.random() * 3)] }));
+            Kit.stat("level", `${i + 1}/${LEVELS.length}`); Kit.stat("sheep", `0/${n}`);
+        }
+        function start() { score = 0; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); load(0); }
+        function wallBlock(s, nx, ny) { // pen walls: solid except the gate on the left side
+            const wasIn = inPen(s.x, s.y), willIn = inPen(nx, ny);
+            if (wasIn === willIn) return false;
+            if (!wasIn && willIn) { const fromLeft = s.x <= PEN.x && nx > PEN.x; return !(fromLeft && ny > PEN.gy0 && ny < PEN.gy1); }
+            return true;
+        }
+        function update(dt) {
+            time -= dt; if (time <= 0) { time = 0; end(false); return; }
+            // dog
+            let ax = 0, ay = 0; if (keys.l) ax--; if (keys.r) ax++; if (keys.u) ay--; if (keys.d) ay++;
+            if (ax || ay) { const m = Math.hypot(ax, ay); dog.vx = ax / m * 240; dog.vy = ay / m * 240; target = null; }
+            else if (target) { const dx = target.x - dog.x, dy = target.y - dog.y, d = Math.hypot(dx, dy); if (d > 6) { dog.vx = dx / d * Math.min(260, d * 5); dog.vy = dy / d * Math.min(260, d * 5); } else { dog.vx = dog.vy = 0; } }
+            else { dog.vx *= 0.85; dog.vy *= 0.85; }
+            const nx = dog.x + dog.vx * dt, ny = dog.y + dog.vy * dt; if (!inPen(nx, ny) || inPen(dog.x, dog.y)) { dog.x = nx; dog.y = ny; }
+            dog.x = Math.max(14, Math.min(W - 14, dog.x)); dog.y = Math.max(14, Math.min(H - 14, dog.y)); if (Math.abs(dog.vx) > 5) dog.face = Math.sign(dog.vx);
+            for (const tr of trees) { const d = Math.hypot(dog.x - tr.x, dog.y - tr.y); if (d < tr.r + 12) { dog.x = tr.x + (dog.x - tr.x) / d * (tr.r + 12); dog.y = tr.y + (dog.y - tr.y) / d * (tr.r + 12); } }
+            // sheep
+            let scared = false;
+            for (const s of sheep) {
+                let fx = 0, fy = 0;
+                if (s.penned) { s.a += (Math.random() - 0.5) * dt * 2; fx = Math.cos(s.a) * 10; fy = Math.sin(s.a) * 10; }
+                else {
+                    const dx = s.x - dog.x, dy = s.y - dog.y, d = Math.hypot(dx, dy) || 1;
+                    if (d < 150) { const f = (150 - d) / 150; fx += dx / d * 260 * f; fy += dy / d * 260 * f; if (d < 90) scared = true; }
+                    s.a += (Math.random() - 0.5) * dt * 3; fx += Math.cos(s.a) * 18; fy += Math.sin(s.a) * 18;
+                    let cx = 0, cy = 0, n = 0; for (const o of sheep) { if (o === s || o.penned) continue; const ex = s.x - o.x, ey = s.y - o.y, e = Math.hypot(ex, ey); if (e < 28 && e > 0) { fx += ex / e * 90; fy += ey / e * 90; } if (e < 160) { cx += o.x; cy += o.y; n++; } }
+                    if (n) { fx += (cx / n - s.x) * 0.25; fy += (cy / n - s.y) * 0.25; }
+                    for (const tr of trees) { const ex = s.x - tr.x, ey = s.y - tr.y, e = Math.hypot(ex, ey); if (e < tr.r + 30) { fx += ex / e * 120; fy += ey / e * 120; } }
+                    // the open gate draws nearby sheep in (sheep like to walk through gaps)
+                    { const gx = PEN.x + 20, gy = (PEN.gy0 + PEN.gy1) / 2, ex = gx - s.x, ey = gy - s.y, e = Math.hypot(ex, ey); if (e < 140 && s.x < PEN.x + 10) { fx += ex / e * 70; fy += ey / e * 70; } }
+                    // don't get stuck in the field's edges or behind the pen
+                    if (s.x < 40) fx += 90; if (s.x > W - 40) fx -= 90; if (s.y < 40) fy += 90; if (s.y > H - 40) fy -= 90;
+                    if (s.x > PEN.x - 10 && !inPen(s.x, s.y) && (s.y < PEN.y + 20 || s.y > PEN.y + PEN.h - 20)) fx -= 70;
+                }
+                s.vx += (fx - s.vx) * Math.min(1, dt * 4); s.vy += (fy - s.vy) * Math.min(1, dt * 4);
+                const sp = Math.hypot(s.vx, s.vy), max = s.penned ? 20 : 170; if (sp > max) { s.vx *= max / sp; s.vy *= max / sp; }
+                let nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
+                if (wallBlock(s, nx, s.y)) { nx = s.x; s.vx *= -0.5; } if (wallBlock(s, nx, ny)) { ny = s.y; s.vy *= -0.5; }
+                s.x = Math.max(12, Math.min(W - 12, nx)); s.y = Math.max(12, Math.min(H - 12, ny));
+                if (s.penned) { s.x = Math.max(PEN.x + 14, Math.min(PEN.x + PEN.w - 14, s.x)); s.y = Math.max(PEN.y + 14, Math.min(PEN.y + PEN.h - 14, s.y)); }
+                for (const tr of trees) { const d = Math.hypot(s.x - tr.x, s.y - tr.y); if (d < tr.r + 10) { s.x = tr.x + (s.x - tr.x) / d * (tr.r + 10); s.y = tr.y + (s.y - tr.y) / d * (tr.r + 10); } }
+                if (!s.penned && s.x > PEN.x + 26 && inPen(s.x, s.y)) { s.penned = true; score += 10; Kit.stat("score", score); beep(660, 0.08, "triangle", 0.04); beep(880, 0.08, "triangle", 0.03); }
+            }
+            if (scared && t - baa > 0.9) { baa = t; beep(420 + Math.random() * 80, 0.18, "sawtooth", 0.015, -60); }
+            const n = sheep.filter((s) => s.penned).length; Kit.stat("sheep", `${n}/${sheep.length}`);
+            if (n === sheep.length) end(true);
+        }
+        function end(won) {
+            if (won) { const bonus = Math.ceil(time) * 2; score += bonus; Kit.stat("score", score); winT = 2; state = "won"; tune([523, 659, 784, 1047], 0.09, "triangle", 0.05); Kit.save(score); Kit.setBest(BEST, score); }
+            else { state = "over"; Kit.save(score); Kit.setBest(BEST, score); tune([392, 330, 262], 0.15, "triangle", 0.04); $("overText").innerHTML = `${TT("Time's up! You reached level", "הזמן נגמר! הגעתם לשלב")} ${lv + 1} · ${score} ${TT("points", "נקודות")}`; Kit.show("over"); }
+        }
+        function sheepDraw(s) {
+            const bob = Math.sin(t * 8 + s.bob) * (Math.hypot(s.vx, s.vy) > 30 ? 2 : 0.5), f = s.vx < 0 ? -1 : 1;
+            ctx.save(); ctx.translate(s.x, s.y + bob); ctx.scale(f, 1);
+            ctx.fillStyle = "#00000022"; ctx.beginPath(); ctx.ellipse(0, 12, 14, 5, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#2a2d42"; ctx.fillRect(-8, 4, 3, 9); ctx.fillRect(5, 4, 3, 9);
+            ctx.fillStyle = "#fff"; for (const [x, y, r] of [[-7, -2, 8], [0, -5, 9], [7, -2, 8], [0, 3, 9], [-5, 3, 7], [6, 3, 7]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#2a2d42"; ctx.beginPath(); ctx.ellipse(13, -4, 6, 7, 0.3, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(15, -6, 1.5, 0, 7); ctx.fill();
+            ctx.restore();
+        }
+        function draw() {
+            ctx.fillStyle = "#7ccf62"; ctx.fillRect(0, 0, W, H);
+            for (const f of flowers) { ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 2, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#6fc055"; for (const f of flowers) { ctx.beginPath(); ctx.ellipse(f.x + 23, f.y + 17, 16, 5, 0, 0, 7); ctx.fill(); }
+            // pen
+            ctx.fillStyle = "#c9a36b55"; ctx.fillRect(PEN.x, PEN.y, PEN.w, PEN.h);
+            ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 8; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(PEN.x, PEN.gy0); ctx.lineTo(PEN.x, PEN.y); ctx.lineTo(PEN.x + PEN.w, PEN.y); ctx.lineTo(PEN.x + PEN.w, PEN.y + PEN.h); ctx.lineTo(PEN.x, PEN.y + PEN.h); ctx.lineTo(PEN.x, PEN.gy1); ctx.stroke();
+            ctx.fillStyle = "#6a4020"; for (const [x, y] of [[PEN.x, PEN.y], [PEN.x + PEN.w, PEN.y], [PEN.x + PEN.w, PEN.y + PEN.h], [PEN.x, PEN.y + PEN.h], [PEN.x, PEN.gy0], [PEN.x, PEN.gy1]]) { ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); }
+            Kit.text(ctx, "→", PEN.x - 26, (PEN.gy0 + PEN.gy1) / 2, 30, "#ffffffaa");
+            if (!sheep) { Kit.text(ctx, "🐑", W / 2, H / 2, 100); return; }
+            for (const tr of trees) { ctx.fillStyle = "#00000022"; ctx.beginPath(); ctx.ellipse(tr.x + 6, tr.y + 10, tr.r, tr.r * 0.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#2f8a3a"; ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r, 0, 7); ctx.fill(); ctx.fillStyle = "#3fa64a"; ctx.beginPath(); ctx.arc(tr.x - tr.r * 0.3, tr.y - tr.r * 0.3, tr.r * 0.6, 0, 7); ctx.fill(); }
+            for (const s of [...sheep].sort((a, b) => a.y - b.y)) sheepDraw(s);
+            // dog
+            ctx.save(); ctx.translate(dog.x, dog.y); ctx.scale(dog.face, 1);
+            ctx.fillStyle = "#00000022"; ctx.beginPath(); ctx.ellipse(0, 12, 16, 5, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#3a2414"; ctx.beginPath(); ctx.ellipse(0, 0, 16, 10, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(4, 3, 8, 6, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#3a2414"; ctx.beginPath(); ctx.arc(16, -6, 8, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(20, -3, 5, 4, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#0b0d1a"; ctx.beginPath(); ctx.arc(24, -4, 2, 0, 7); ctx.arc(17, -9, 1.6, 0, 7); ctx.fill(); ctx.fillStyle = "#3a2414"; ctx.beginPath(); ctx.ellipse(11, -12, 3, 6, -0.5, 0, 7); ctx.fill();
+            ctx.strokeStyle = "#3a2414"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-14, -2); ctx.quadraticCurveTo(-22, -10 + Math.sin(t * 20) * 4, -24, -4); ctx.stroke();
+            ctx.restore();
+            if (target && state === "play") { ctx.strokeStyle = "#ffffff66"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(target.x, target.y, 10, 0, 7); ctx.stroke(); }
+            Kit.text(ctx, `🕒 ${Math.ceil(time)}`, 20, 26, 20, time < 10 ? "#c0303a" : "#1a3a10", "left");
+            if (state === "won") Kit.text(ctx, TT("All sheep home! 🐑", "כל הכבשים בבית! 🐑"), W / 2, 30, 26, "#fff");
+            else if (state === "play" && lv === 0 && t < 6) Kit.text(ctx, TT("Move the dog behind the sheep and push them into the pen →", "הזיזו את הכלב מאחורי הכבשים ודחפו אותן למכלאה ←"), W / 2, H - 22, 16, "#ffffff");
+        }
+        cv.addEventListener("pointerdown", (e) => { target = Kit.point(cv, e); cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "mouse") target = Kit.point(cv, e); });
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Enter: "enter" }, (a) => { if (a === "enter") { if (state === "ready" || state === "over") start(); return; } keys[a] = true; }, (a) => { keys[a] = false; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (state === "play") update(dt);
+            if (state === "won") { winT -= dt; if (winT <= 0) { if (lv + 1 >= LEVELS.length) { state = "over"; $("overText").innerHTML = `${TT("Champion sheepdog! Every flock is home.", "כלב רועים אלוף! כל העדרים בבית.")} 🏆 ${score}`; Kit.show("over"); } else load(lv + 1); } }
+            draw(); }).start();
+        if (window.__test) window.__test.sh = { tick: (dt) => update(dt), load, get s() { return { state, lv, score, penned: sheep && sheep.filter((s) => s.penned).length, n: sheep && sheep.length, time: Math.round(time) }; }, setTarget: (x, y) => (target = { x, y }), get sheep() { return sheep; }, get dog() { return dog; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Sheep Herder</h2><p>A herding game with real flocking behaviour. Each sheep wanders, stays close to the rest of the flock, and runs away when the dog gets near. You can't push them directly: you have to position the dog so the whole flock moves the way you want, then guide it through the narrow gate into the pen. Later levels have bigger flocks and trees in the way.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Click / touch / drag</td><td>Send the dog there</td></tr><tr><td>Arrow keys / WASD</td><td>Move the dog</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Approach from behind: the sheep move directly away from the dog.</li><li>Slow down near the gate. A fast dog scatters the flock in every direction.</li><li>Herd the whole flock together rather than chasing one sheep at a time.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Sheep Herder</h3><p>Sheep Herder is about <b>pressure</b>. Every sheep moves away from the dog, so the dog works like a push from the opposite side. To move the flock right, the dog needs to be on its left.</p><p>Real sheepdogs work in wide, gentle arcs, and that works here too. Circling around the flock keeps it bunched up, while charging straight in splits it apart. Once the flock is together, walk slowly behind it towards the gate.</p><p>The gate is narrow. Line the flock up with it from far away, then follow straight behind. If a sheep slips past, it's usually quicker to finish the rest and come back for it.</p><p>Sheep also like to stay together, so a stray will often wander back towards the group on its own. You don't always need to chase it.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HarbourPilot/harbourpilot">Harbour Pilot</a><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/CellEater/celleater">Cell Eater</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

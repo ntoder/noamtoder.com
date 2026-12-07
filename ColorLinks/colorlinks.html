@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Color Links: a relaxing logic puzzle. Draw pipes to join matching coloured dots without crossing, and fill the whole board. 15 boards, free in your browser.">
+    <title>Color Links · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style>.clbar{display:flex;justify-content:center;margin:10px auto 0}.clbar .ghost{background:#262a4d}</style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Color <span>Links</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/15</b><small>Board</small></div><div class="stat"><b id="moves">0</b><small>Moves</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="610"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Color Links</h2>
+                <p id="startText">Drag from a dot to draw a pipe to the other dot of the same colour. Pipes can't cross each other, and to finish a board every square has to be filled.</p>
+                <button class="btn" id="startBtn">🔗 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Rainbow master!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag from a dot. Drag over another pipe to cut it. R clears the board.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Color Links: join each pair of dots with a pipe of its colour. Pipes can't cross, and every square must be filled.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "colorlinksBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = ["#ff4d6d", "#ffc94d", "#2ee6c9", "#5c8bff", "#b26bff", "#ff8a3d", "#57d164", "#ff7ad9", "#e8e8f0", "#8a5a2b", "#00b3ff", "#c9ff4d"];
+        const SIZES = [5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9];
+        const BX = 20, BY = 70, BS = W - 40;
+        let N, ends, paths, active = null, lv = 0, state = "ready", winT = 0, t = 0, moves = 0, sol = null;
+        Kit.stat("best", Kit.best(BEST));
+        const K = (x, y) => y * N + x, XY = (k) => [k % N, Math.floor(k / N)];
+        const nb = (k) => { const [x, y] = XY(k), out = []; if (x > 0) out.push(k - 1); if (x < N - 1) out.push(k + 1); if (y > 0) out.push(k - N); if (y < N - 1) out.push(k + N); return out; };
+        function gen(n) {
+            N = n;
+            for (let tries = 0; tries < 2000; tries++) {
+                const owner = Array(N * N).fill(-1), ps = [];
+                const order = [...Array(N * N).keys()].sort(() => Math.random() - 0.5);
+                for (const s of order) {
+                    if (owner[s] >= 0) continue;
+                    const p = [s]; owner[s] = ps.length; const want = 3 + Math.floor(Math.random() * N * 1.4);
+                    while (p.length < want) { const free = nb(p[p.length - 1]).filter((q) => owner[q] < 0); if (!free.length) break; const q = free[Math.floor(Math.random() * free.length)]; owner[q] = ps.length; p.push(q); }
+                    ps.push(p);
+                }
+                // fold short paths (1-2 cells) into a neighbouring path's end
+                let ok = true;
+                for (let i = 0; i < ps.length; i++) {
+                    while (ps[i] && ps[i].length && ps[i].length < 3) {
+                        const c = ps[i][0]; let merged = false;
+                        for (let j = 0; j < ps.length && !merged; j++) { if (j === i || !ps[j] || !ps[j].length) continue; const P = ps[j];
+                            if (nb(P[P.length - 1]).includes(c)) { const take = ps[i][0] === c ? ps[i] : ps[i].slice().reverse(); for (const q of take) { P.push(q); owner[q] = j; } ps[i] = []; merged = true; }
+                            else if (nb(P[0]).includes(c)) { for (const q of ps[i]) { P.unshift(q); owner[q] = j; } ps[i] = []; merged = true; } }
+                        if (!merged) { const e = ps[i][ps[i].length - 1]; let m2 = false; for (let j = 0; j < ps.length && !m2; j++) { if (j === i || !ps[j] || !ps[j].length) continue; const P = ps[j];
+                            if (nb(P[0]).includes(e)) { for (const q of ps[i].slice().reverse()) { P.unshift(q); owner[q] = j; } ps[i] = []; m2 = true; } else if (nb(P[P.length - 1]).includes(e)) { for (const q of ps[i].slice().reverse()) { P.push(q); owner[q] = j; } ps[i] = []; m2 = true; } }
+                            if (!m2) { ok = false; break; } }
+                    }
+                    if (!ok) break;
+                }
+                const fin = ps.filter((p) => p.length >= 3);
+                if (!ok || fin.length > COLS.length || fin.length < Math.max(3, N - 2) || fin.reduce((a, p) => a + p.length, 0) !== N * N) continue;
+                // the pipes must not touch themselves in a way that makes a shortcut obvious: keep it simple, accept
+                return fin;
+            }
+            return null;
+        }
+        function load(i) {
+            lv = i; let s = null; while (!s) s = gen(SIZES[Math.min(i, SIZES.length - 1)]);
+            sol = s; ends = s.map((p) => [p[0], p[p.length - 1]]); paths = s.map(() => []); active = null; winT = 0; moves = 0; state = "play";
+            Kit.stat("level", `${i + 1}/${SIZES.length}`); Kit.stat("moves", 0);
+        }
+        function start() { Kit.hide("start"); Kit.hide("over"); load(0); }
+        const colorAtEnd = (k) => ends.findIndex(([a, b]) => a === k || b === k);
+        const ownerOf = (k) => paths.findIndex((p) => p.includes(k));
+        const done = (c) => { const p = paths[c]; return p.length >= 2 && ends[c].includes(p[0]) && ends[c].includes(p[p.length - 1]) && p[0] !== p[p.length - 1]; };
+        const filled = () => paths.reduce((a, p) => a + p.length, 0);
+        function cellAt(pt) { const cs = BS / N, x = Math.floor((pt.x - BX) / cs), y = Math.floor((pt.y - BY) / cs); return x >= 0 && y >= 0 && x < N && y < N ? K(x, y) : -1; }
+        function down(pt) {
+            if (state !== "play" || winT) return; const k = cellAt(pt); if (k < 0) return;
+            const e = colorAtEnd(k);
+            if (e >= 0) { paths[e] = [k]; active = e; beep(400 + e * 40, 0.04, "triangle", 0.03); return; }
+            const o = ownerOf(k); if (o >= 0) { paths[o] = paths[o].slice(0, paths[o].indexOf(k) + 1); active = o; }
+        }
+        function move(pt) {
+            if (active === null) return; const k = cellAt(pt); if (k < 0) return;
+            const p = paths[active], last = p[p.length - 1]; if (k === last) return;
+            if (!nb(last).includes(k)) return; // only step to neighbours (fast drags fill in below)
+            const back = p.indexOf(k); if (back >= 0) { paths[active] = p.slice(0, back + 1); return; }
+            if (done(active)) return;
+            const e = colorAtEnd(k); if (e >= 0 && e !== active) return;
+            const o = ownerOf(k); if (o >= 0 && o !== active) { paths[o] = paths[o].slice(0, paths[o].indexOf(k)); beep(200, 0.03, "square", 0.02); }
+            p.push(k); beep(500 + p.length * 15, 0.02, "sine", 0.02);
+            if (done(active)) { beep(900, 0.08, "triangle", 0.04); }
+        }
+        function up() {
+            if (active === null) return; active = null; moves++; Kit.stat("moves", moves);
+            if (paths.every((p, c) => done(c)) && filled() === N * N) { winT = 1.6; tune([523, 659, 784, 1047, 1319], 0.07, "triangle", 0.05); Kit.save((lv + 1) * 10); Kit.setBest(BEST, lv + 1); }
+            else if (paths.every((p, c) => done(c))) toastMsg = { s: TT("All linked! Now fill every square.", "הכל מחובר! עכשיו מלאו כל משבצת."), t: 2.5 };
+        }
+        let toastMsg = null;
+        function draw() {
+            ctx.fillStyle = "#11142a"; ctx.fillRect(0, 0, W, H);
+            if (!paths) { Kit.text(ctx, "🔗", W / 2, H / 2, 100); return; }
+            const cs = BS / N;
+            for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = (x + y) % 2 ? "#181c3a" : "#1c2146"; ctx.fillRect(BX + x * cs, BY + y * cs, cs, cs); }
+            paths.forEach((p, c) => { for (const k of p) { const [x, y] = XY(k); ctx.fillStyle = COLS[c] + "33"; ctx.fillRect(BX + x * cs, BY + y * cs, cs, cs); } });
+            ctx.lineCap = "round"; ctx.lineJoin = "round";
+            paths.forEach((p, c) => { if (p.length < 2) return; ctx.strokeStyle = COLS[c]; ctx.lineWidth = cs * 0.34; ctx.beginPath(); p.forEach((k, i) => { const [x, y] = XY(k), px = BX + (x + 0.5) * cs, py = BY + (y + 0.5) * cs; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke(); });
+            ends.forEach(([a, b], c) => { for (const k of [a, b]) { const [x, y] = XY(k), px = BX + (x + 0.5) * cs, py = BY + (y + 0.5) * cs; ctx.fillStyle = COLS[c]; ctx.beginPath(); ctx.arc(px, py, cs * 0.36 + (done(c) ? Math.sin(t * 5) * 1.5 : 0), 0, 7); ctx.fill(); if (done(c)) { ctx.fillStyle = "#ffffffaa"; ctx.beginPath(); ctx.arc(px - cs * 0.1, py - cs * 0.1, cs * 0.08, 0, 7); ctx.fill(); } } });
+            ctx.strokeStyle = "#2a3060"; ctx.lineWidth = 1; for (let i = 0; i <= N; i++) { ctx.beginPath(); ctx.moveTo(BX + i * cs, BY); ctx.lineTo(BX + i * cs, BY + BS); ctx.moveTo(BX, BY + i * cs); ctx.lineTo(BX + BS, BY + i * cs); ctx.stroke(); }
+            const linked = paths.filter((p, c) => done(c)).length;
+            Kit.text(ctx, `${TT("Level", "שלב")} ${lv + 1}`, 22, 36, 20, "#eef0ff", "left");
+            Kit.text(ctx, `🔗 ${linked}/${ends.length} · ${Math.round(filled() / (N * N) * 100)}%`, W - 22, 36, 18, "#2ee6c9", "right");
+            if (winT) Kit.text(ctx, TT("Perfect! ✨", "מושלם! ✨"), W / 2, 36, 24, "#ffc94d"); else if (toastMsg) Kit.text(ctx, toastMsg.s, W / 2, BY + BS + 26, 15, "#ffc94d");
+        }
+        // fill in skipped squares when the pointer moves fast
+        cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture && cv.setPointerCapture(e.pointerId); down(Kit.point(cv, e)); });
+        cv.addEventListener("pointermove", (e) => { if (active === null) return; const pt = Kit.point(cv, e), p = paths[active], cs = BS / N; const [lx, ly] = XY(p[p.length - 1]); const tx = (pt.x - BX) / cs - 0.5, ty = (pt.y - BY) / cs - 0.5;
+            const steps = Math.ceil(Math.max(Math.abs(tx - lx), Math.abs(ty - ly)) * 2); for (let i = 1; i <= steps; i++) move({ x: BX + (lx + 0.5 + (tx - lx) * i / steps) * cs, y: BY + (ly + 0.5 + (ty - ly) * i / steps) * cs }); });
+        cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+        Kit.onKeys({ Enter: "enter", KeyR: "reset" }, (a) => { if (a === "enter" && state !== "play") start(); if (a === "reset" && state === "play") { paths = paths.map(() => []); } });
+        const bar = document.createElement("div"); bar.className = "clbar"; bar.innerHTML = `<button class="btn ghost" id="clReset">⟲ Clear board</button>`; cv.closest(".playwrap").after(bar); $("clReset").onclick = () => state === "play" && (paths = paths.map(() => []));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (toastMsg) { toastMsg.t -= dt; if (toastMsg.t <= 0) toastMsg = null; }
+            if (winT) { winT -= dt; if (winT <= 0) { winT = 0; if (lv + 1 >= SIZES.length) { state = "over"; $("overText").innerHTML = TT("You linked every colour in all 15 boards! 🌈", "חיברתם כל צבע בכל 15 הלוחות! 🌈"); Kit.show("over"); } else load(lv + 1); } }
+            draw(); }).start();
+        if (window.__test) window.__test.cl = { get s() { return { state, lv, N, pairs: ends && ends.length }; }, load, solve() { paths = sol.map((p) => p.slice()); up(); }, half() { paths = sol.map((p, i) => i % 2 ? p.slice() : p.slice(0, Math.ceil(p.length / 2))); }, gen };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Color Links</h2><p>A calm logic puzzle about connecting colours. Each board has pairs of coloured dots. Draw a pipe from one dot to its partner by dragging through the squares in between. Pipes can't cross, so connecting one colour can block another, and a board only counts as solved when every pair is joined and no empty squares are left. Boards start at 5 by 5 and grow to 9 by 9, and every one is generated by the computer from a real solution, so there's always a way.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag from a dot</td><td>Draw a pipe</td></tr><tr><td>Drag over a pipe</td><td>Cut it and take the space</td></tr><tr><td>R / ⟲ Clear board</td><td>Start the board again</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with dots near the edges and corners: they have the fewest ways to go.</li><li>Pairs that are right next to each other are usually joined directly.</li><li>If a square can only be reached by one colour, it belongs to that colour.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Color Links</h3><p>Color Links is solved by <b>elimination</b>: finding the squares that can only belong to one colour. Corners and edges are the best place to start, because a pipe there has very few choices.</p><p>Short pipes first. Dots that are close together usually connect along the shortest path, and once they're placed they shrink the board for everyone else.</p><p>Watch out for trapped squares. If an empty square is boxed in by finished pipes, the board can't be completed. Usually one of those pipes needs to make a detour to fill it.</p><p>Long pipes tend to hug the walls. When you have a pair at opposite ends of the board, try running the pipe around the edge rather than through the middle, where it would cut the board in half.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PipeConnect/pipeconnect">Pipe Connect</a><a href="/ColorFlood/colorflood">Color Flood</a><a href="/PictureCross/picturecross">Picture Cross</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

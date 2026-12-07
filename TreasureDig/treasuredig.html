@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Treasure Dig: a logic game on a sandy beach. Each hole shows how many steps away the nearest treasure chest is. Use the clues to find every chest. Free in your browser.">
+    <title>Treasure Dig · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Treasure <span>Dig</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1</b><small>Level</small></div><div class="stat"><b id="digs">0</b><small>Digs left</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="700" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Treasure Dig</h2>
+                <p id="startText">Treasure chests are buried in the sand. Tap a square to dig. If there's no chest, the hole shows how many steps (up, down, left or right) away the nearest chest is. Use the clues to find every chest before your digs run out!</p>
+                <button class="btn" id="startBtn">⛏️ Start digging</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Out of digs!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Dig again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Red numbers are hot (close), blue are cold (far). The 📡 scanner checks a 3 by 3 area without using a dig.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Treasure Dig: every hole tells you how far the nearest treasure is. Find all the treasure before you run out of digs.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "treasuredigBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = 11, ROWS = 8, CS = 58, GX = (W - COLS * CS) / 2, GY = 76;
+        let cells, chests, digs, lv = 0, score = 0, state = "ready", t = 0, found = 0, scans = 0, scanMode = false, pops = [], winT = 0, shake = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const dist = (x, y) => Math.min(...chests.filter((c) => !c.found).map((c) => Math.abs(c.x - x) + Math.abs(c.y - y)));
+        function load(i) {
+            lv = i; const n = Math.min(5, 2 + Math.floor(i / 2));
+            cells = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ({ dug: false, d: 0, gem: Math.random() < 0.06 })));
+            chests = []; while (chests.length < n) { const x = Math.floor(Math.random() * COLS), y = Math.floor(Math.random() * ROWS); if (!chests.some((c) => Math.abs(c.x - x) + Math.abs(c.y - y) < 3)) chests.push({ x, y, found: false }); }
+            digs = n * 2 + 6 - Math.min(3, Math.floor(i / 3)); scans = 1 + (i < 4 ? 1 : 0); found = 0; scanMode = false; winT = 0; state = "play";
+            Kit.stat("level", i + 1); Kit.stat("digs", digs);
+        }
+        function start() { score = 0; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); load(0); }
+        function dig(x, y) {
+            const c = cells[y][x]; if (c.dug || state !== "play" || winT) return;
+            if (scanMode) { scanMode = false; scans--; let hit = false; for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (chests.some((q) => !q.found && q.x === xx && q.y === yy)) hit = true;
+                pops.push({ x: GX + (x + 0.5) * CS, y: GY + (y + 0.5) * CS, s: hit ? TT("📡 Treasure nearby!", "📡 אוצר בסביבה!") : TT("📡 Nothing here", "📡 אין כאן כלום"), a: 1.8, c: hit ? "#2ee6c9" : "#ffffff", ring: 1 });
+                beep(hit ? 1200 : 300, 0.2, "sine", 0.04, hit ? 400 : -100); return; }
+            c.dug = true; digs--; Kit.stat("digs", digs); shake = 0.15;
+            const ch = chests.find((q) => q.x === x && q.y === y);
+            if (ch) { ch.found = true; found++; score += 50; c.chest = true; tune([523, 784, 1047, 1319], 0.07, "triangle", 0.05); pops.push({ x: GX + (x + 0.5) * CS, y: GY + y * CS, s: "+50", a: 1.4, c: "#ffd94d" }); recompute(); }
+            else { c.d = dist(x, y); beep(220 + Math.max(0, 8 - c.d) * 60, 0.06, "triangle", 0.03); if (c.gem) { score += 10; pops.push({ x: GX + (x + 0.5) * CS, y: GY + y * CS, s: "💎 +10", a: 1.4, c: "#9fe3ff" }); } }
+            Kit.stat("score", score);
+            if (found === chests.length) { const bonus = digs * 5; score += bonus; Kit.stat("score", score); winT = 1.8; Kit.save(score); Kit.setBest(BEST, score); pops.push({ x: W / 2, y: H / 2, s: `${TT("All treasure found!", "כל האוצר נמצא!")} +${bonus}`, a: 2, c: "#ffd94d" }); }
+            else if (digs <= 0) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); for (const q of chests) if (!q.found) cells[q.y][q.x].missed = true; setTimeout(() => { $("overText").innerHTML = `${TT("Out of digs! You reached level", "נגמרו החפירות! הגעתם לשלב")} ${lv + 1} · ${score} ${TT("points", "נקודות")}`; Kit.show("over"); }, 1400); tune([392, 330, 262], 0.15, "triangle", 0.04); }
+        }
+        function recompute() { cells.forEach((row, y) => row.forEach((c, x) => { if (c.dug && !c.chest) c.d = chests.some((k) => !k.found) ? dist(x, y) : 0; })); }
+        const heat = (d) => d <= 1 ? "#ff3b3b" : d <= 2 ? "#ff7a3b" : d <= 3 ? "#ffb13b" : d <= 4 ? "#ffe14d" : d <= 6 ? "#9fd8ff" : "#5c8bff";
+        function draw() {
+            const sx = shake > 0 ? Math.sin(t * 90) * 3 : 0;
+            const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#f3d38a"); sky.addColorStop(1, "#e0b464"); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+            if (!cells) { Kit.text(ctx, "⛏️", W / 2, H / 2, 100); return; }
+            ctx.save(); ctx.translate(sx, 0);
+            for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+                const c = cells[y][x], px = GX + x * CS, py = GY + y * CS;
+                if (!c.dug) { ctx.fillStyle = (x + y) % 2 ? "#e8c77f" : "#edd08f"; Kit.rr(ctx, px + 2, py + 2, CS - 4, CS - 4, 8); ctx.fill(); ctx.fillStyle = "#d4ae66"; ctx.beginPath(); ctx.arc(px + 14 + (x * 7 % 20), py + 18 + (y * 11 % 20), 3, 0, 7); ctx.fill();
+                    if (c.missed) Kit.text(ctx, "📦", px + CS / 2, py + CS / 2, 26); continue; }
+                ctx.fillStyle = "#8a6438"; Kit.rr(ctx, px + 2, py + 2, CS - 4, CS - 4, 8); ctx.fill(); ctx.fillStyle = "#6e4e2a"; ctx.beginPath(); ctx.ellipse(px + CS / 2, py + CS / 2 + 4, CS * 0.34, CS * 0.24, 0, 0, 7); ctx.fill();
+                if (c.chest) { Kit.text(ctx, "💰", px + CS / 2, py + CS / 2, 30); continue; }
+                if (c.gem) Kit.text(ctx, "💎", px + 12, py + 12, 12);
+                if (chests.some((k) => !k.found) || winT) { ctx.fillStyle = heat(c.d); ctx.beginPath(); ctx.arc(px + CS / 2, py + CS / 2, 16, 0, 7); ctx.fill(); Kit.text(ctx, String(c.d), px + CS / 2, py + CS / 2 + 1, 18, "#1a1205"); }
+            }
+            ctx.restore();
+            for (const p of pops) { ctx.globalAlpha = Math.min(1, p.a); if (p.ring) { ctx.strokeStyle = p.c; ctx.lineWidth = 3; ctx.strokeRect(p.x - CS * 1.5, p.y - CS * 1.5, CS * 3, CS * 3); } Kit.text(ctx, p.s, p.x, p.y - (p.ring ? CS * 1.8 : 0), 18, p.c); ctx.globalAlpha = 1; }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${lv + 1}`, GX, 30, 20, "#3a2410", "left");
+            Kit.text(ctx, `💰 ${found}/${chests.length}   ⛏️ ${digs}`, W / 2, 30, 20, "#3a2410");
+            // scanner button
+            const sb = { x: GX + COLS * CS - 150, y: 12, w: 150, h: 40 }; ctx.fillStyle = scanMode ? "#2ee6c9" : scans ? "#3a2410" : "#3a241066"; Kit.rr(ctx, sb.x, sb.y, sb.w, sb.h, 12); ctx.fill();
+            Kit.text(ctx, `📡 ${TT("Scanner", "סורק")} ×${scans}`, sb.x + sb.w / 2, sb.y + sb.h / 2, 15, scanMode ? "#06201c" : "#fff");
+            Kit.text(ctx, TT("Numbers = steps to the nearest treasure", "מספרים = צעדים לאוצר הכי קרוב"), W / 2, H - 16, 14, "#5a3a18");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e);
+            const sb = { x: GX + COLS * CS - 150, y: 12, w: 150, h: 40 }; if (p.x >= sb.x && p.x <= sb.x + sb.w && p.y >= sb.y && p.y <= sb.y + sb.h) { if (scans) { scanMode = !scanMode; beep(700, 0.05, "sine", 0.03); } return; }
+            const x = Math.floor((p.x - GX) / CS), y = Math.floor((p.y - GY) / CS); if (x >= 0 && y >= 0 && x < COLS && y < ROWS) dig(x, y); });
+        Kit.onKeys({ Enter: "enter", KeyS: "scan" }, (a) => { if (a === "enter" && state !== "play") start(); if (a === "scan" && scans && state === "play") scanMode = !scanMode; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (shake > 0) shake -= dt; for (const p of pops) { p.a -= dt; if (!p.ring) p.y -= dt * 20; } pops = pops.filter((p) => p.a > 0);
+            if (winT) { winT -= dt; if (winT <= 0) { winT = 0; load(lv + 1); } } draw(); }).start();
+        if (window.__test) window.__test.td = { get s() { return { state, lv, score, digs, found, n: chests && chests.length }; }, dig, load,
+            smart() { // a logical player: dig where every revealed number is still consistent with a treasure
+                const open = []; for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!cells[y][x].dug) open.push([x, y]);
+                const clues = []; cells.forEach((r, y) => r.forEach((c, x) => { if (c.dug && !c.chest) clues.push([x, y, c.d]); }));
+                const fits = open.filter(([x, y]) => clues.every(([cx, cy, d]) => Math.abs(cx - x) + Math.abs(cy - y) >= d));
+                const exact = fits.filter(([x, y]) => clues.some(([cx, cy, d]) => Math.abs(cx - x) + Math.abs(cy - y) === d));
+                const pick = (exact.length ? exact : fits.length ? fits : open)[0]; if (pick) dig(pick[0], pick[1]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Treasure Dig</h2><p>A beach treasure hunt that's really a logic puzzle. Each level hides a few treasure chests under a grid of sand. Every time you dig an empty square, it shows a number: the shortest number of steps to the nearest chest, moving only up, down, left or right. Combine two or three clues and you can narrow the hiding place down to just a few squares. You have a limited number of digs per level, plus a scanner that checks a 3 by 3 area for free. Unused digs become bonus points, and later levels hide more chests.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a square</td><td>Dig</td></tr><tr><td>📡 Scanner / S</td><td>Check a 3 by 3 area (then tap a square)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A 1 means the chest is right next to the hole: up, down, left or right.</li><li>Squares the same distance from a clue form a diamond shape. Where two diamonds cross is where to dig.</li><li>Start by digging near the middle: its number tells you the most.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Treasure Dig</h3><p>Treasure Dig uses <b>Manhattan distance</b>: the number of steps when you can only move up, down, left or right, like walking along city streets. All the squares that are exactly 3 steps from a hole form a diamond around it.</p><p>One clue gives you a diamond of possible places. Two clues give you two diamonds, and the chest must be where they overlap, which is often only one or two squares. That's the core trick: dig your second hole a few squares away from the first, then look where the diamonds meet.</p><p>When you find a chest, all the numbers update to point to the next nearest chest, so take a moment to re-read them.</p><p>Save the scanner for when you're down to two or three possible squares close together. A 3 by 3 check can confirm the right area without spending a dig.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MineFinder/minefinder">Mine Finder</a><a href="/CodeBreaker/codebreaker">Code Breaker</a><a href="/SeaBattle/seabattle">Sea Battle</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

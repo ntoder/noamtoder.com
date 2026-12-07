@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Wall Jump: a one-tap climbing game. Jump between two walls to climb higher and higher, avoid spiky walls and flying saws, and collect gems. Free in your browser.">
+    <title>Wall Jump · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Wall <span>Jump</span></h1>
+        <div class="stats"><div class="stat"><b id="height">0 m</b><small>Height</small></div><div class="stat"><b id="gems">0</b><small>Gems</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Wall Jump</h2>
+                <p id="startText">Your little climber sticks to the walls. Tap to leap across to the other wall, and keep climbing before the screen catches you. Don't land on red spikes, dodge the spinning saws and grab gems for bonus points!</p>
+                <button class="btn" id="startBtn">🧗 Climb</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Ouch!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Climb again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap, click or press Space to jump. You can only jump while you're stuck to a wall.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Wall Jump: bounce between two walls to climb as high as you can. Spikes on the walls, saws in the air.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "walljumpBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const WL = 46, WR = W - 46, SEG = 110, PS = 26;
+        let p, cam = 0, segs, saws, gems, score, gemCount, state = "ready", t = 0, deadT = 0, parts = Kit.particles(), top = 0, shake = 0;
+        Kit.stat("best", Kit.best(BEST));
+        // wall segments go upward: segs[i] covers y from -i*SEG to -(i+1)*SEG; l/r = spikes on that side
+        function genSeg(i) {
+            const prev = segs[i - 1] || { l: 0, r: 0 }, diff = Math.min(1, i / 120);
+            let l = 0, r = 0;
+            if (i > 4 && Math.random() < 0.25 + diff * 0.3) { if (Math.random() < 0.5) l = 1; else r = 1; }
+            if ((l && prev.r) || (r && prev.l)) { l = 0; r = 0; } // never spikes on both sides in a row
+            segs[i] = { l, r };
+            const y = -(i + 0.5) * SEG;
+            if (i > 8 && Math.random() < 0.08 + diff * 0.15) saws.push({ x: W / 2, y, vx: (60 + diff * 120) * (Math.random() < 0.5 ? 1 : -1), r: 16 });
+            if (Math.random() < 0.3) gems.push({ x: WL + 40 + Math.random() * (WR - WL - 80), y: y + (Math.random() - 0.5) * SEG, got: false });
+        }
+        function reset() { p = { x: WL + PS / 2, y: -40, vx: 0, vy: 0, side: 0, cling: true }; cam = -H * 0.75; segs = []; saws = []; gems = []; score = 0; gemCount = 0; top = 0; deadT = 0; for (let i = 0; i < 12; i++) genSeg(i); Kit.stat("height", "0 m"); Kit.stat("gems", 0); }
+        function start() { reset(); state = "play"; Kit.hide("start"); Kit.hide("over"); }
+        function jump() { if (state === "ready") return start(); if (state !== "play" || !p.cling) return; p.cling = false; p.vx = p.side ? -560 : 560; p.vy = -720; beep(p.side ? 520 : 600, 0.05, "triangle", 0.04, 200); parts.burst(p.x, p.y - cam, "#ffffff88", 6, 2); }
+        function die(why) { if (state !== "play") return; state = "dead"; deadT = 1.2; shake = 0.3; parts.burst(p.x, p.y - cam, "#ff4d6d", 30, 5); tune([500, 350, 220], 0.1, "sawtooth", 0.04);
+            const total = Math.floor(top / 10) + gemCount * 10; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${why}<br>${Math.floor(top / 10)} m + ${gemCount} 💎 × 10 = <b>${total}</b>`; }
+        const segAt = (y) => segs[Math.floor(-y / SEG)] || { l: 0, r: 0 };
+        function update(dt) {
+            if (p.cling) { p.vy = Math.min(p.vy + 200 * dt, 50); p.y += p.vy * dt; }
+            if (p.y > -PS / 2) { p.y = -PS / 2; if (!p.cling) { p.vy = 0; } } // the ground at the start
+            else { p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+                if (p.x <= WL + PS / 2) { p.x = WL + PS / 2; land(0); } else if (p.x >= WR - PS / 2) { p.x = WR - PS / 2; land(1); } }
+            top = Math.max(top, -p.y); const need = Math.floor(top / SEG) + 12; while (segs.length < need) genSeg(segs.length);
+            // camera: follows upward, and keeps creeping up so you can't stay still forever
+            const want = p.y - H * 0.6; cam = Math.min(cam, want); cam -= dt * Math.min(70, 18 + top / 120);
+            if (p.y - cam > H + 30) die(TT("You fell behind!", "נפלתם מאחור!"));
+            if (p.cling) { const s = segAt(p.y); if ((p.side === 0 && s.l) || (p.side === 1 && s.r)) die(TT("Ouch! Spiky wall.", "אאוץ'! קיר קוצים.")); }
+            for (const s of saws) { s.x += s.vx * dt; if (s.x < WL + s.r || s.x > WR - s.r) s.vx *= -1; if (Math.hypot(s.x - p.x, s.y - p.y) < s.r + PS / 2 - 4) die(TT("Watch out for the saws!", "היזהרו מהמסורים!")); }
+            for (const g of gems) if (!g.got && Math.hypot(g.x - p.x, g.y - p.y) < 24) { g.got = true; gemCount++; Kit.stat("gems", gemCount); parts.burst(g.x, g.y - cam, "#2ee6c9", 12, 3); beep(1200 + gemCount * 10, 0.05, "triangle", 0.04); }
+            saws = saws.filter((s) => s.y - cam < H + 60); gems = gems.filter((g) => g.y - cam < H + 60);
+            Kit.stat("height", Math.floor(top / 10) + " m");
+        }
+        function land(side) { p.side = side; p.cling = true; p.vx = 0; p.vy = 0; beep(300, 0.03, "square", 0.02); parts.burst(p.x, p.y - cam, "#ffffff66", 5, 1.5); }
+        function draw() {
+            const sx = shake > 0 ? Math.sin(t * 80) * 4 : 0;
+            const bg = ctx.createLinearGradient(0, 0, 0, H); const hue = 230 + Math.min(100, top / 60); bg.addColorStop(0, `hsl(${hue},45%,16%)`); bg.addColorStop(1, `hsl(${hue + 20},45%,8%)`); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+            ctx.save(); ctx.translate(sx, 0);
+            for (let i = 0; i < 30; i++) { const y = ((i * 97 - cam * 0.3) % H + H) % H; ctx.fillStyle = "#ffffff22"; ctx.fillRect((i * 151) % (WR - WL) + WL, y, 2, 2); }
+            if (!segs) { ctx.restore(); Kit.text(ctx, "🧗", W / 2, H / 2, 100); return; }
+            const i0 = Math.max(0, Math.floor(-(cam + H) / SEG)), i1 = Math.floor(-cam / SEG) + 1;
+            for (let i = i0; i <= i1; i++) { const s = segs[i]; if (!s) continue; const y = -(i + 1) * SEG - cam;
+                for (const [side, x] of [[0, 0], [1, WR]]) { ctx.fillStyle = (i % 2) ? "#2a2f55" : "#252a4d"; ctx.fillRect(x, y, WL, SEG + 1); ctx.fillStyle = "#3a4070"; ctx.fillRect(side ? WR : WL - 4, y, 4, SEG + 1);
+                    if (side ? s.r : s.l) { ctx.fillStyle = "#ff4d6d"; for (let k = 0; k < SEG; k += 18) { ctx.beginPath(); if (side) { ctx.moveTo(WR, y + k); ctx.lineTo(WR - 14, y + k + 9); ctx.lineTo(WR, y + k + 18); } else { ctx.moveTo(WL, y + k); ctx.lineTo(WL + 14, y + k + 9); ctx.lineTo(WL, y + k + 18); } ctx.fill(); } } } }
+            if (-cam < H) { ctx.fillStyle = "#3a4070"; ctx.fillRect(0, -cam, W, H); ctx.fillStyle = "#5a6098"; ctx.fillRect(0, -cam, W, 4); }
+            for (const g of gems) if (!g.got) { const y = g.y - cam; ctx.fillStyle = "#2ee6c9"; ctx.beginPath(); ctx.moveTo(g.x, y - 10); ctx.lineTo(g.x + 8, y); ctx.lineTo(g.x, y + 10); ctx.lineTo(g.x - 8, y); ctx.fill(); }
+            for (const s of saws) { const y = s.y - cam; ctx.save(); ctx.translate(s.x, y); ctx.rotate(t * 10); ctx.fillStyle = "#c9ccd9"; ctx.beginPath(); for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, r = k % 2 ? s.r - 5 : s.r; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.fill(); ctx.fillStyle = "#5a5f78"; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill(); ctx.restore(); }
+            if (state !== "dead" || deadT > 1) { const y = p.y - cam; ctx.save(); ctx.translate(p.x, y); if (!p.cling) ctx.rotate(Math.atan2(p.vy, p.vx) * 0.3); if (p.side === 1 && p.cling) ctx.scale(-1, 1);
+                ctx.fillStyle = "#ffc94d"; Kit.rr(ctx, -PS / 2, -PS / 2, PS, PS, 7); ctx.fill(); ctx.fillStyle = "#1a1205"; ctx.fillRect(2, -6, 4, 6); ctx.fillRect(8, -6, 4, 6); ctx.fillStyle = "#ff4d6d"; ctx.fillRect(-PS / 2, -PS / 2 + 4, PS, 4); ctx.fillRect(-PS / 2 - 8, -PS / 2 + 4, 8, 3);
+                ctx.restore(); }
+            parts.draw(ctx); ctx.restore();
+            Kit.text(ctx, `${Math.floor(top / 10)} m`, W / 2, 34, 26, "#ffffff");
+            if (state === "play" && top < 80) Kit.text(ctx, TT("Tap to jump to the other wall", "הקישו כדי לקפוץ לקיר השני"), W / 2, H - 40, 16, "#ffffffcc");
+        }
+        cv.addEventListener("pointerdown", (e) => { e.preventDefault(); jump(); });
+        Kit.onKeys({ Space: "j", ArrowUp: "j", ArrowLeft: "j", ArrowRight: "j", KeyW: "j", Enter: "enter" }, (a) => { if (a === "enter") { if (state !== "play") start(); } else jump(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (shake > 0) shake -= dt; if (state === "play") update(dt); parts.update(dt); if (state === "dead") { deadT -= dt; if (deadT <= 0) { state = "over"; Kit.show("over"); } } draw(); }).start();
+        if (window.__test) window.__test.wj = { get s() { return { state, top: Math.floor(top), gems: gemCount, cling: p && p.cling, side: p && p.side, y: p && p.y }; }, jump, segAt, start, get saws() { return saws; }, pause() { state = "pause"; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Wall Jump</h2><p>A one-tap climbing game in a tall, narrow shaft. Your climber clings to the wall and slowly slides down until you tap, then leaps in an arc to the opposite wall. The screen keeps creeping upwards, so you have to keep moving. Patches of red spikes appear on the walls, so you have to time your jumps to land just above or below them, and spinning saws patrol back and forth across the shaft. Your score is the height you reach plus 10 for every gem.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space / any arrow</td><td>Jump to the other wall</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>You slide down slowly while clinging, so you can wait a moment to let a spiky patch pass above you.</li><li>Watch the wall you're jumping to, not the one you're on.</li><li>Saws move side to side: jump just after one passes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Wall Jump</h3><p>Wall Jump is about <b>looking ahead</b>. Every jump lands you a little higher on the opposite wall, so before you tap, check that the spot you'll land on is free of spikes.</p><p>Clinging is your secret weapon. You slide down slowly while stuck to a wall, which means you can wait for the right moment. But the screen keeps rising, so don't wait too long.</p><p>Saws travel across the shaft. The safest time to jump is right after one has passed your height, because it needs a moment to come back.</p><p>Gems are worth 10 metres each, but don't take big risks for them. A long climb beats a few extra gems.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/GravityFlip/gravityflip">Gravity Flip</a><a href="/SkyClimber/skyclimber">Sky Climber</a><a href="/Noametry/noametry">Noametry</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

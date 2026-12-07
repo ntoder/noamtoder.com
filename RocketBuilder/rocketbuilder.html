@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Rocket Builder: launch a rocket, earn coins for every metre of height, buy better engines, fuel tanks and boosters, and try to reach space at 100 km. Free in your browser.">
+    <title>Rocket Builder · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Rocket <span>Builder</span></h1>
+        <div class="stats"><div class="stat"><b id="alt">0 km</b><small>Height</small></div><div class="stat"><b id="coins">0</b><small>Coins</small></div><div class="stat"><b id="best">0</b><small>Best km</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Rocket Builder</h2>
+                <p id="startText">Your first rocket is tiny. Launch it, steer to grab coins and dodge birds, and earn coins for every metre of height. Spend them on a bigger engine, more fuel, a pointy nose cone and boosters. Can you reach space, 100 km up?</p>
+                <button class="btn" id="startBtn">🚀 Start building</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>To infinity!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Build again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a part to upgrade it, then LAUNCH. In flight, use ← → or touch the left and right sides to steer.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Rocket Builder: launch, earn coins from your height, upgrade the rocket, and try to reach space (100 km).
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "rocketbuilderBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PARTS = [
+            { id: "engine", e: "🔥", en: "Engine", he: "מנוע", cost: [40, 120, 300, 700, 1500] },
+            { id: "fuel", e: "⛽", en: "Fuel tank", he: "מכל דלק", cost: [30, 100, 250, 600, 1300] },
+            { id: "nose", e: "🔺", en: "Nose cone", he: "חרטום", cost: [50, 160, 400] },
+            { id: "booster", e: "🚀", en: "Booster", he: "מאיץ", cost: [400, 1200] },
+            { id: "fins", e: "🪽", en: "Fins", he: "סנפירים", cost: [60, 200] },
+        ];
+        const GOALS = [[1000, "1 km"], [10000, TT("10 km: above the clouds", "10 ק״מ: מעל העננים")], [50000, TT("50 km: the stratosphere", "50 ק״מ: הסטרטוספירה")], [100000, TT("100 km: SPACE!", "100 ק״מ: החלל!")]];
+        let lv, coins, best, flight = null, state = "ready", t = 0, msg = null, flights = 0, objs = [], parts = Kit.particles(), steer = 0, stars;
+        Kit.stat("best", Kit.best(BEST));
+        function reset() { lv = { engine: 0, fuel: 0, nose: 0, booster: 0, fins: 0 }; coins = 0; best = 0; flights = 0; Kit.stat("coins", 0); Kit.stat("alt", "0 km"); }
+        function start() { reset(); state = "build"; Kit.hide("start"); Kit.hide("over"); }
+        const stats = () => ({ acc: 22 + lv.engine * 9, burn: 5 + lv.fuel * 2.6, drag: 0.00085 / (1 + lv.nose * 1.2), boost: lv.booster ? 6 + lv.booster * 5 : 0, steer: 1 + lv.fins * 0.6 });
+        function launch() { const s = stats(); flight = { h: 0, v: 0, x: 0, fuel: s.burn, boost: s.boost, max: 0, got: 0, shake: 0, done: false }; objs = []; steer = 0; state = "fly"; tune([196, 262, 330], 0.1, "sawtooth", 0.04); }
+        function spawnObjs(f) {
+            // things to fly into, placed by height band; coins anywhere
+            if (Math.random() < 0.05) objs.push({ k: "coin", x: (Math.random() - 0.5) * 1.6, h: f.h + 300 + f.v * 1.2, got: false });
+            if (f.h < 3000 && Math.random() < 0.025) objs.push({ k: "bird", x: (Math.random() - 0.5) * 1.6, h: f.h + 300 + f.v * 1.2, vx: (Math.random() - 0.5) * 0.3 });
+            if (f.h > 2000 && f.h < 15000 && Math.random() < 0.02) objs.push({ k: "plane", x: (Math.random() - 0.5) * 1.6, h: f.h + 300 + f.v * 1.2, vx: Math.random() < 0.5 ? 0.25 : -0.25 });
+            if (f.h > 20000 && Math.random() < 0.015) objs.push({ k: "rock", x: (Math.random() - 0.5) * 1.6, h: f.h + 300 + f.v * 1.2, vx: (Math.random() - 0.5) * 0.15 });
+        }
+        function update(dt) {
+            const f = flight, s = stats(); if (!f || f.done) return;
+            let a = -9.8;
+            if (f.fuel > 0) { a += s.acc; f.fuel -= dt; } else if (f.boost > 0) { a += s.acc * 2; f.boost -= dt; if (f.boost <= 0) beep(400, 0.2, "sawtooth", 0.03, -200); }
+            const rho = Math.exp(-f.h / 8500); a -= s.drag * rho * f.v * Math.abs(f.v);
+            f.v += a * dt; f.h = Math.max(0, f.h + f.v * dt); f.max = Math.max(f.max, f.h);
+            f.x = Math.max(-1, Math.min(1, f.x + steer * dt * 0.9 * s.steer));
+            if (f.fuel > 0 || f.boost > 0) { parts.burst(W / 2 + f.x * W * 0.35, H * 0.62 + 40, f.boost > 0 && f.fuel <= 0 ? "#7cc6ff" : "#ffb03d", 3, 2.5); }
+            spawnObjs(f);
+            for (const o of objs) { if (o.vx) o.x += o.vx * dt; const sy = H * 0.62 - (o.h - f.h) * 0.25; o.sy = sy;
+                if (!o.got && Math.abs(sy - H * 0.62) < 26 && Math.abs((o.x - f.x) * W * 0.35) < 26) {
+                    o.got = true;
+                    if (o.k === "coin") { f.got += 5; beep(1200, 0.05, "triangle", 0.04); parts.burst(W / 2 + o.x * W * 0.35, sy, "#ffd94d", 10, 3); }
+                    else { f.v *= 0.6; f.shake = 0.4; beep(140, 0.15, "square", 0.04); parts.burst(W / 2 + o.x * W * 0.35, sy, "#ffffff", 14, 3); } } }
+            objs = objs.filter((o) => o.sy === undefined || o.sy < H + 60);
+            Kit.stat("alt", (f.h / 1000).toFixed(1) + " km");
+            if (f.shake > 0) f.shake -= dt;
+            if (f.v < 0 && f.fuel <= 0 && f.boost <= 0) land();
+            if (f.max >= 100000 && !f.space) { f.space = true; tune([523, 659, 784, 1047, 1319, 1568], 0.1, "triangle", 0.05); msg = { s: TT("🌌 You reached SPACE!", "🌌 הגעתם לחלל!"), t: 3 }; }
+        }
+        function land() {
+            const f = flight; f.done = true; flights++;
+            const earn = Math.floor(f.max / 15) + f.got + 10; coins += earn; Kit.stat("coins", coins);
+            const prevBest = best; best = Math.max(best, f.max); Kit.save(Math.floor(best / 100)); Kit.setBest(BEST, Math.floor(best / 1000));
+            const goal = GOALS.find(([g]) => prevBest < g && best >= g);
+            msg = { s: `${TT("Reached", "הגעתם ל")} ${(f.max / 1000).toFixed(2)} km · +${earn} 🪙${goal ? "  ·  🏅 " + goal[1] : ""}`, t: 3.5 };
+            if (best >= 100000) { setTimeout(() => { state = "over"; $("overText").innerHTML = `${TT("Your rocket reached space in", "הטיל שלכם הגיע לחלל אחרי")} ${flights} ${TT("flights!", "טיסות!")} 🚀🌌`; Kit.show("over"); }, 2500); return; }
+            setTimeout(() => { if (state === "fly") state = "build"; }, 1800);
+        }
+        const btn = (i) => ({ x: 24, y: 150 + i * 74, w: W - 48, h: 64 });
+        const launchBtn = { x: 24, y: H - 92, w: W - 48, h: 64 };
+        function buy(i) { const P = PARTS[i], c = P.cost[lv[P.id]]; if (c === undefined || coins < c) { beep(150, 0.08, "square", 0.03); return; } coins -= c; lv[P.id]++; Kit.stat("coins", coins); tune([523, 784], 0.06, "triangle", 0.05); }
+        function rocket(x, y, sc, flame) {
+            ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+            if (flame) { ctx.fillStyle = "#ffb03d"; ctx.beginPath(); ctx.moveTo(-9, 34); ctx.lineTo(0, 54 + Math.random() * 16); ctx.lineTo(9, 34); ctx.fill(); ctx.fillStyle = "#fff3b0"; ctx.beginPath(); ctx.moveTo(-5, 34); ctx.lineTo(0, 44 + Math.random() * 8); ctx.lineTo(5, 34); ctx.fill(); }
+            if (lv.booster) { ctx.fillStyle = "#c9ccd9"; for (const sd of [-1, 1]) Kit.rr(ctx, sd * 16 - 5, 0, 10, 30, 4), ctx.fill(); }
+            ctx.fillStyle = "#e9ecf7"; Kit.rr(ctx, -12, -24 + (3 - lv.fuel) * 2, 24, 58 - (3 - lv.fuel) * 2, 6); ctx.fill();
+            ctx.fillStyle = "#ff4d5e"; ctx.beginPath(); ctx.moveTo(-12, -22 + (3 - lv.fuel) * 2); ctx.quadraticCurveTo(0, -48 - lv.nose * 8, 12, -22 + (3 - lv.fuel) * 2); ctx.fill();
+            ctx.fillStyle = "#5cb8ff"; ctx.beginPath(); ctx.arc(0, -6, 6, 0, 7); ctx.fill(); ctx.strokeStyle = "#2a3060"; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = "#ff4d5e"; const fw = 8 + lv.fins * 4; ctx.beginPath(); ctx.moveTo(-12, 16); ctx.lineTo(-12 - fw, 34); ctx.lineTo(-12, 30); ctx.fill(); ctx.beginPath(); ctx.moveTo(12, 16); ctx.lineTo(12 + fw, 34); ctx.lineTo(12, 30); ctx.fill();
+            ctx.fillStyle = "#5a5f78"; ctx.fillRect(-8, 32, 16, 4 + lv.engine);
+            ctx.restore();
+        }
+        function draw() {
+            const h = flight && state === "fly" ? flight.h : 0, k = Math.min(1, h / 60000);
+            const top = `rgb(${Math.round(110 * (1 - k))},${Math.round(180 * (1 - k))},${Math.round(255 * (1 - k * 0.85))})`, bot = `rgb(${Math.round(200 * (1 - k))},${Math.round(230 * (1 - k))},${Math.round(255 * (1 - k * 0.8))})`;
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(1, bot); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            if (k > 0.3) for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${(k - 0.3) * 1.4 * s.b})`; ctx.fillRect(s.x, (s.y + h * 0.002) % H, 2, 2); }
+            if (state === "ready") { rocket(W / 2, H / 2, 2.4, false); return; }
+            if (state === "build" || state === "over") {
+                ctx.fillStyle = "#6fc055"; ctx.fillRect(0, H - 120, W, 120);
+                Kit.text(ctx, `🪙 ${coins}`, 24, 34, 24, "#1a2a4a", "left"); Kit.text(ctx, `${TT("Best", "שיא")}: ${(best / 1000).toFixed(1)} km`, W - 24, 34, 16, "#1a2a4a", "right");
+                const next = GOALS.find(([gl]) => best < gl); if (next) Kit.text(ctx, `${TT("Next goal", "היעד הבא")}: ${next[1]}`, W / 2, 70, 16, "#1a2a4a");
+                const pr = Math.min(1, best / 100000); ctx.fillStyle = "#ffffff66"; Kit.rr(ctx, 24, 90, W - 48, 14, 7); ctx.fill(); ctx.fillStyle = "#7c5cff"; Kit.rr(ctx, 24, 90, (W - 48) * pr, 14, 7); ctx.fill(); Kit.text(ctx, "🌌", W - 24, 97, 14);
+                PARTS.forEach((P, i) => { const r = btn(i), c = P.cost[lv[P.id]], can = c !== undefined && coins >= c;
+                    ctx.fillStyle = "#ffffffdd"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.strokeStyle = can ? "#7c5cff" : "#00000014"; ctx.lineWidth = 2; ctx.stroke();
+                    Kit.text(ctx, P.e, r.x + 32, r.y + r.h / 2, 26); Kit.text(ctx, TT(P.en, P.he), r.x + 62, r.y + 22, 16, "#1a1a2a", "left");
+                    Kit.text(ctx, "●".repeat(lv[P.id]) + "○".repeat(P.cost.length - lv[P.id]), r.x + 62, r.y + 44, 14, "#7c5cff", "left");
+                    Kit.text(ctx, c === undefined ? TT("MAX", "מקס׳") : `🪙 ${c}`, r.x + r.w - 16, r.y + r.h / 2, 16, c === undefined ? "#2a8a3a" : can ? "#1a1a2a" : "#b06060", "right"); });
+                ctx.fillStyle = "#ff4d5e"; Kit.rr(ctx, launchBtn.x, launchBtn.y, launchBtn.w, launchBtn.h, 16); ctx.fill(); Kit.text(ctx, TT("🚀 LAUNCH!", "🚀 שיגור!"), W / 2, launchBtn.y + launchBtn.h / 2, 24, "#fff");
+                if (msg) { ctx.fillStyle = "#0b0d1acc"; Kit.rr(ctx, 24, 112 + 4, W - 48, 30, 10); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 131, 14, "#ffe14d"); }
+                return;
+            }
+            // flight
+            const f = flight, sx = f.shake > 0 ? Math.sin(t * 70) * 6 : 0;
+            if (h < 400) { ctx.fillStyle = "#6fc055"; ctx.fillRect(0, H * 0.62 + 60 + h * 0.25, W, H); }
+            for (let i = 0; i < 8; i++) { const cy = ((i * 137 + h * 0.25) % (H + 200)) - 100; if (h > 1500 && h < 14000) { ctx.fillStyle = "#ffffffcc"; ctx.beginPath(); ctx.ellipse((i * 173) % W, cy, 50, 18, 0, 0, 7); ctx.fill(); } }
+            for (const o of objs) { if (o.got || o.sy === undefined) continue; const x = W / 2 + o.x * W * 0.35; Kit.text(ctx, { coin: "🪙", bird: "🐦", plane: "✈️", rock: "☄️" }[o.k], x, o.sy, 26); }
+            parts.draw(ctx);
+            rocket(W / 2 + f.x * W * 0.35 + sx, H * 0.62, 1.3, f.fuel > 0 || f.boost > 0);
+            Kit.text(ctx, `${(h / 1000).toFixed(2)} km`, W / 2, 40, 30, k > 0.5 ? "#fff" : "#1a2a4a");
+            Kit.text(ctx, `${Math.round(f.v)} m/s`, W / 2, 70, 15, k > 0.5 ? "#cfd6ff" : "#1a2a4a");
+            const fl = Math.max(0, f.fuel) / stats().burn; ctx.fillStyle = "#0004"; Kit.rr(ctx, 20, 20, 14, 120, 7); ctx.fill(); ctx.fillStyle = fl > 0.25 ? "#ffb03d" : "#ff4d5e"; Kit.rr(ctx, 20, 20 + 120 * (1 - fl), 14, 120 * fl, 7); ctx.fill(); Kit.text(ctx, "⛽", 27, 154, 14);
+            if (msg) Kit.text(ctx, msg.s, W / 2, H * 0.3, 22, k > 0.5 ? "#ffe14d" : "#1a2a4a");
+            if (h < 2000 && f.v > 0) Kit.text(ctx, TT("← → or touch the sides to steer: grab 🪙, dodge birds and planes", "← → או נגיעה בצדדים כדי לנווט: אספו 🪙, התחמקו מציפורים ומטוסים"), W / 2, H - 24, 12, "#1a2a4a");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e);
+            if (state === "build") { for (let i = 0; i < PARTS.length; i++) { const r = btn(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return buy(i); } if (p.y > launchBtn.y && p.y < launchBtn.y + launchBtn.h) launch(); return; }
+            if (state === "fly") steer = p.x < W / 2 ? -1 : 1; });
+        addEventListener("pointerup", () => (steer = 0));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state === "ready" || state === "over") start(); else if (state === "build") launch(); return; } steer = a === "l" ? -1 : 1; }, (a) => { if (a === "l" || a === "r") steer = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        reset();
+        stars = Array.from({ length: 80 }, () => ({ x: Math.random() * W, y: Math.random() * H, b: Math.random() }));
+        Kit.loop((dt) => { t += dt; if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; } if (state === "fly") update(dt); parts.update(dt); draw(); }).start();
+        if (window.__test) window.__test.rb = { get s() { return { state, coins, best: Math.round(best), lv: { ...lv }, flights }; }, buy, launch, sim(levels) { if (!lv) reset(); const save = { ...lv }; Object.assign(lv, levels); const s = stats(); let h = 0, v = 0, fuel = s.burn, boost = s.boost, mx = 0; for (let i = 0; i < 200000; i++) { const dt = 1 / 60; let a = -9.8; if (fuel > 0) { a += s.acc; fuel -= dt; } else if (boost > 0) { a += s.acc * 2; boost -= dt; } a -= s.drag * Math.exp(-h / 8500) * v * Math.abs(v); v += a * dt; h = Math.max(0, h + v * dt); mx = Math.max(mx, h); if (v < 0 && fuel <= 0 && boost <= 0) break; } lv = save; return Math.round(mx); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Rocket Builder</h2><p>A rocket upgrade game with simple real physics. Every flight, your rocket burns its fuel to climb, then coasts upwards until gravity wins and it falls back. You earn coins for the highest point you reach, plus any coins you steer into on the way. Spend them on five kinds of upgrade: a stronger engine, a bigger fuel tank, a pointier nose cone that cuts through the air, boosters that fire after the main fuel runs out, and fins for better steering. Watch the sky turn from blue to black as you climb, and aim for the real edge of space at 100 km.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a part</td><td>Upgrade it</td></tr><tr><td>🚀 LAUNCH / Space</td><td>Launch</td></tr><tr><td>← → / touch the sides</td><td>Steer in flight</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Engine and fuel work as a pair. A strong engine with a tiny tank stops early.</li><li>The nose cone matters more as you go faster: buy it once your rocket is quick.</li><li>Birds and planes slow you down. Every crash costs height.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Rocket Builder</h3><p>Rocket Builder is about <b>balance</b>. Height comes from two things: how fast you're going when the fuel runs out, and how little the air slows you down. Upgrading only one part gives less and less each time.</p><p>Early on, alternate between engine and fuel. A bigger engine means faster acceleration, and a bigger tank means it lasts longer. Together they decide your top speed.</p><p>Air resistance grows with the square of your speed, so once your rocket is fast, the nose cone becomes one of the best upgrades. Air also gets thinner the higher you go, which is why rockets speed up a lot once they're high.</p><p>Boosters fire after the main tank is empty, giving a second push when you're already fast and high up. That's how real rockets work too, using stages to reach space.</p><p>Want to know why the rocket falls back? Read <a href="/articles/gravity-explained">gravity explained</a>, and <a href="/articles/apollo-11-moon-landing">the real Moon landing</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MoonLander/moonlander">Moon Lander</a><a href="/PaperPlane/paperplane">Paper Plane</a><a href="/OrbitBuilder/orbitbuilder">Orbit Builder</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

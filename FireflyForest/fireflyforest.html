@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Firefly Forest: a calm but quick tapping game. Catch fireflies only while they glow, avoid moths and the owl, and fill your jar every night. Free in your browser, great on phones.">
+    <title>Firefly Forest · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Firefly <span>Forest</span></h1>
+        <div class="stats"><div class="stat"><b id="night">1</b><small>Night</small></div><div class="stat"><b id="caught">0</b><small>Jar</small></div><div class="stat"><b id="time">35s</b><small>Time</small></div><div class="stat"><b id="score">0</b><small>Score</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Firefly Forest</h2>
+                <p id="startText">Fireflies blink on and off. Tap them while they glow to catch them in your jar. Tapping a dark one, a moth or the owl costs you time. Fill the jar before the night ends!</p>
+                <button class="btn" id="startBtn">✨ Start the night</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Good night!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap or click glowing fireflies. Golden ones are worth 5 points and count twice.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Firefly Forest: tap fireflies while they glow to catch them in your jar. Tap a dark one or a moth and you lose time.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "fireflyforestBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", night = 0, caught = 0, total = 0, time = 0, need = 0, flies = [], moths = [], owl = null, pops = [], t = 0, combo = 0, trees, stars, grass, betweenT = 0, jar = [];
+        Kit.stat("best", Kit.best(BEST));
+        const quota = (n) => 6 + n * 3, dur = 35;
+        function mkFly() { return { x: 40 + Math.random() * (W - 80), y: 60 + Math.random() * (H - 200), vx: 0, vy: 0, ph: Math.random() * 6, per: 2.6 - Math.min(1.4, night * 0.12) + Math.random(), on: false, gold: Math.random() < 0.08, wob: Math.random() * 6 }; }
+        function startNight() {
+            night++; caught = 0; time = dur; need = quota(night - 1); combo = 0; jar = [];
+            flies = Array.from({ length: Math.min(9, 5 + night) }, mkFly); moths = Array.from({ length: Math.min(4, Math.floor(night / 2)) }, () => ({ x: Math.random() * W, y: 80 + Math.random() * (H - 240), ph: Math.random() * 6 }));
+            owl = null; state = "play"; Kit.stat("night", night); Kit.stat("caught", `0/${need}`);
+            tune([392, 523, 659], 0.08, "triangle", 0.04);
+        }
+        function start() { night = 0; total = 0; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); startNight(); }
+        function isOn(f) { const c = ((t + f.ph) % f.per) / f.per; return c < 0.42; }
+        function tap(x, y) {
+            if (state !== "play") return;
+            if (owl && Math.hypot(owl.x - x, owl.y - y) < 40) { time = Math.max(0, time - 3); pops.push({ x, y, s: TT("🦉 Hoo! −3s", "🦉 הו! −3ש׳"), a: 1, c: "#ff8a8a" }); beep(180, 0.12, "square", 0.04); owl.leave = true; return; }
+            let bestF = null, bd = 46;
+            for (const f of flies) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; bestF = f; } }
+            for (const m of moths) if (Math.hypot(m.x - x, m.y - y) < 30 && (!bestF || Math.hypot(m.x - x, m.y - y) < bd)) { time = Math.max(0, time - 2); combo = 0; pops.push({ x, y, s: TT("Moth! −2s", "עש! −2ש׳"), a: 1, c: "#ff8a8a" }); beep(150, 0.1, "sawtooth", 0.03); return; }
+            if (!bestF) return;
+            if (bestF.on) {
+                const pts = (bestF.gold ? 5 : 1) * (combo >= 4 ? 2 : 1); caught += bestF.gold ? 2 : 1; total += pts; combo++;
+                pops.push({ x: bestF.x, y: bestF.y, s: bestF.gold ? TT("✨ Golden! +5", "✨ זהב! +5") : combo >= 4 ? "+2 🔥" : "+1", a: 1, c: bestF.gold ? "#ffd94d" : "#d6ff7a" });
+                jar.push({ c: bestF.gold ? "#ffd94d" : "#d6ff7a", x: (Math.random() - 0.5) * 26, y: Math.random() * 30, ph: Math.random() * 6 });
+                beep(900 + Math.min(8, combo) * 80, 0.06, "triangle", 0.05);
+                Object.assign(bestF, mkFly(), { x: Math.random() < 0.5 ? -10 : W + 10 });
+                Kit.stat("caught", `${caught}/${need}`); Kit.stat("score", total);
+                if (caught >= need) endNight(true);
+            } else { combo = 0; time = Math.max(0, time - 1); pops.push({ x, y, s: TT("Too dark −1s", "חשוך מדי −1ש׳"), a: 1, c: "#9aa6ff" }); beep(220, 0.06, "sine", 0.03); }
+        }
+        function endNight(win) {
+            if (win) { const bonus = Math.ceil(time); total += bonus; Kit.stat("score", total); state = "between"; betweenT = 2.2; pops.push({ x: W / 2, y: H / 2, s: `${TT("Jar full! Time bonus", "הצנצנת מלאה! בונוס זמן")} +${bonus}`, a: 2.2, c: "#ffd94d" }); tune([523, 659, 784, 1047], 0.09, "triangle", 0.05); Kit.save(total); Kit.setBest(BEST, total); return; }
+            state = "over"; Kit.save(total); Kit.setBest(BEST, total); tune([392, 330, 262], 0.15, "triangle", 0.04);
+            setTimeout(() => { $("overText").innerHTML = `${TT("The night ended. You reached night", "הלילה נגמר. הגעתם ללילה")} ${night} · ${total} ${TT("points", "נקודות")}`; Kit.show("over"); }, 900);
+        }
+        function update(dt) {
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            for (const j of jar) j.ph += dt;
+            if (state === "between") { betweenT -= dt; if (betweenT <= 0) startNight(); return; }
+            if (state !== "play") return;
+            time -= dt; Kit.stat("time", Math.ceil(Math.max(0, time)) + "s"); if (time <= 0) return endNight(false);
+            const spd = 40 + night * 6;
+            for (const f of flies) { f.wob += dt; f.vx += (Math.random() - 0.5) * 300 * dt; f.vy += (Math.random() - 0.5) * 300 * dt; const m = Math.hypot(f.vx, f.vy); if (m > spd) { f.vx *= spd / m; f.vy *= spd / m; }
+                if (f.x < 30) f.vx += 200 * dt; if (f.x > W - 30) f.vx -= 200 * dt; if (f.y < 50) f.vy += 200 * dt; if (f.y > H - 150) f.vy -= 200 * dt;
+                f.x += f.vx * dt; f.y += f.vy * dt; f.on = isOn(f); }
+            for (const m of moths) { m.ph += dt * 2; m.x += Math.cos(m.ph * 0.7) * 50 * dt; m.y += Math.sin(m.ph) * 40 * dt; m.x = (m.x + W) % W; m.y = Math.max(60, Math.min(H - 150, m.y)); }
+            if (!owl && night >= 3 && Math.random() < dt * 0.08) { const L = Math.random() < 0.5; owl = { x: L ? -40 : W + 40, dir: L ? 1 : -1, tx: L ? 90 + Math.random() * 150 : W - 90 - Math.random() * 150, y: 80 + Math.random() * 200, t: 0 }; }
+            if (owl) { owl.t += dt; const out = owl.leave || owl.t > 5; owl.x += (out ? -owl.dir * 260 : (owl.tx - owl.x) * 2) * dt; if (out && (owl.x < -60 || owl.x > W + 60)) owl = null; }
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#070a1f"); g.addColorStop(1, "#14244a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.5 * Math.abs(Math.sin(t * s.sp + s.x))})`; ctx.fillRect(s.x, s.y, 2, 2); }
+            ctx.fillStyle = "#f6f0c8"; ctx.beginPath(); ctx.arc(W - 70, 60, 26, 0, 7); ctx.fill(); ctx.fillStyle = "#070a1f"; ctx.beginPath(); ctx.arc(W - 58, 52, 24, 0, 7); ctx.fill();
+            for (const tr of trees) { ctx.fillStyle = tr.c; ctx.fillRect(tr.x - 6, tr.y, 12, H); ctx.beginPath(); ctx.moveTo(tr.x - tr.w, tr.y + tr.h); ctx.lineTo(tr.x, tr.y); ctx.lineTo(tr.x + tr.w, tr.y + tr.h); ctx.fill(); ctx.beginPath(); ctx.moveTo(tr.x - tr.w * 0.8, tr.y + tr.h * 0.6); ctx.lineTo(tr.x, tr.y - tr.h * 0.35); ctx.lineTo(tr.x + tr.w * 0.8, tr.y + tr.h * 0.6); ctx.fill(); }
+            ctx.fillStyle = "#0b1a1a"; ctx.fillRect(0, H - 110, W, 110); ctx.strokeStyle = "#1f3b2e"; ctx.lineWidth = 2; for (const gr of grass) { ctx.beginPath(); ctx.moveTo(gr.x, H - 110); ctx.lineTo(gr.x + Math.sin(t + gr.x) * 4, H - 110 - gr.h); ctx.stroke(); }
+            for (const m of moths) { ctx.fillStyle = "#8d8576"; const fl = Math.abs(Math.sin(m.ph * 8)) * 8 + 3; ctx.beginPath(); ctx.ellipse(m.x - 5, m.y, fl, 6, 0, 0, 7); ctx.ellipse(m.x + 5, m.y, fl, 6, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#5a5246"; ctx.fillRect(m.x - 1.5, m.y - 6, 3, 12); }
+            for (const f of flies) { const c = f.gold ? "255,217,77" : "214,255,122";
+                if (f.on) { const gl = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 30); gl.addColorStop(0, `rgba(${c},0.9)`); gl.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(f.x, f.y, 30, 0, 7); ctx.fill(); }
+                ctx.fillStyle = f.on ? `rgb(${c})` : "#525c78"; ctx.beginPath(); ctx.arc(f.x, f.y, f.gold ? 6 : 4.5, 0, 7); ctx.fill();
+                ctx.fillStyle = "#ffffff30"; ctx.beginPath(); ctx.ellipse(f.x - 4, f.y - 4, 4, 2, -0.5, 0, 7); ctx.ellipse(f.x + 4, f.y - 4, 4, 2, 0.5, 0, 7); ctx.fill(); }
+            if (owl) Kit.text(ctx, "🦉", owl.x, owl.y, 48);
+            // jar
+            const jx = 60, jy = H - 70; ctx.fillStyle = "#ffffff14"; Kit.rr(ctx, jx - 26, jy - 40, 52, 70, 12); ctx.fill(); ctx.strokeStyle = "#ffffff55"; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = "#a0784a"; ctx.fillRect(jx - 22, jy - 48, 44, 9);
+            for (const j of jar.slice(-30)) { ctx.fillStyle = j.c; ctx.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(j.ph * 2)); ctx.beginPath(); ctx.arc(jx + j.x + Math.sin(j.ph) * 3, jy - 30 + j.y + Math.cos(j.ph) * 3, 3, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+            if (state === "play" || state === "between") {
+                const pr = Math.min(1, caught / need); ctx.fillStyle = "#ffffff22"; Kit.rr(ctx, 100, H - 40, W - 200, 14, 7); ctx.fill(); ctx.fillStyle = "#d6ff7a"; Kit.rr(ctx, 100, H - 40, (W - 200) * pr, 14, 7); ctx.fill();
+                Kit.text(ctx, `${TT("Night", "לילה")} ${night}: ${caught}/${need}`, W / 2, H - 58, 16, "#e9f0ff");
+                const tf = Math.max(0, time) / dur; ctx.fillStyle = tf < 0.25 ? "#ff6b7a" : "#7cc6ff"; ctx.fillRect(0, 0, W * tf, 5);
+                if (combo >= 4) Kit.text(ctx, `🔥 ×2`, W - 60, H - 58, 18, "#ffb03d");
+            }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 20, p.c); } ctx.globalAlpha = 1;
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); tap(p.x, p.y); });
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state === "ready" || state === "over") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.5, sp: 0.5 + Math.random() * 2 }));
+        trees = Array.from({ length: 9 }, (_, i) => ({ x: (i + 0.5) * W / 9 + (Math.random() - 0.5) * 30, y: H - 330 + Math.random() * 120, w: 40 + Math.random() * 25, h: 160 + Math.random() * 60, c: i % 2 ? "#0c1a24" : "#0f2230" }));
+        grass = Array.from({ length: 80 }, () => ({ x: Math.random() * W, h: 6 + Math.random() * 14 }));
+        flies = Array.from({ length: 7 }, mkFly);
+        Kit.loop((dt) => { t += dt; update(dt); if (state === "ready") for (const f of flies) { f.x += Math.sin(t + f.ph) * 20 * dt; f.y += Math.cos(t * 0.7 + f.ph) * 15 * dt; f.on = isOn(f); } draw(); }).start();
+        if (window.__test) window.__test.ff = { get s() { return { state, night, caught, need, total, time: Math.round(time) }; }, tap, start, auto() { const f = flies.find((q) => q.on); if (f) tap(f.x, f.y); }, flies: () => flies };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Firefly Forest</h2><p>A night-time tapping game about timing and patience. Each firefly flashes its light on a rhythm of its own, and you can only catch it while it glows. Every night you have 35 seconds to fill your jar, and each night needs a few more fireflies than the last. Catch several in a row for a double-points streak, look out for rare golden fireflies, and don't tap the moths or the owl that comes out later in the night. Leftover seconds become bonus points.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / click</td><td>Catch a glowing firefly</td></tr><tr><td>Space</td><td>Start</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Watch one firefly for a moment to learn its rhythm, then tap just as it lights up.</li><li>A streak of 4 or more doubles your points, so don't tap at random.</li><li>Golden fireflies fill your jar twice as fast.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Firefly Forest</h3><p>Firefly Forest rewards <b>calm timing</b> more than fast tapping. Every wrong tap costs time, so the best players wait for a glow instead of tapping everywhere.</p><p>Each firefly has its own blink speed, and the blinks get faster on later nights. Pick a firefly near your finger, watch it blink once, and tap as the next glow starts.</p><p>Keep your streak going: after four catches in a row, every firefly is worth double. One wrong tap resets the streak.</p><p>From night 3 an owl swoops in. It doesn't stop you, but tapping it costs three seconds, so tap around it.</p><p>Real fireflies really do flash in patterns. Read <a href="/articles/how-fireflies-glow">how fireflies glow</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BalloonPop/balloonpop">Balloon Pop</a><a href="/MoleMash/molemash">Mole Mash</a><a href="/Fishing/fishing">Fishing</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

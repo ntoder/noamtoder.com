@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Snowball Duel: a turn-based snowball fight. Drag back to aim, mind the wind, knock down snow walls and hit the other snowman. Play against the computer or a friend. Free in your browser.">
+    <title>Snowball Duel · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style>.sbmode{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}</style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Snowball <span>Duel</span></h1>
+        <div class="stats"><div class="stat"><b id="p1">0</b><small>Red</small></div><div class="stat"><b id="p2">0</b><small>Blue</small></div><div class="stat"><b id="best">0</b><small>Wins</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="900" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Snowball Duel</h2>
+                <p id="startText">Take turns throwing snowballs at the other snowman. Drag back from your snowman (like a slingshot) and let go to throw. The dotted line shows the start of the throw, and the wind pushes the snowball sideways. Snow walls block shots until you knock them down. First to 5 hits wins!</p>
+                <button class="btn" id="startBtn">🤖 vs Computer</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Snowball fight over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Rematch</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag back and let go. Keyboard: ↑ ↓ to aim, hold Space for power, let go to throw.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Snowball Duel: take turns throwing snowballs over the hill. Drag back to aim, let go to throw. Watch the wind! First to 5 hits wins.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "snowballduelBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const G = 620, GROUND = H - 60, BS = 16, WIN = 5;
+        let mode = "cpu", P, blocks, hill, ball, turn, wind, score, state = "ready", aim = null, t = 0, msg = null, cpuT = 0, flakes = [], splash = [], wins = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const hillY = (x) => GROUND - hill.h * Math.exp(-((x - hill.x) ** 2) / (2 * hill.w ** 2));
+        function newRound(first) {
+            P = [{ x: 90, y: GROUND - 34, col: "#ff4d6d", hit: 0 }, { x: W - 90, y: GROUND - 34, col: "#5c8bff", hit: 0 }];
+            hill = { x: W / 2 + (Math.random() - 0.5) * 120, h: 90 + Math.random() * 90, w: 70 + Math.random() * 40 };
+            blocks = []; for (const side of [0, 1]) { const bx = side ? W - 200 : 160, h = 3 + Math.floor(Math.random() * 4); for (let c = 0; c < 2; c++) for (let r = 0; r < h - c; r++) blocks.push({ x: bx + c * BS * (side ? 1 : -1) + (side ? 0 : BS), y: GROUND - (r + 1) * BS, hp: 1 }); }
+            ball = null; turn = first; wind = Math.round((Math.random() - 0.5) * 160); aim = null; cpuT = 1.1;
+        }
+        function start() { score = [0, 0]; state = "play"; Kit.hide("start"); Kit.hide("over"); newRound(0); Kit.stat("p1", 0); Kit.stat("p2", 0); }
+        function throwBall(vx, vy) { const p = P[turn]; ball = { x: p.x + (turn ? -18 : 18), y: p.y - 10, vx, vy, trail: [] }; beep(300, 0.08, "triangle", 0.04, 200); }
+        function simHit(vx, vy, who) { // used by the computer to plan a throw
+            let x = P[who].x + (who ? -18 : 18), y = P[who].y - 10; const tg = P[1 - who];
+            for (let i = 0; i < 600; i++) { const dt = 1 / 60; vx += wind * dt; vy += G * dt; x += vx * dt; y += vy * dt;
+                if (x < 0 || x > W || y > GROUND || y > hillY(x)) return Math.hypot(x - tg.x, y - tg.y) + 200;
+                for (const b of blocks) if (b.hp && x > b.x - 3 && x < b.x + BS + 3 && y > b.y - 3 && y < b.y + BS + 3) return Math.hypot(x - tg.x, y - tg.y) + 120;
+                if (Math.hypot(x - tg.x, y - (tg.y - 4)) < 26) return 0; }
+            return 999;
+        }
+        function cpuThrow() {
+            let best = null, bd = 1e9;
+            for (let a = 25; a <= 80; a += 3) for (let v = 320; v <= 820; v += 25) { const r = a * Math.PI / 180, vx = -Math.cos(r) * v, vy = -Math.sin(r) * v, d = simHit(vx, vy, 1); if (d < bd) { bd = d; best = [vx, vy]; } }
+            const err = 0.06 + Math.random() * 0.1; throwBall(best[0] * (1 + (Math.random() - 0.5) * err), best[1] * (1 + (Math.random() - 0.5) * err));
+        }
+        function endTurn() {
+            ball = null;
+            if (state !== "play") return;
+            turn = 1 - turn; wind = Math.max(-140, Math.min(140, wind + Math.round((Math.random() - 0.5) * 90))); cpuT = 1.1;
+        }
+        function hit(who) {
+            const shooter = 1 - who; score[shooter]++; Kit.stat("p1", score[0]); Kit.stat("p2", score[1]); P[who].hit = 1;
+            tune(shooter === 0 || mode === "2p" ? [659, 784, 1047] : [392, 330], 0.08, "triangle", 0.05);
+            msg = { s: `${mode === "cpu" ? (shooter ? TT("The computer", "המחשב") : TT("You", "אתם")) : shooter ? TT("Blue", "כחול") : TT("Red", "אדום")} ${TT("scored a hit!", "פגעו!")} ❄️`, t: 1.6 };
+            if (score[shooter] >= WIN) {
+                state = "done"; const youWon = mode === "2p" || shooter === 0;
+                if (mode === "cpu" && youWon) { wins++; Kit.save(score[0] * 10 + 20); Kit.setBest(BEST, wins); }
+                setTimeout(() => { $("overText").innerHTML = mode === "2p" ? `${shooter ? TT("Blue wins!", "כחול ניצח!") : TT("Red wins!", "אדום ניצח!")} ${score[0]} : ${score[1]}` : youWon ? `${TT("You won the snowball fight!", "ניצחתם בקרב השלג!")} ⛄ ${score[0]} : ${score[1]}` : `${TT("The computer won this time.", "המחשב ניצח הפעם.")} ${score[0]} : ${score[1]}`; Kit.show("over"); }, 1200);
+            }
+        }
+        function update(dt) {
+            for (const f of flakes) { f.y += f.v * dt; f.x += (wind * 0.25 + Math.sin(t + f.p) * 10) * dt; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } if (f.x > W) f.x = 0; if (f.x < 0) f.x = W; }
+            for (const s of splash) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 500 * dt; s.a -= dt * 1.5; } splash = splash.filter((s) => s.a > 0);
+            for (const p of P || []) if (p.hit > 0) p.hit -= dt;
+            if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+            if (state !== "play") return;
+            if (!ball && mode === "cpu" && turn === 1) { cpuT -= dt; if (cpuT <= 0) cpuThrow(); }
+            if (!ball) return;
+            const b = ball; b.vx += wind * dt; b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.trail.push([b.x, b.y]); if (b.trail.length > 14) b.trail.shift();
+            const poof = (n = 12) => { for (let i = 0; i < n; i++) splash.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 200, a: 1 }); };
+            if (b.x < -40 || b.x > W + 40) return endTurn();
+            if (b.y > hillY(b.x)) { poof(); beep(140, 0.08, "square", 0.02); return endTurn(); }
+            for (const bl of blocks) if (bl.hp && b.x > bl.x - 4 && b.x < bl.x + BS + 4 && b.y > bl.y - 4 && b.y < bl.y + BS + 4) { bl.hp = 0; poof(16); beep(200, 0.1, "triangle", 0.03); return endTurn(); }
+            for (let i = 0; i < 2; i++) { if (i === turn && b.trail.length < 10) continue; const p = P[i]; if (Math.hypot(b.x - p.x, b.y - (p.y - 4)) < 26) { poof(24); hit(i); return endTurn(); } }
+        }
+        function snowman(p, i) {
+            const wob = p.hit > 0 ? Math.sin(t * 50) * 4 : 0;
+            ctx.save(); ctx.translate(p.x + wob, p.y); if (i) ctx.scale(-1, 1);
+            ctx.fillStyle = "#00000022"; ctx.beginPath(); ctx.ellipse(0, 34, 22, 6, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 18, 18, 0, 7); ctx.arc(0, -6, 13, 0, 7); ctx.fill(); ctx.strokeStyle = "#cfe0ff"; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = p.col; ctx.fillRect(-12, 4, 24, 6); ctx.fillRect(4, 4, 6, 16);
+            ctx.fillStyle = "#1a1a2a"; ctx.beginPath(); ctx.arc(4, -9, 2, 0, 7); ctx.arc(-3, -9, 2, 0, 7); ctx.fill();
+            ctx.fillStyle = "#ff8a3d"; ctx.beginPath(); ctx.moveTo(4, -5); ctx.lineTo(16, -3); ctx.lineTo(4, -1); ctx.fill();
+            ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(0, -16, 11, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, -28, 4, 0, 7); ctx.fill();
+            ctx.strokeStyle = "#6a4020"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(14, 14); ctx.lineTo(28, 2); ctx.stroke();
+            ctx.restore();
+        }
+        function draw() {
+            const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#8ec8f2"); sky.addColorStop(1, "#e3f2ff"); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#c9e2f5"; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(i * 220 - 60, GROUND); ctx.lineTo(i * 220 + 60, GROUND - 170 - (i % 2) * 50); ctx.lineTo(i * 220 + 180, GROUND); ctx.fill(); }
+            if (!P) { for (const f of flakes) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); } Kit.text(ctx, "⛄", W / 2, H / 2, 100); return; }
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 8) ctx.lineTo(x, hillY(x)); ctx.lineTo(W, H); ctx.fill(); ctx.strokeStyle = "#cfe0ff"; ctx.lineWidth = 3; ctx.beginPath(); for (let x = 0; x <= W; x += 8) ctx.lineTo(x, hillY(x)); ctx.stroke();
+            for (const bl of blocks) if (bl.hp) { ctx.fillStyle = "#f2f8ff"; ctx.fillRect(bl.x, bl.y, BS, BS); ctx.strokeStyle = "#b8d4f0"; ctx.lineWidth = 1.5; ctx.strokeRect(bl.x + 0.5, bl.y + 0.5, BS - 1, BS - 1); }
+            P.forEach(snowman);
+            // aiming
+            if (aim && !ball) { const p = P[turn], [vx, vy] = aimVel(); let x = p.x + (turn ? -18 : 18), y = p.y - 10, ax = vx, ay = vy; ctx.fillStyle = "#1a3a6a88";
+                for (let i = 0; i < 26; i++) { const dt = 1 / 30; ax += wind * dt; ay += G * dt; x += ax * dt; y += ay * dt; if (i % 2) { ctx.beginPath(); ctx.arc(x, y, 3 - i * 0.08, 0, 7); ctx.fill(); } } }
+            if (ball) { for (const [i, [x, y]] of ball.trail.entries()) { ctx.fillStyle = `rgba(255,255,255,${i / 20})`; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); } ctx.fillStyle = "#fff"; ctx.strokeStyle = "#9fc4ea"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ball.x, ball.y, 7, 0, 7); ctx.fill(); ctx.stroke(); }
+            for (const s of splash) { ctx.fillStyle = `rgba(255,255,255,${s.a})`; ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fill(); }
+            for (const f of flakes) { ctx.fillStyle = "#ffffffcc"; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
+            // HUD
+            Kit.text(ctx, `${score[0]}`, 40, 34, 30, P[0].col); Kit.text(ctx, `${score[1]}`, W - 40, 34, 30, P[1].col);
+            const wl = Math.abs(wind) / 140 * 80; Kit.text(ctx, `${TT("Wind", "רוח")} ${wind > 0 ? "→" : wind < 0 ? "←" : "·"} ${Math.abs(wind)}`, W / 2, 26, 15, "#1a3a6a");
+            ctx.fillStyle = "#1a3a6a33"; ctx.fillRect(W / 2 - 80, 40, 160, 6); ctx.fillStyle = "#1a3a6a"; ctx.fillRect(W / 2, 40, wind > 0 ? wl : -wl, 6);
+            if (state === "play" && !ball) { const who = mode === "cpu" ? (turn ? TT("Computer is aiming…", "המחשב מכוון…") : TT("Your turn: drag back from your snowman, then let go", "תורכם: גררו אחורה מהשלגון שלכם ושחררו")) : `${turn ? TT("Blue", "כחול") : TT("Red", "אדום")}: ${TT("drag back and let go", "גררו אחורה ושחררו")}`; Kit.text(ctx, who, W / 2, 72, 16, turn ? P[1].col : P[0].col); }
+            if (msg) Kit.text(ctx, msg.s, W / 2, H / 2 - 60, 26, "#1a3a6a");
+        }
+        function aimVel() { const p = P[turn]; let dx = aim.x0 - aim.x, dy = aim.y0 - aim.y; const m = Math.hypot(dx, dy) || 1, pw = Math.min(1, m / 160); dx /= m; dy /= m; return [dx * pw * 860, dy * pw * 860]; }
+        const myTurn = () => state === "play" && !ball && (mode === "2p" || turn === 0);
+        cv.addEventListener("pointerdown", (e) => { if (!myTurn()) return; const p = Kit.point(cv, e); aim = { x0: p.x, y0: p.y, x: p.x, y: p.y }; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!aim) return; const p = Kit.point(cv, e); aim.x = p.x; aim.y = p.y; });
+        cv.addEventListener("pointerup", () => { if (!aim) return; const m = Math.hypot(aim.x0 - aim.x, aim.y0 - aim.y); if (m > 15 && myTurn()) { const [vx, vy] = aimVel(); throwBall(vx, vy); } aim = null; });
+        // keyboard aiming: angle with arrows, hold space for power
+        let kAng = 45, kPow = 0, charging = false;
+        Kit.onKeys({ ArrowUp: "up", ArrowDown: "down", Space: "fire", Enter: "enter" }, (a) => {
+            if (a === "enter") { if (state === "ready" || state === "over") start(); return; }
+            if (!myTurn()) return; if (a === "up") kAng = Math.min(85, kAng + 3); if (a === "down") kAng = Math.max(5, kAng - 3); if (a === "fire" && !charging) { charging = true; kPow = 0; }
+            const p = P[turn], r = kAng * Math.PI / 180, s = turn ? -1 : 1; aim = { x0: p.x, y0: p.y, x: p.x - Math.cos(r) * s * Math.max(40, kPow * 160), y: p.y + Math.sin(r) * Math.max(40, kPow * 160) };
+        }, (a) => { if (a === "fire" && charging) { charging = false; if (aim && myTurn()) { const [vx, vy] = aimVel(); throwBall(vx, vy); } aim = null; } });
+        function modeButtons() { const two = document.createElement("button"); two.className = "btn ghost"; two.textContent = "👥 2 Players"; two.style.marginInlineStart = "8px"; $("startBtn").after(two);
+            two.onclick = () => { mode = "2p"; start(); }; $("startBtn").onclick = () => { mode = "cpu"; start(); }; }
+        modeButtons();
+        $("againBtn").onclick = start;
+        flakes = Array.from({ length: 60 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 20 + Math.random() * 40, r: 1 + Math.random() * 2, p: Math.random() * 6 }));
+        Kit.loop((dt) => { t += dt; if (state === "play" && charging) { kPow = Math.min(1, kPow + dt * 0.8); const p = P[turn], r = kAng * Math.PI / 180, s = turn ? -1 : 1; aim = { x0: p.x, y0: p.y, x: p.x - Math.cos(r) * s * Math.max(20, kPow * 160), y: p.y + Math.sin(r) * Math.max(20, kPow * 160) }; } update(dt); draw(); }).start();
+        if (window.__test) window.__test.sb = { get s() { return { state, turn, score, ball: !!ball, wind }; }, setMode: (m) => (mode = m), start, cpuShootFor() { // let the computer aim for player 1 too
+            let best = null, bd = 1e9; for (let a = 25; a <= 80; a += 3) for (let v = 320; v <= 820; v += 25) { const r = a * Math.PI / 180, vx = Math.cos(r) * v, vy = -Math.sin(r) * v, d = simHit(vx, vy, 0); if (d < bd) { bd = d; best = [vx, vy]; } } if (!ball && turn === 0) throwBall(...best); return bd; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Snowball Duel</h2><p>A friendly winter duel for one or two players. Two snowmen face each other across a snowy hill, each behind a little wall of snow bricks. On your turn, pull back like a slingshot to choose the angle and power, then let go. Snowballs arc through the air, get pushed by the wind (which changes every turn), and break any snow brick they hit. Hit the other snowman to score. First to five wins. Play against the computer, or pass the screen to a friend for a two-player game.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag back from your snowman, let go</td><td>Aim and throw</td></tr><tr><td>↑ / ↓</td><td>Change angle (keyboard)</td></tr><tr><td>Hold Space, let go</td><td>Choose power and throw</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look at the wind before you throw. A strong headwind needs a stronger, higher throw.</li><li>Knock a hole in the other snowman's wall first, then aim straight through it.</li><li>High lobs are easier to aim over the hill, but the wind pushes them more.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Snowball Duel</h3><p>Snowball Duel is a classic artillery game: <b>angle, power and wind</b>. Every throw follows a curved path, and the dotted line shows you the first part of it.</p><p>The wind changes every turn. If it blows towards your opponent, use less power; if it blows against you, aim a bit higher and harder. The wind bar at the top shows both direction and strength.</p><p>Walls protect each snowman, so your first throw is often best spent knocking out a brick. After that, a flatter shot through the gap is hard to dodge.</p><p>Learn from misses. If a throw lands short, keep the same angle and pull back a little further. Changing just one thing at a time is the fastest way to find your target.</p><p>Snowballs fly in a curve because of gravity. Read <a href="/articles/gravity-explained">gravity explained</a> and <a href="/articles/how-game-physics-works">how game physics works</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TankBattle/tankbattle">Tank Battle</a><a href="/Archery/archery">Archery</a><a href="/CastleSmash/castlesmash">Castle Smash</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

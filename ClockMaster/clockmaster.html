@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Clock Master: a free game for learning to tell the time on an analog clock. Pick the right time, or the clock that shows a time, from o&#x27;clock and half past up to any minute.">
+    <title>Clock Master · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Clock <span>Master</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Clocks</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Clock Master</h2>
+                <p id="startText">Look at the clock and pick the time it shows, or find the clock that matches a time. You start with o'clock, then half past, quarters, 5 minutes and finally any minute. Be quick: each clock has a timer!</p>
+                <button class="btn" id="startBtn">🕒 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap an answer, or press 1–4.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Clock Master: read the analog clock and pick the right time, or pick the clock that shows a time. It gets trickier as you go.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "clockmasterBest";
+        const he = () => document.documentElement.lang === "he";
+        const TT = (en, hb) => (he() ? hb : en);
+        let state = "ready", score = 0, lives = 3, q = null, timeLeft = 0, qTime = 10, streak = 0, t = 0, fb = null, pops = [];
+        Kit.stat("best", Kit.best(BEST));
+        const fmt = (m) => `${Math.floor(m / 60) || 12}:${String(m % 60).padStart(2, "0")}`;
+        function step() { if (score < 5) return 60; if (score < 12) return 30; if (score < 20) return 15; if (score < 32) return 5; return 1; }
+        function randTime() { const s = step(); return Math.floor(Math.random() * (720 / s)) * s; }
+        function words(m) {
+            const h = Math.floor(m / 60) || 12, mm = m % 60, nh = (h % 12) + 1;
+            if (he()) { if (mm === 0) return `${h} בדיוק`; if (mm === 30) return `${h} וחצי`; if (mm === 15) return `${h} ורבע`; if (mm === 45) return `רבע ל־${nh}`; return null; }
+            if (mm === 0) return `${h} o'clock`; if (mm === 30) return `half past ${h}`; if (mm === 15) return `quarter past ${h}`; if (mm === 45) return `quarter to ${nh}`; return null;
+        }
+        function distractors(m) {
+            const s = step(), set = new Set([m]), cands = [];
+            const hh = Math.floor(m / 60), mm = m % 60;
+            // classic mix-ups: swapped hands, an hour off, minute hand off by a few ticks
+            const swapH = Math.round(mm / 5) % 12, swapM = (hh % 12) * 5; cands.push(swapH * 60 + swapM);
+            cands.push(((hh + 1) % 12) * 60 + mm, ((hh + 11) % 12) * 60 + mm, hh * 60 + ((mm + 30) % 60), hh * 60 + ((mm + Math.max(5, s)) % 60), hh * 60 + ((mm + 60 - Math.max(5, s)) % 60));
+            const out = [m];
+            for (const c of cands.sort(() => Math.random() - 0.5)) if (!set.has(c) && out.length < 4) { set.add(c); out.push(c); }
+            while (out.length < 4) { const c = randTime(); if (!set.has(c)) { set.add(c); out.push(c); } }
+            return out.sort(() => Math.random() - 0.5);
+        }
+        function next() {
+            const m = randTime(); const kind = score >= 8 && Math.random() < 0.4 ? "pick" : "read";
+            q = { m, kind, opts: distractors(m), w: Math.random() < 0.5 ? words(m) : null };
+            qTime = Math.max(5, 12 - score * 0.15); timeLeft = qTime; fb = null;
+        }
+        function start() { score = 0; lives = 3; streak = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); next(); }
+        function choose(i) {
+            if (state !== "play" || fb) return;
+            const ok = q.opts[i] === q.m; fb = { i, ok, t: ok ? 0.6 : 1.4 };
+            if (ok) { score++; streak++; const bonus = streak >= 5 ? " 🔥" : ""; Kit.stat("score", score); beep(880, 0.08, "triangle", 0.05); setTimeout(() => beep(1320, 0.08, "triangle", 0.05), 80); pops.push({ s: "+1" + bonus, a: 1 }); }
+            else wrong();
+        }
+        function wrong() {
+            streak = 0; lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); beep(150, 0.2, "square", 0.04);
+            if (lives <= 0) { Kit.save(score); Kit.setBest(BEST, score); setTimeout(() => { state = "over"; $("overText").innerHTML = `${TT("You read", "קראתם")} ${score} ${TT("clocks correctly!", "שעונים נכון!")} 🕒`; Kit.show("over"); tune([392, 330, 262], 0.15, "triangle", 0.04); }, 1300); }
+        }
+        function clock(cx, cy, r, m, hl) {
+            ctx.fillStyle = hl || "#ffffff"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.strokeStyle = "#2a3060"; ctx.lineWidth = Math.max(3, r * 0.06); ctx.stroke();
+            for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, big = i % 5 === 0, r1 = r * (big ? 0.84 : 0.9); ctx.strokeStyle = big ? "#2a3060" : "#9aa0c0"; ctx.lineWidth = big ? Math.max(2, r * 0.025) : 1; ctx.beginPath(); ctx.moveTo(cx + Math.sin(a) * r1, cy - Math.cos(a) * r1); ctx.lineTo(cx + Math.sin(a) * r * 0.95, cy - Math.cos(a) * r * 0.95); ctx.stroke(); }
+            if (r > 60) for (let n = 1; n <= 12; n++) { const a = (n / 12) * Math.PI * 2; Kit.text(ctx, String(n), cx + Math.sin(a) * r * 0.7, cy - Math.cos(a) * r * 0.7, r * 0.15, "#2a3060"); }
+            const hA = ((m % 720) / 720) * Math.PI * 2, mA = ((m % 60) / 60) * Math.PI * 2;
+            ctx.lineCap = "round"; ctx.strokeStyle = "#2a3060"; ctx.lineWidth = r * 0.07; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(hA) * r * 0.48, cy - Math.cos(hA) * r * 0.48); ctx.stroke();
+            ctx.strokeStyle = "#ff4d5e"; ctx.lineWidth = r * 0.04; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(mA) * r * 0.78, cy - Math.cos(mA) * r * 0.78); ctx.stroke(); ctx.lineCap = "butt";
+            ctx.fillStyle = "#2a3060"; ctx.beginPath(); ctx.arc(cx, cy, r * 0.06, 0, 7); ctx.fill();
+        }
+        const optRect = (i) => q && q.kind === "pick" ? { x: 30 + (i % 2) * (W - 60) / 2 + 6, y: 190 + Math.floor(i / 2) * 210, w: (W - 60) / 2 - 12, h: 196 } : { x: 30 + (i % 2) * (W - 60) / 2 + 6, y: 420 + Math.floor(i / 2) * 84, w: (W - 60) / 2 - 12, h: 72 };
+        function update(dt) {
+            for (const p of pops) p.a -= dt; pops = pops.filter((p) => p.a > 0);
+            if (state !== "play") return;
+            if (fb) { fb.t -= dt; if (fb.t <= 0 && lives > 0) next(); return; }
+            timeLeft -= dt; if (timeLeft <= 0) { fb = { i: -1, ok: false, t: 1.4 }; wrong(); }
+        }
+        function draw() {
+            ctx.fillStyle = "#eef3ff"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready") { clock(W / 2, H / 2, 180, (Date.now() / 60000) % 720 + 180); return; }
+            if (!q) return;
+            ctx.fillStyle = "#c9d4f2"; ctx.fillRect(0, 0, W, 8); ctx.fillStyle = timeLeft / qTime < 0.3 ? "#ff4d5e" : "#5c7cff"; ctx.fillRect(0, 0, W * Math.max(0, timeLeft / qTime), 8);
+            const lvl = { 60: TT("Hours", "שעות עגולות"), 30: TT("Half hours", "חצאי שעות"), 15: TT("Quarters", "רבעי שעה"), 5: TT("5 minutes", "5 דקות"), 1: TT("Any minute", "כל דקה") }[step()];
+            Kit.text(ctx, `${TT("Level", "שלב")}: ${lvl}`, 24, 30, 14, "#5a6080", "left"); if (streak >= 5) Kit.text(ctx, `🔥 ${streak}`, W - 24, 30, 16, "#e07020", "right");
+            if (q.kind === "read") {
+                Kit.text(ctx, TT("What time is it?", "מה השעה?"), W / 2, 50, 22, "#1a1a2a");
+                clock(W / 2, 230, 160, q.m, fb && !fb.ok ? "#fff0f0" : null);
+                q.opts.forEach((o, i) => { const r = optRect(i), right = fb && o === q.m, bad = fb && fb.i === i && !fb.ok;
+                    ctx.fillStyle = right ? "#7ce08a" : bad ? "#ff8a96" : "#ffffff"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.strokeStyle = "#c9d4f2"; ctx.lineWidth = 2; ctx.stroke();
+                    const wd = q.w && words(o); Kit.text(ctx, wd || fmt(o), r.x + r.w / 2, r.y + r.h / 2, wd ? 20 : 30, "#1a1a2a"); });
+            } else {
+                Kit.text(ctx, TT("Which clock shows", "איזה שעון מראה"), W / 2, 60, 20, "#1a1a2a");
+                Kit.text(ctx, q.w || fmt(q.m), W / 2, 120, 44, "#5c3cff");
+                q.opts.forEach((o, i) => { const r = optRect(i), right = fb && o === q.m, bad = fb && fb.i === i && !fb.ok;
+                    ctx.fillStyle = right ? "#7ce08a" : bad ? "#ff8a96" : "#ffffff00"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill();
+                    clock(r.x + r.w / 2, r.y + r.h / 2, 84, o); });
+            }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, p.a); Kit.text(ctx, p.s, W / 2, 160 - (1 - p.a) * 40, 34, "#20a040"); } ctx.globalAlpha = 1;
+            if (fb && !fb.ok) Kit.text(ctx, `${TT("It was", "התשובה")}: ${fmt(q.m)}`, W / 2, H - 14, 18, "#c0303e");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (!q) return; for (let i = 0; i < 4; i++) { const r = optRect(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return choose(i); } });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } choose(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.cm = { get s() { return { state, score, lives, kind: q && q.kind, m: q && fmt(q.m), opts: q && q.opts.map(fmt) }; }, choose, start, auto() { if (q && !fb) choose(q.opts.indexOf(q.m)); }, set score(v) { score = v; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Clock Master</h2><p>A game for learning to read an analog clock, the kind with hands. Each question shows a clock and four possible times, or a time and four clocks to choose from. The wrong answers are the mistakes people really make: reading the hands the wrong way round, being an hour off, or mixing up the minute ticks. You start with o'clock times and move up to half hours, quarters, five-minute steps and finally any minute at all. Some questions use words like "quarter to 3" instead of numbers. Three wrong answers or timeouts end the round.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap an answer</td><td>Choose</td></tr><tr><td>1 – 4</td><td>Choose with the keyboard</td></tr><tr><td>Space</td><td>Start</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The short hand is the hour, the long red hand is the minutes.</li><li>Every number on the clock is 5 minutes for the long hand: 3 means 15, 6 means 30, 9 means 45.</li><li>At half past, the hour hand is halfway between two numbers. Use the smaller one.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Clock Master</h3><p>Clock Master helps you practise reading an <b>analog clock</b>. Digital clocks just show the numbers, but an analog clock shows the time with two hands moving around a circle.</p><p>Always find the <b>hour hand</b> first. It's the short one. If it's pointing exactly at a number, that's the hour. If it's between two numbers, the hour is the smaller one (except between 12 and 1, where it's 12).</p><p>Next, the <b>minute hand</b>. Count in fives around the clock: 1 is 5 minutes, 2 is 10, and so on. For exact minutes, count the small ticks after the last number.</p><p>Watch out for the trap answers. The most common mistake is swapping the hands, reading the minute hand as the hour. The game puts that answer in on purpose so you learn to spot it.</p><p>Learn where clocks and hours came from in <a href="/articles/how-clocks-work">how clocks work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/MakeTen/maketen">Make Ten</a><a href="/NoteReader/notereader">Note Reader</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

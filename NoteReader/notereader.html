@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Note Reader: a free music game that teaches you to read notes on the staff. Name each note on the piano before it slides into the clef, from easy treble notes up to ledger lines and the bass clef.">
+    <title>Note Reader · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Note <span>Reader</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Notes</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Note Reader</h2>
+                <p id="startText">Notes slide along the staff towards the clef. Tap the piano key with the right name before each note arrives. Start with easy notes, then come notes above and below the staff, and later the bass clef.</p>
+                <button class="btn" id="startBtn">🎵 Start reading</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Bravo!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a piano key, or type the letters C D E F G A B (or 1–7).</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Note Reader: notes slide along the staff towards the clef. Name each note on the piano before it arrives.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "notereaderBest";
+        const he = () => document.documentElement.lang === "he";
+        const TT = (en, hb) => (he() ? hb : en);
+        const LET = ["C", "D", "E", "F", "G", "A", "B"], SOL = ["דו", "רה", "מי", "פה", "סול", "לה", "סי"];
+        const FREQ = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392, A: 440, B: 493.88 };
+        const STAFF_Y = 210, GAP = 22, CLEF_X = 90;
+        // position p: 0 = bottom line, each step is half a gap. Treble bottom line is E4 (index 2), bass bottom line is G2 (index 4).
+        const noteAt = (clef, p) => LET[(((clef === "bass" ? 4 : 2) + p) % 7 + 7) % 7];
+        let state = "ready", score = 0, lives = 3, notes = [], spawnT = 0, speed = 60, streak = 0, t = 0, flash = null, pops = [], learned = 0, clef = "treble", wrongShow = null;
+        Kit.stat("best", Kit.best(BEST));
+        function range() { if (score < 10) return [0, 8]; if (score < 25) return [-2, 10]; return [-3, 11]; }
+        function spawn() {
+            if (score >= 30 && Math.random() < 0.5) clef = "bass"; else if (score >= 30) clef = "treble";
+            const [a, b] = range(); let p; do { p = a + Math.floor(Math.random() * (b - a + 1)); } while (notes.length && notes[notes.length - 1].p === p);
+            notes.push({ x: W + 20, p, clef, n: noteAt(clef, p) });
+        }
+        function start() { score = 0; lives = 3; notes = []; spawnT = 0; speed = 55; streak = 0; clef = "treble"; wrongShow = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); spawn(); }
+        function answer(L) {
+            if (state !== "play" || !notes.length) return;
+            const nt = notes[0]; beep(FREQ[L] * (nt.clef === "bass" ? 0.5 : 1), 0.25, "triangle", 0.05);
+            pressed = { L, t: 0.18 };
+            if (L === nt.n) { score++; streak++; notes.shift(); Kit.stat("score", score); flash = { ok: true, t: 0.3 }; pops.push({ x: nt.x, y: yOf(nt.p), s: name(L), a: 1, c: "#7cff9a" }); speed = 55 + Math.min(90, score * 2.2); if (!notes.length) spawnT = 0; }
+            else { streak = 0; flash = { ok: false, t: 0.3 }; miss(nt, L); }
+        }
+        let pressed = null;
+        function miss(nt, L) {
+            lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); beep(140, 0.2, "square", 0.04);
+            wrongShow = { n: nt.n, p: nt.p, clef: nt.clef, t: 1.6 }; notes.shift();
+            if (lives <= 0) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); setTimeout(() => { $("overText").innerHTML = `${TT("You named", "זיהיתם")} ${score} ${TT("notes correctly!", "תווים נכון!")} 🎵`; Kit.show("over"); }, 1200); }
+        }
+        const name = (L) => (he() ? SOL[LET.indexOf(L)] : L);
+        const yOf = (p) => STAFF_Y + 4 * GAP - p * GAP / 2;
+        const keyRect = (i) => { const kw = (W - 40) / 7; return { x: 20 + i * kw, y: H - 150, w: kw - 4, h: 130 }; };
+        function drawNote(x, p, col) {
+            const y = yOf(p); ctx.strokeStyle = "#1a1a2a"; ctx.lineWidth = 2;
+            for (let q = -2; q >= p; q -= 2) { ctx.beginPath(); ctx.moveTo(x - 18, yOf(q)); ctx.lineTo(x + 18, yOf(q)); ctx.stroke(); }
+            for (let q = 10; q <= p; q += 2) { ctx.beginPath(); ctx.moveTo(x - 18, yOf(q)); ctx.lineTo(x + 18, yOf(q)); ctx.stroke(); }
+            ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, 12, 9, -0.35, 0, 7); ctx.fill();
+            ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath(); if (p < 4) { ctx.moveTo(x + 11, y - 2); ctx.lineTo(x + 11, y - 62); } else { ctx.moveTo(x - 11, y + 2); ctx.lineTo(x - 11, y + 62); } ctx.stroke();
+        }
+        function drawClef(c) {
+            ctx.fillStyle = "#1a1a2a"; ctx.strokeStyle = "#1a1a2a";
+            if (c === "treble") { ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(CLEF_X - 8, yOf(-3)); ctx.quadraticCurveTo(CLEF_X + 4, yOf(-5), CLEF_X + 2, yOf(1)); ctx.lineTo(CLEF_X - 6, yOf(12)); ctx.quadraticCurveTo(CLEF_X - 4, yOf(14), CLEF_X + 6, yOf(11)); ctx.quadraticCurveTo(CLEF_X + 10, yOf(8), CLEF_X - 12, yOf(4)); ctx.quadraticCurveTo(CLEF_X - 22, yOf(1), CLEF_X - 6, yOf(0)); ctx.quadraticCurveTo(CLEF_X + 16, yOf(1), CLEF_X + 14, yOf(3)); ctx.quadraticCurveTo(CLEF_X + 10, yOf(5), CLEF_X, yOf(4)); ctx.stroke(); ctx.beginPath(); ctx.arc(CLEF_X - 10, yOf(-3), 5, 0, 7); ctx.fill(); }
+            else { ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(CLEF_X - 12, yOf(6), 6, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(CLEF_X - 14, yOf(6)); ctx.quadraticCurveTo(CLEF_X - 8, yOf(9.5), CLEF_X + 6, yOf(7)); ctx.quadraticCurveTo(CLEF_X + 12, yOf(3), CLEF_X - 16, yOf(-1)); ctx.stroke(); ctx.beginPath(); ctx.arc(CLEF_X + 16, yOf(7), 3, 0, 7); ctx.arc(CLEF_X + 16, yOf(5), 3, 0, 7); ctx.fill(); }
+        }
+        function update(dt) {
+            if (flash) { flash.t -= dt; if (flash.t <= 0) flash = null; } if (pressed) { pressed.t -= dt; if (pressed.t <= 0) pressed = null; }
+            for (const p of pops) { p.y -= 40 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            if (wrongShow) { wrongShow.t -= dt; if (wrongShow.t <= 0) wrongShow = null; }
+            if (state !== "play" || wrongShow) return;
+            for (const n of notes) n.x -= speed * dt;
+            if (notes.length && notes[0].x < CLEF_X + 40) return miss(notes[0]);
+            spawnT -= dt; const last = notes[notes.length - 1]; if (!last || (spawnT <= 0 && last.x < W - 170 && notes.length < 3)) { spawn(); spawnT = Math.max(1.2, 3 - score * 0.05); }
+        }
+        function draw() {
+            ctx.fillStyle = "#fbf6ea"; ctx.fillRect(0, 0, W, H);
+            const c0 = wrongShow ? wrongShow.clef : notes.length ? notes[0].clef : clef;
+            ctx.fillStyle = flash ? (flash.ok ? "#d9ffe0" : "#ffe0e0") : "#fbf6ea"; ctx.fillRect(0, 60, W, 300);
+            ctx.strokeStyle = "#1a1a2a"; ctx.lineWidth = 2; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(30, STAFF_Y + i * GAP); ctx.lineTo(W - 30, STAFF_Y + i * GAP); ctx.stroke(); }
+            ctx.fillStyle = "#ff4d5e33"; ctx.fillRect(CLEF_X + 28, STAFF_Y - 60, 4, 4 * GAP + 120);
+            drawClef(c0); Kit.text(ctx, c0 === "treble" ? TT("Treble clef", "מפתח סול") : TT("Bass clef", "מפתח פה"), CLEF_X, 100, 14, "#6a6070");
+            if (wrongShow) { drawNote(W / 2, wrongShow.p, "#ff4d5e"); Kit.text(ctx, `${TT("That was", "זה היה")} ${name(wrongShow.n)}`, W / 2, 360, 26, "#c0303e"); }
+            else for (const n of notes) if (n.clef === c0 || n === notes[0]) drawNote(n.x, n.p, n === notes[0] ? "#1a1a2a" : "#1a1a2a88");
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, p.a); Kit.text(ctx, p.s, p.x, p.y - 30, 28, "#20a040"); } ctx.globalAlpha = 1;
+            if (streak >= 5) Kit.text(ctx, `🔥 ${streak}`, W - 50, 40, 20, "#e07020");
+            Kit.text(ctx, `${TT("Notes", "תווים")}: ${score}`, 50, 40, 18, "#1a1a2a", "left");
+            for (let i = 0; i < 7; i++) { const r = keyRect(i), on = pressed && pressed.L === LET[i];
+                ctx.fillStyle = on ? "#ffe9a8" : "#ffffff"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 8); ctx.fill(); ctx.strokeStyle = "#1a1a2a"; ctx.lineWidth = 2; ctx.stroke();
+                Kit.text(ctx, he() ? SOL[i] : LET[i], r.x + r.w / 2, r.y + r.h - 28, he() ? 18 : 24, "#1a1a2a");
+                if (he()) Kit.text(ctx, LET[i], r.x + r.w / 2, r.y + r.h - 8, 12, "#8a8090"); }
+            for (const i of [0, 1, 3, 4, 5]) { const r = keyRect(i); ctx.fillStyle = "#1a1a2a"; Kit.rr(ctx, r.x + r.w * 0.68, r.y, r.w * 0.6, 70, 5); ctx.fill(); }
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); for (let i = 0; i < 7; i++) { const r = keyRect(i); if (p.x > r.x && p.x < r.x + r.w + 4 && p.y > r.y && p.y < r.y + r.h) return answer(LET[i]); } });
+        const km = { Space: "go", Enter: "go" }; for (const L of LET) km["Key" + L] = L; ["1", "2", "3", "4", "5", "6", "7"].forEach((d, i) => (km["Digit" + d] = LET[i]));
+        Kit.onKeys(km, (a) => { if (a === "go") { if (state !== "play") start(); return; } answer(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        notes = [{ x: W * 0.45, p: 2, clef: "treble", n: "G" }, { x: W * 0.62, p: 5, clef: "treble", n: "C" }, { x: W * 0.8, p: 7, clef: "treble", n: "E" }];
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.nr = { get s() { return { state, score, lives, speed: Math.round(speed), n: notes.length && notes[0].n, clef: notes.length && notes[0].clef }; }, answer, start, auto() { if (notes.length) answer(notes[0].n); }, noteAt, set score(v) { score = v; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Note Reader</h2><p>A music-reading trainer that feels like an arcade game. Notes slide along a five-line staff, and you name each one by tapping the matching piano key before it reaches the red line by the clef. You hear the note as you answer. The first notes all sit on the staff. After 10 correct answers, notes with extra ledger lines appear above and below. After 30, the bass clef joins in and the same lines and spaces get different names. Three mistakes and the round ends, and when you get one wrong, the game shows you the right answer.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a piano key</td><td>Name the first note</td></tr><tr><td>C D E F G A B</td><td>Answer with the keyboard</td></tr><tr><td>1 – 7</td><td>Same, by number</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>On the treble clef, the lines from bottom to top are E G B D F, and the spaces spell F A C E.</li><li>On the bass clef, the lines are G B D F A, and the spaces are A C E G.</li><li>Answer the first note only. Look at the next one while you wait.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Note Reader</h3><p>Note Reader teaches one of the most useful music skills: looking at a note and knowing its name right away. Musicians call this <b>sight reading</b>.</p><p>The staff has five lines and four spaces between them. Each line and each space stands for one note, going up the alphabet from A to G and then starting again.</p><p>The <b>treble clef</b> curls around the second line, which is G. That's why it's also called the G clef. The <b>bass clef</b> has two dots around the fourth line, which is F, so it's also called the F clef.</p><p>Notes that go above or below the staff get short extra lines called <b>ledger lines</b>. Middle C sits on one ledger line just below the treble staff.</p><p>Learn the basics behind the game in <a href="/articles/how-to-read-music">how to read music notes</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BeatMaker/beatmaker">Beat Maker</a><a href="/ColorEcho/colorecho">Color Echo</a><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

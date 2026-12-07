@@ -150,6 +150,16 @@ export const GAMES = {
     starconnect: { name: "Star Connect", path: "/StarConnect/starconnect", img: "/thumbs/starconnect.png", tags: ["puzzle", "creative"], desc: "Connect the stars to draw real constellations, from Orion to the Southern Cross.", isNew: true },
     gravityflip: { name: "Gravity Flip", path: "/GravityFlip/gravityflip", img: "/thumbs/gravityflip.png", tags: ["arcade", "runner"], desc: "You can't jump, but you can flip gravity! Run on the floor and ceiling past spikes and gaps.", isNew: true },
     robotcode: { name: "Robot Code", path: "/RobotCode/robotcode", img: "/thumbs/robotcode.png", tags: ["puzzle", "brain"], desc: "Program the robot with arrow blocks and guide it to the battery. A first coding game!", isNew: true },
+    colorlinks: { name: "Color Links", path: "/ColorLinks/colorlinks", img: "/thumbs/colorlinks.png", tags: ["puzzle", "brain"], desc: "Join each pair of dots with a pipe of the same colour. Fill every square!", isNew: true },
+    sheepherder: { name: "Sheep Herder", path: "/SheepHerder/sheepherder", img: "/thumbs/sheepherder.png", tags: ["arcade", "brain"], desc: "You're the sheepdog! Steer the flock into the pen before time runs out.", isNew: true },
+    colorbynumber: { name: "Color by Number", path: "/ColorByNumber/colorbynumber", img: "/thumbs/colorbynumber.png", tags: ["creative", "puzzle"], desc: "Paint each square the colour of its number and watch a pixel picture appear.", isNew: true },
+    treasuredig: { name: "Treasure Dig", path: "/TreasureDig/treasuredig", img: "/thumbs/treasuredig.png", tags: ["puzzle", "brain"], desc: "Every hole tells you how far the nearest treasure is. Find them all before you run out of digs!", isNew: true },
+    snowballduel: { name: "Snowball Duel", path: "/SnowballDuel/snowballduel", img: "/thumbs/snowballduel.png", tags: ["2p", "arcade"], desc: "Throw snowballs over the hill at the other snowman. Watch the wind! Play the computer or a friend.", isNew: true },
+    walljump: { name: "Wall Jump", path: "/WallJump/walljump", img: "/thumbs/walljump.png", tags: ["arcade", "runner"], desc: "Bounce from wall to wall and climb as high as you can. Mind the spikes and saws!", isNew: true },
+    rocketbuilder: { name: "Rocket Builder", path: "/RocketBuilder/rocketbuilder", img: "/thumbs/rocketbuilder.png", tags: ["creative", "arcade"], desc: "Launch, earn coins from your height, upgrade your rocket and try to reach space!", isNew: true },
+    fireflyforest: { name: "Firefly Forest", path: "/FireflyForest/fireflyforest", img: "/thumbs/fireflyforest.png", tags: ["arcade", "kids"], desc: "Tap the fireflies while they glow to fill your jar before the night ends!", isNew: true },
+    notereader: { name: "Note Reader", path: "/NoteReader/notereader", img: "/thumbs/notereader.png", tags: ["brain", "kids"], desc: "Notes slide along the staff. Name each one on the piano before it reaches the clef!", isNew: true },
+    clockmaster: { name: "Clock Master", path: "/ClockMaster/clockmaster", img: "/thumbs/clockmaster.png", tags: ["brain", "kids"], desc: "Read the clock and pick the right time, from o'clock up to any minute!", isNew: true },
 };
 
 // Games that only count plays (no score)
