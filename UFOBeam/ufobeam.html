@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="UFO Beam: a funny arcade game. Steer a flying saucer over a night-time farm, beam up cows, sheep and pigs, and stay out of the farmer&#x27;s torch light. Free in your browser.">
+    <title>UFO Beam · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>UFO <span>Beam</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Points</small></div><div class="stat"><b id="time">60s</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>UFO Beam</h2>
+                <p id="startText">It's night on the farm, and your flying saucer is hungry for animals! Move over a cow, sheep or pig and hold to switch on the beam. Faster animals are worth more. But watch out: if the farmer's torch catches your beam, you lose points.</p>
+                <button class="btn" id="startBtn">🛸 Take off</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Mission complete!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Fly again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Touch and hold to move there and beam. Keyboard: ← → to fly, hold Space to beam.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // UFO Beam: fly over the farm and beam up cows and sheep before the time runs out. Don't get caught in the farmer's torch light!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ufobeamBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GY = H - 70, UY = 92, DUR = 60;
+        const KINDS = { cow: { e: "🐄", pts: 1, sp: 22, w: 1 }, sheep: { e: "🐑", pts: 2, sp: 40, w: 0.8 }, pig: { e: "🐖", pts: 3, sp: 55, w: 0.9 }, gold: { e: "🐮", pts: 8, sp: 70, w: 1, gold: true }, hay: { e: "🌾", pts: 0, sp: 0, w: 1.4 } };
+        let state = "ready", ufo = { x: W / 2, vx: 0 }, beam = false, energy = 100, tired = false, things = [], farmers = [], score = 0, time = DUR, spawnT = 0, t = 0, pops = [], stun = 0, keys = { l: 0, r: 0 }, target = null, stars;
+        Kit.stat("best", Kit.best(BEST));
+        function spawn() {
+            const r = Math.random(), k = r < 0.5 ? "cow" : r < 0.75 ? "sheep" : r < 0.88 ? "pig" : r < 0.94 ? "gold" : "hay";
+            const L = Math.random() < 0.5; things.push({ k, x: L ? -30 : W + 30, y: GY, vx: (L ? 1 : -1) * KINDS[k].sp * (0.8 + Math.random() * 0.4), vy: 0, lift: false, wob: Math.random() * 6 });
+        }
+        function start() { things = []; farmers = []; score = 0; time = DUR; energy = 100; tired = false; stun = 0; ufo.x = W / 2; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); for (let i = 0; i < 4; i++) { spawn(); things[i].x = 80 + i * 150; } }
+        function update(dt) {
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            if (state !== "play") return;
+            time -= dt; Kit.stat("time", Math.ceil(Math.max(0, time)) + "s"); if (time <= 0) return end();
+            spawnT -= dt; if (spawnT <= 0 && things.length < 9) { spawn(); spawnT = 0.9 + Math.random() * 0.9; }
+            if (DUR - time > 8 && farmers.length < (DUR - time > 35 ? 2 : 1) && Math.random() < dt * 0.25) { const L = Math.random() < 0.5; farmers.push({ x: L ? -30 : W + 30, vx: (L ? 1 : -1) * 35, ang: 0 }); }
+            // UFO movement: follow the pointer, or keys
+            if (stun > 0) stun -= dt;
+            const want = keys.r - keys.l; if (want) { ufo.vx += want * 900 * dt; target = null; } else if (target != null) ufo.vx += Math.max(-1, Math.min(1, (target - ufo.x) / 60)) * 900 * dt;
+            ufo.vx *= Math.pow(0.02, dt); if (stun > 0) ufo.vx *= 0.5; ufo.x = Math.max(40, Math.min(W - 40, ufo.x + ufo.vx * dt));
+            const on = beam && !tired && stun <= 0;
+            if (on) { energy -= 24 * dt; if (energy <= 0) { energy = 0; tired = true; beep(200, 0.2, "sine", 0.03); } if (Math.random() < 0.3) beep(260 + Math.random() * 40, 0.04, "sine", 0.01); } else { energy = Math.min(100, energy + 26 * dt); if (tired && energy > 35) tired = false; }
+            for (const o of things) {
+                const K = KINDS[o.k], inBeam = on && Math.abs(o.x - ufo.x) < 22 + (o.y - UY) * 0.28;
+                if (inBeam) { o.lift = true; o.vy = -210 / K.w; o.x += (ufo.x - o.x) * Math.min(1, dt * 3); o.y += o.vy * dt; if (o.y < UY + 30) { o.got = true; if (K.pts) { score += K.pts; Kit.stat("score", score); tune(K.gold ? [784, 988, 1175, 1568] : [660 + K.pts * 80, 990], 0.05, "triangle", 0.05); pops.push({ x: ufo.x, y: UY + 40, s: `+${K.pts}`, a: 1, c: K.gold ? "#ffd94d" : "#7cff9a" }); } else { pops.push({ x: ufo.x, y: UY + 40, s: TT("Just hay…", "סתם חציר…"), a: 1, c: "#ffd9a0" }); beep(180, 0.1, "triangle", 0.03); } } }
+                else if (o.y < GY) { o.vy += 500 * dt; o.y = Math.min(GY, o.y + o.vy * dt); if (o.y >= GY) { o.vy = 0; o.lift = false; } }
+                else { o.x += o.vx * dt; o.wob += dt * 8; }
+            }
+            things = things.filter((o) => !o.got && o.x > -60 && o.x < W + 60);
+            for (const f of farmers) { f.x += f.vx * dt; f.ang = Math.atan2(UY - (GY - 30), ufo.x - f.x); const dx = ufo.x - f.x, cone = Math.abs(Math.atan2(dx, GY - 30 - UY)); f.sees = cone < 0.22 && Math.abs(dx) < 220;
+                if (f.sees && on && stun <= 0) { stun = 1.6; score = Math.max(0, score - 3); Kit.stat("score", score); beep(120, 0.3, "sawtooth", 0.05); pops.push({ x: ufo.x, y: UY + 40, s: TT("Spotted! −3", "נתפסתם! −3"), a: 1.4, c: "#ff8a8a" }); } }
+            farmers = farmers.filter((f) => f.x > -60 && f.x < W + 60);
+        }
+        function end() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); tune([523, 659, 784, 1047], 0.1, "triangle", 0.05); setTimeout(() => { $("overText").innerHTML = `${TT("Your spaceship collected", "החללית שלכם אספה")} ${score} ${TT("points of animals!", "נקודות של חיות!")} 🛸`; Kit.show("over"); }, 500); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0b1030"); g.addColorStop(1, "#283a6a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${0.4 + 0.4 * Math.sin(t * s.s + s.x)})`; ctx.fillRect(s.x, s.y, 2, 2); }
+            ctx.fillStyle = "#fff6d0"; ctx.beginPath(); ctx.arc(W - 80, 60, 24, 0, 7); ctx.fill();
+            ctx.fillStyle = "#1b3a2a"; ctx.beginPath(); ctx.moveTo(0, GY - 40); for (let x = 0; x <= W; x += 40) ctx.lineTo(x, GY - 40 - Math.sin(x * 0.012) * 26); ctx.lineTo(W, GY); ctx.lineTo(0, GY); ctx.fill();
+            ctx.fillStyle = "#2a5a34"; ctx.fillRect(0, GY + 14, W, H - GY); ctx.fillStyle = "#6a4a30"; for (let x = 10; x < W; x += 70) { ctx.fillRect(x, GY - 6, 6, 26); } ctx.fillRect(0, GY + 2, W, 4);
+            ctx.fillStyle = "#8a2a2a"; ctx.fillRect(30, GY - 70, 70, 80); ctx.beginPath(); ctx.moveTo(24, GY - 70); ctx.lineTo(65, GY - 104); ctx.lineTo(106, GY - 70); ctx.fill(); ctx.fillStyle = "#ffe9a0"; ctx.fillRect(52, GY - 40, 24, 30);
+            const on = beam && !tired && stun <= 0 && state === "play";
+            for (const f of farmers) { if (!f.sees || true) { ctx.save(); ctx.translate(f.x, GY - 30); ctx.rotate(f.ang); const lg = ctx.createLinearGradient(0, 0, 260, 0); lg.addColorStop(0, f.sees ? "#ff6a6a88" : "#fff3a066"); lg.addColorStop(1, "#fff3a000"); ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(260, -55); ctx.lineTo(260, 55); ctx.fill(); ctx.restore(); }
+                Kit.text(ctx, "🧑‍🌾", f.x, GY - 6, 36); }
+            if (on) { const bg = ctx.createLinearGradient(0, UY, 0, GY); bg.addColorStop(0, "#9effc8cc"); bg.addColorStop(1, "#9effc822"); ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(ufo.x - 20, UY + 14); ctx.lineTo(ufo.x + 20, UY + 14); ctx.lineTo(ufo.x + 22 + (GY - UY) * 0.28, GY + 16); ctx.lineTo(ufo.x - 22 - (GY - UY) * 0.28, GY + 16); ctx.fill(); }
+            for (const o of things) { ctx.save(); ctx.translate(o.x, o.y + (o.lift ? 0 : Math.abs(Math.sin(o.wob)) * -3)); if (o.vx > 0 && !o.lift) ctx.scale(-1, 1); if (o.lift) ctx.rotate(Math.sin(t * 6 + o.wob) * 0.4); Kit.text(ctx, KINDS[o.k].e, 0, -14, 36); if (KINDS[o.k].gold) { ctx.globalCompositeOperation = "source-atop"; } ctx.restore(); if (KINDS[o.k].gold) Kit.text(ctx, "✨", o.x + 14, o.y - 36, 16); }
+            // UFO
+            const ux = ufo.x + (stun > 0 ? Math.sin(t * 50) * 4 : 0), uy = UY + Math.sin(t * 2) * 4;
+            ctx.fillStyle = "#9ad8ff88"; ctx.beginPath(); ctx.ellipse(ux, uy - 10, 22, 18, 0, Math.PI, 0); ctx.fill(); Kit.text(ctx, "👽", ux, uy - 14, 18);
+            ctx.fillStyle = stun > 0 ? "#ff6a6a" : "#b8c0d8"; ctx.beginPath(); ctx.ellipse(ux, uy, 48, 14, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#7a84a0"; ctx.beginPath(); ctx.ellipse(ux, uy + 4, 34, 7, 0, 0, 7); ctx.fill();
+            for (let i = 0; i < 5; i++) { ctx.fillStyle = Math.floor(t * 6 + i) % 2 ? "#ffd94d" : "#7cff9a"; ctx.beginPath(); ctx.arc(ux - 32 + i * 16, uy, 3, 0, 7); ctx.fill(); }
+            // energy
+            ctx.fillStyle = "#ffffff22"; Kit.rr(ctx, 16, 16, 140, 12, 6); ctx.fill(); ctx.fillStyle = tired ? "#ff6a6a" : "#7cff9a"; Kit.rr(ctx, 16, 16, 140 * energy / 100, 12, 6); ctx.fill(); Kit.text(ctx, TT("Beam power", "כוח קרן"), 16, 42, 12, "#cfe0ff", "left");
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 22, p.c); } ctx.globalAlpha = 1;
+            if (state === "play" && DUR - time < 5) Kit.text(ctx, TT("Move over an animal, then hold to beam it up", "זוזו מעל חיה, ואז החזיקו כדי למשוך אותה למעלה"), W / 2, H - 22, 15, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); target = p.x; beam = true; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (state !== "play" || !beam) return; target = Kit.point(cv, e).x; });
+        addEventListener("pointerup", () => { beam = false; });
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "b", ArrowDown: "b", Enter: "go" }, (a) => { if (state !== "play") { if (a === "go" || a === "b") start(); return; } if (a === "b") beam = true; else keys[a] = 1; }, (a) => { if (a === "b") beam = false; else if (a !== "go") keys[a] = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        stars = Array.from({ length: 60 }, () => ({ x: Math.random() * W, y: Math.random() * (GY - 100), s: 1 + Math.random() * 2 }));
+        things = [{ k: "cow", x: 160, y: GY, vx: 0, vy: 0, wob: 0 }, { k: "sheep", x: 330, y: GY - 120, vx: 0, vy: 0, wob: 0, lift: true }, { k: "pig", x: 520, y: GY, vx: 0, vy: 0, wob: 1 }]; ufo.x = 330;
+        Kit.loop((dt) => { t += dt; update(dt); if (state === "ready") beam = true; draw(); if (state === "ready") beam = false; }).start();
+        if (window.__test) window.__test.ufo = { get s() { return { state, score, time: Math.round(time), energy: Math.round(energy), n: things.length, farmers: farmers.length }; }, start, auto() { const best = things.filter((o) => KINDS[o.k].pts).sort((a, b) => Math.abs(a.x - ufo.x) - Math.abs(b.x - ufo.x))[0]; if (best) { target = best.x; beam = Math.abs(best.x - ufo.x) < 30 && !farmers.some((f) => f.sees); } }, set time(v) { time = v; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About UFO Beam</h2><p>A silly night-time arcade game. You fly a flying saucer over a farm and have one minute to beam up as many animals as you can. Cows are slow and worth 1 point, sheep are worth 2, pigs 3, and the rare golden cow is worth 8. Hay bales are worth nothing, so don't waste your beam on them. The beam uses power, so it switches off for a moment if you hold it too long. After a few seconds, farmers come out with torches, and if your beam is on while their light is pointing at you, you lose 3 points and get dizzy for a moment.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Touch and hold</td><td>Fly there and beam</td></tr><tr><td>← → / A D</td><td>Fly left and right</td></tr><tr><td>Hold Space / ↓</td><td>Switch on the beam</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Short beams save power. Only switch on when you're right above an animal.</li><li>Pigs and golden cows run fast, so get ahead of them and wait.</li><li>Watch the torch light. When it turns red, it can see you, so switch off the beam or fly away.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at UFO Beam</h3><p>UFO Beam is about <b>positioning</b>. The beam is a cone that's wider near the ground, so you don't need to be exactly above an animal, but the closer you are, the faster it rises.</p><p>Watch the power bar. If it runs out, the beam turns off until it recharges, and any animal halfway up falls back down. Let go between animals to keep power topped up.</p><p>Faster animals are worth more points. Instead of chasing them, fly ahead of where they're walking and beam them as they pass underneath.</p><p>Farmers point their torches at the sky. The light only spots you while your beam is on, so you can fly through it safely as long as you let go.</p><p>Curious about real things people have seen in the sky? Read <a href="/articles/is-there-life-on-other-planets">is there life on other planets?</a></p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SpaceShooter/spaceshooter">Space Shooter</a><a href="/AlienInvaders/alieninvaders">Alien Invaders</a><a href="/GoldMiner/goldminer">Gold Miner</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

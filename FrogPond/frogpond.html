@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Frog Pond: a one-tap hopping game. Jump from lily pad to lily pad across an endless river, ride logs, catch flies and watch out for sinking pads. Free in your browser, great on phones.">
+    <title>Frog Pond · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Frog <span>Pond</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="flies">0</b><small>Flies</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Frog Pond</h2>
+                <p id="startText">Help the frog cross the river! Tap to hop forward onto the next row. Lily pads and logs drift left and right, so wait until one is in front of you. Pink-flowered pads sink after you land, and don't ride off the edge of the screen!</p>
+                <button class="btn" id="startBtn">🐸 Hop in</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Splash!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Hop again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap to hop forward. Swipe left or right (or use ← →) to hop sideways on the same row.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Frog Pond: hop from lily pad to lily pad across a river that never ends. Time your jumps as the pads drift past.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "frogpondBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LH = 70, FY = H - 130;
+        let state = "ready", lanes = new Map(), frog, cam = 0, score = 0, flies = 0, t = 0, ripples = [], pops = [], deadT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function rnd(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+        let seed = 1;
+        function lane(n) {
+            if (lanes.has(n)) return lanes.get(n);
+            let L;
+            if (n === 0 || n % 12 === 0) L = { shore: true, pads: [] };
+            else {
+                const r = (k) => rnd(seed * 1000 + n * 13 + k), diff = Math.min(1, n / 120);
+                const dir = r(1) < 0.5 ? -1 : 1, sp = (30 + r(2) * 40 + diff * 60) * dir, log = r(3) < 0.25 + diff * 0.1;
+                const count = log ? 2 : Math.max(2, Math.round(4 - diff * 1.5 + r(4))), gap = W * 1.4 / count, pads = [];
+                for (let i = 0; i < count; i++) { const w = log ? 150 - diff * 40 : 64; pads.push({ x: i * gap + r(5 + i) * 30, w, log, sink: !log && n > 15 && r(20 + i) < 0.18 + diff * 0.15, fly: !log && r(40 + i) < 0.12, sinkT: 0 }); }
+                L = { sp, pads, span: W * 1.4 };
+            }
+            lanes.set(n, L); return L;
+        }
+        const laneY = (n) => FY - n * LH + cam;
+        function start() { seed = Math.floor(Math.random() * 1e6); lanes = new Map(); frog = { lane: 0, x: W / 2, hop: 0, from: null, pad: null, dead: false, face: 0 }; cam = 0; score = 0; flies = 0; deadT = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("flies", 0); }
+        function hop(dx) {
+            if (state !== "play" || frog.hop > 0 || frog.dead) return;
+            if (dx && Math.abs(dx) > 0) { frog.from = { lane: frog.lane, x: frog.x }; frog.to = { lane: frog.lane, x: Math.max(20, Math.min(W - 20, frog.x + dx * 70)) }; }
+            else { frog.from = { lane: frog.lane, x: frog.x }; frog.to = { lane: frog.lane + 1, x: frog.x }; }
+            frog.hop = 0.001; frog.pad = null; frog.face = dx || 0; beep(520, 0.05, "triangle", 0.04);
+        }
+        function padAt(n, x) { const L = lane(n); if (L.shore) return { shore: true }; for (const p of L.pads) { const px = ((p.x % L.span) + L.span) % L.span - 100; if (x > px - 6 && x < px + p.w + 6 && !(p.sink && p.sinkT > 1.6)) return p; } return null; }
+        function land() {
+            const p = padAt(frog.lane, frog.x);
+            if (!p) return die("splash");
+            frog.pad = p; ripples.push({ x: frog.x, y: laneY(frog.lane), r: 8, a: 1 });
+            if (frog.lane > score) { score = frog.lane; Kit.stat("score", score + flies * 5); }
+            if (p.fly) { p.fly = false; flies++; Kit.stat("flies", flies); Kit.stat("score", score + flies * 5); tune([880, 1320], 0.05, "triangle", 0.05); pops.push({ x: frog.x, y: laneY(frog.lane) - 30, s: "+5 🪰", a: 1 }); }
+            if (p.sink && !p.sinkT) p.sinkT = 0.001;
+        }
+        function die(why) { frog.dead = why; deadT = 0; beep(160, 0.4, "sine", 0.05); ripples.push({ x: frog.x, y: laneY(frog.lane), r: 10, a: 1.4 }); state = "dying"; const sc = score + flies * 5; Kit.save(sc); Kit.setBest(BEST, sc); setTimeout(() => { state = "over"; $("overText").innerHTML = `${TT("Splash! You crossed", "פלאש! חציתם")} ${score} ${TT("rows and caught", "שורות ותפסתם")} ${flies} ${TT("flies", "זבובים")} 🐸`; Kit.show("over"); }, 1200); }
+        function update(dt) {
+            for (const r of ripples) { r.r += 40 * dt; r.a -= dt; } ripples = ripples.filter((r) => r.a > 0);
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            if (!frog) return;
+            for (const [n, L] of lanes) { if (L.shore) continue; for (const p of L.pads) { p.x += L.sp * dt; if (p.sink && p.sinkT) p.sinkT += dt; } }
+            if (state !== "play") return;
+            if (frog.hop > 0) { frog.hop += dt / 0.22; const f = Math.min(1, frog.hop); frog.x = frog.from.x + (frog.to.x - frog.from.x) * f; if (f >= 1) { frog.hop = 0; frog.lane = frog.to.lane; land(); } }
+            else if (frog.pad && !frog.pad.shore) { const L = lane(frog.lane); frog.x += L.sp * dt; if (frog.x < 4 || frog.x > W - 4) return die("edge"); if (frog.pad.sink && frog.pad.sinkT > 1.6) return die("sink"); }
+            const want = Math.max(0, (frog.lane - 1.2) * LH); cam += (want - cam) * Math.min(1, dt * 3);
+            // the river slowly pushes: stay too long and the screen catches you
+            if (frog.lane > 2) { const minCam = (t - 0) * 0; }
+            for (const n of [...lanes.keys()]) if (n < frog.lane - 6) lanes.delete(n);
+        }
+        function drawFrog(x, y, s) {
+            ctx.save(); ctx.translate(x, y); ctx.scale(s, s); if (frog.face) ctx.rotate(frog.face * 0.5);
+            ctx.fillStyle = "#3fa34d"; ctx.beginPath(); ctx.ellipse(-14, 8, 8, 10, -0.5, 0, 7); ctx.ellipse(14, 8, 8, 10, 0.5, 0, 7); ctx.fill();
+            ctx.fillStyle = "#5cc96a"; ctx.beginPath(); ctx.ellipse(0, 0, 16, 18, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-7, -13, 6, 0, 7); ctx.arc(7, -13, 6, 0, 7); ctx.fill(); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(-7, -14, 3, 0, 7); ctx.arc(7, -14, 3, 0, 7); ctx.fill();
+            ctx.strokeStyle = "#2a7a36"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -2, 7, 0.3, Math.PI - 0.3); ctx.stroke(); ctx.restore();
+        }
+        function draw() {
+            ctx.fillStyle = "#2f7fb8"; ctx.fillRect(0, 0, W, H);
+            for (let i = 0; i < 14; i++) { ctx.strokeStyle = "#ffffff18"; ctx.lineWidth = 2; ctx.beginPath(); const y = ((i * 57 + cam * 0.6) % (H + 40)) - 20; ctx.moveTo((i * 97 + t * 20) % W, y); ctx.lineTo((i * 97 + t * 20) % W + 30, y); ctx.stroke(); }
+            if (!frog) { lane(0); frog = { lane: 0, x: W / 2, hop: 0, face: 0 }; }
+            const lo = Math.floor((cam - 120) / LH) - 1, hi = lo + Math.ceil(H / LH) + 3;
+            for (let n = Math.max(0, lo); n <= hi; n++) { const L = lane(n), y = laneY(n);
+                if (L.shore) { ctx.fillStyle = "#6fc055"; ctx.fillRect(0, y - LH / 2, W, LH); ctx.fillStyle = "#5aa845"; for (let x = 10; x < W; x += 34) ctx.fillRect(x, y - LH / 2 + 4, 4, 10); if (n) Kit.text(ctx, `${n}`, W - 24, y, 14, "#2a5a20"); continue; }
+                for (const p of L.pads) { const px = ((p.x % L.span) + L.span) % L.span - 100; if (px > W + 20 || px + p.w < -20) continue;
+                    if (p.log) { ctx.fillStyle = "#8a5a32"; Kit.rr(ctx, px, y - 18, p.w, 36, 18); ctx.fill(); ctx.fillStyle = "#a8743f"; ctx.fillRect(px + 10, y - 6, p.w - 20, 4); ctx.beginPath(); ctx.ellipse(px + p.w - 10, y, 8, 16, 0, 0, 7); ctx.fillStyle = "#c89a60"; ctx.fill(); }
+                    else { const sinkA = p.sink && p.sinkT ? Math.max(0.15, 1 - p.sinkT / 1.6) : 1; ctx.globalAlpha = sinkA; ctx.fillStyle = p.sink ? "#8bc34a" : "#4caf50"; ctx.beginPath(); ctx.arc(px + p.w / 2, y, p.w / 2, 0.35, Math.PI * 2 - 0.05); ctx.lineTo(px + p.w / 2, y); ctx.fill(); ctx.strokeStyle = "#2e7d32"; ctx.lineWidth = 2; ctx.stroke(); if (p.sink) { ctx.fillStyle = "#ffb6d9"; ctx.beginPath(); ctx.arc(px + p.w / 2 + 12, y - 10, 6, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+                        if (p.fly) Kit.text(ctx, "🪰", px + p.w / 2, y - 4 + Math.sin(t * 8 + px) * 3, 20); } } }
+            for (const r of ripples) { ctx.strokeStyle = `rgba(255,255,255,${Math.max(0, r.a)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.5, 0, 0, 7); ctx.stroke(); }
+            if (!frog.dead || state === "ready") { const f = frog.hop > 0 ? Math.min(1, frog.hop) : 0, y = frog.hop > 0 ? laneY(frog.from.lane) + (laneY(frog.to.lane) - laneY(frog.from.lane)) * f : laneY(frog.lane); drawFrog(frog.x, y - Math.sin(f * Math.PI) * 24, 1 + Math.sin(f * Math.PI) * 0.25); }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, p.a); Kit.text(ctx, p.s, p.x, p.y, 20, "#fff"); } ctx.globalAlpha = 1;
+            Kit.text(ctx, `🐸 ${score}`, 16, 24, 22, "#fff", "left");
+            if (state === "play" && score < 2) Kit.text(ctx, TT("Tap to hop forward · swipe or ← → to hop sideways", "הקישו כדי לקפוץ קדימה · החליקו או ← → לקפיצה הצידה"), W / 2, H - 18, 14, "#fff");
+        }
+        let downX = null;
+        cv.addEventListener("pointerdown", (e) => { downX = Kit.point(cv, e).x; });
+        cv.addEventListener("pointerup", (e) => { if (downX == null) return; const dx = Kit.point(cv, e).x - downX; downX = null; if (state !== "play") return; hop(Math.abs(dx) > 30 ? Math.sign(dx) : 0); });
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", Space: "u", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Enter: "go" }, (a) => { if (state !== "play") { if (a === "go" || a === "u") start(); return; } hop(a === "l" ? -1 : a === "r" ? 1 : 0); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.fp = { get s() { return { state, score, flies, lane: frog && frog.lane }; }, start, hop, auto() { if (state !== "play" || frog.hop > 0) return; const n = frog.lane + 1, L = lane(n); if (L.shore) return hop(0); const ahead = L.sp * 0.22; const p = padAt(n, frog.x + ahead * 0); if (p && !(p.sink && p.sinkT)) { const L2 = L; const px = ((p.x + L2.sp * 0.22) % L2.span + L2.span) % L2.span - 100; if (frog.x > px + 4 && frog.x < px + p.w - 4) return hop(0); } const cur = lane(frog.lane); if (!cur.shore && (frog.x < 60 || frog.x > W - 60)) { const dir = frog.x < W / 2 ? 1 : -1; if (padAt(frog.lane, frog.x + dir * 70)) hop(dir); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Frog Pond</h2><p>A hopping game across an endless river. Each row of water has lily pads or logs drifting left or right at their own speed, and the frog has to land on one with every jump. Tap to hop forward one row, or swipe to hop sideways when you need to line up a jump. While you sit on a pad, it carries you along, so don't let it take you off the edge of the screen. Pads with a pink flower slowly sink once you land on them, so keep moving. Every twelve rows there's a grassy bank where you can rest. Flies sitting on pads are worth 5 bonus points if you land on them, and the river gets faster the further you go.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / ↑ / Space</td><td>Hop forward</td></tr><tr><td>Swipe / ← →</td><td>Hop sideways</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look at the next row, not your own. Hop when a pad is about to slide in front of you.</li><li>Logs are long and safe. Use them to wait for a good pad in the next row.</li><li>On a fast row, hop sideways against the current to stay away from the edges.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Frog Pond</h3><p>Frog Pond is about <b>timing</b>. A hop takes a fraction of a second, and during that time the pads in the next row keep moving, so jump just before a pad arrives, not when it's already under you.</p><p>Every row moves at its own speed and direction. Fast rows give you less time, but they also bring new pads more often.</p><p>Pink-flowered pads start sinking as soon as you land. Hop off within about a second and a half.</p><p>Grassy banks every twelve rows are safe. Take a breath there and look at the next few rows before you jump in again.</p><p>Learn about real frogs in <a href="/articles/amazing-frog-facts">amazing frog facts</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/RoadHopper/roadhopper">Road Hopper</a><a href="/IceSlide/iceslide">Ice Slide</a><a href="/FireflyForest/fireflyforest">Firefly Forest</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

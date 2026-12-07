@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Balance Scale: a free maths puzzle game. Add weights until both pans are equal, then solve mystery boxes on a balanced scale, the same idea as solving equations in algebra.">
+    <title>Balance Scale · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Balance <span>Scale</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/12</b><small>Level</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Balance Scale</h2>
+                <p id="startText">Make the scale balance! In the first levels, add weights to the right pan until it weighs the same as the left. Later the scale is already balanced, and you work out how much each purple mystery box weighs.</p>
+                <button class="btn" id="startBtn">⚖️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Balanced!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a weight to add it, tap a weight on the right pan to take it off. Keyboard: 1–4, Backspace to undo.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Balance Scale: add weights to make both pans equal, then solve mystery boxes like a real equation.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "balancescaleBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LEVELS = 12, CX = W / 2, PIV = 170, ARM = 180;
+        let state = "ready", lvl = 0, total = 0, q, right, ang = 0, angV = 0, t = 0, lvT = 0, fb = null, pops = [];
+        Kit.stat("best", Kit.best(BEST));
+        const TRAY = [1, 2, 5, 10];
+        function makeLevel() {
+            right = []; fb = null; lvT = 0;
+            if (lvl < 6) { const n = 1 + Math.min(3, Math.floor(lvl / 2)), left = []; for (let i = 0; i < n; i++) left.push([3, 4, 6, 7, 8, 9, 12, 15][Math.floor(Math.random() * 8)] + (lvl > 3 ? Math.floor(Math.random() * 6) : 0)); q = { kind: "bal", left }; }
+            else { const x = 2 + Math.floor(Math.random() * (lvl > 9 ? 9 : 6)), n = lvl < 8 ? 1 : 2 + Math.floor(Math.random() * 2), a = lvl < 7 ? 0 : 1 + Math.floor(Math.random() * 6), b = n * x + a;
+                const opts = new Set([x]); while (opts.size < 4) { const o = x + Math.floor(Math.random() * 7) - 3; if (o > 0) opts.add(o); } q = { kind: "box", n, a, b, x, opts: [...opts].sort((p, r) => p - r) }; }
+            Kit.stat("level", `${lvl + 1}/${LEVELS}`);
+        }
+        const sumL = () => (q.kind === "bal" ? q.left.reduce((s, v) => s + v, 0) : q.n * q.x + q.a);
+        const sumR = () => (q.kind === "bal" ? right.reduce((s, v) => s + v, 0) : q.b);
+        function start() { lvl = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); makeLevel(); }
+        function addW(v) { if (state !== "play" || fb || q.kind !== "bal" || right.length >= 12) return; right.push(v); beep(300 + v * 20, 0.06, "triangle", 0.05); check(); }
+        function remW(i) { if (fb) return; right.splice(i, 1); beep(220, 0.05, "triangle", 0.04); }
+        function check() { if (sumR() === sumL()) win(); }
+        function win() { const pts = Math.max(10, 50 - Math.floor(lvT)) + (q.kind === "bal" ? Math.max(0, 10 - right.length * 2) : 0); total += pts; Kit.stat("score", total); fb = { ok: true, t: 1.4, pts }; tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); }
+        function answer(i) { if (state !== "play" || fb || q.kind !== "box") return; if (q.opts[i] === q.x) { q.solved = true; win(); } else { fb = { ok: false, t: 1.2, i }; total = Math.max(0, total - 10); Kit.stat("score", total); beep(150, 0.2, "square", 0.04); } }
+        function update(dt) {
+            for (const p of pops) p.a -= dt;
+            const target = q && state === "play" ? Math.max(-0.32, Math.min(0.32, (sumR() - sumL()) * 0.04)) * (q.kind === "box" && !q.solved && !(fb && fb.ok) ? 0 : 1) : 0;
+            angV += (target - ang) * 60 * dt; angV *= Math.pow(0.02, dt); ang += angV * dt;
+            if (state !== "play") return; lvT += dt;
+            if (fb) { fb.t -= dt; if (fb.t <= 0) { if (fb.ok) { lvl++; if (lvl >= LEVELS) return finish(); makeLevel(); } else fb = null; } }
+        }
+        function finish() { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Perfectly balanced! Your score", "איזון מושלם! הניקוד שלכם")}: ${total} ⚖️`; Kit.show("over"); }
+        function weight(x, y, v, box) {
+            const s = box ? 38 : 22 + Math.min(18, v * 1.6);
+            if (box) { ctx.fillStyle = "#9b6cff"; Kit.rr(ctx, x - s / 2, y - s, s, s, 6); ctx.fill(); ctx.strokeStyle = "#5a3ab0"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, q.solved || (fb && fb.ok) ? String(q.x) : "?", x, y - s / 2, 20, "#fff"); return s; }
+            ctx.fillStyle = "#5a6178"; ctx.beginPath(); ctx.moveTo(x - s / 2, y); ctx.lineTo(x - s / 2 + 5, y - s); ctx.lineTo(x + s / 2 - 5, y - s); ctx.lineTo(x + s / 2, y); ctx.fill(); ctx.fillStyle = "#3e4458"; ctx.fillRect(x - 5, y - s - 7, 10, 7);
+            Kit.text(ctx, String(v), x, y - s / 2, 15, "#fff"); return s;
+        }
+        const panPos = (side) => ({ x: CX + Math.cos(ang) * ARM * side, y: PIV + Math.sin(ang) * ARM * side + 110 });
+        let rightHits = [];
+        function stack(items, px, py, collect) { let x = px - 70, y = py, rowH = 0; items.forEach((it, i) => { const s = it.box ? 38 : 22 + Math.min(18, it.v * 1.6); if (x + s > px + 70) { x = px - 70; y -= rowH + 4; rowH = 0; } weight(x + s / 2, y, it.v, it.box); if (collect) rightHits.push({ i, x, y: y - s, w: s, h: s }); x += s + 4; rowH = Math.max(rowH, s + 7); }); }
+        const trayBtn = (i) => ({ x: 40 + i * ((W - 80) / 4), y: H - 110, w: (W - 80) / 4 - 14, h: 86 });
+        const optBtn = (i) => ({ x: 40 + i * ((W - 80) / 4), y: H - 100, w: (W - 80) / 4 - 14, h: 72 });
+        function draw() {
+            ctx.fillStyle = "#eef2fb"; ctx.fillRect(0, 0, W, H);
+            if (!q) { q = { kind: "bal", left: [7, 5] }; right = [10, 2]; }
+            // stand
+            ctx.fillStyle = "#8a6a4a"; ctx.fillRect(CX - 8, PIV, 16, H - 160 - PIV); ctx.fillRect(CX - 70, H - 166, 140, 14);
+            ctx.save(); ctx.translate(CX, PIV); ctx.rotate(ang); ctx.fillStyle = "#6a4a30"; Kit.rr(ctx, -ARM - 10, -6, ARM * 2 + 20, 12, 6); ctx.fill(); ctx.restore();
+            ctx.fillStyle = "#ffd23d"; ctx.beginPath(); ctx.arc(CX, PIV, 12, 0, 7); ctx.fill();
+            rightHits = [];
+            for (const side of [-1, 1]) { const p = panPos(side), top = { x: CX + Math.cos(ang) * ARM * side, y: PIV + Math.sin(ang) * ARM * side };
+                ctx.strokeStyle = "#6a6a78"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(p.x - 80, p.y); ctx.moveTo(top.x, top.y); ctx.lineTo(p.x + 80, p.y); ctx.stroke();
+                ctx.fillStyle = "#c9ccd9"; ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 90, 12, 0, 0, Math.PI); ctx.fill(); ctx.fillStyle = "#a9adbd"; ctx.fillRect(p.x - 90, p.y, 180, 5);
+                if (side < 0) stack(q.kind === "bal" ? q.left.map((v) => ({ v })) : [...Array(q.n)].map(() => ({ box: true })).concat(q.a ? [{ v: q.a }] : []), p.x, p.y, false);
+                else stack(q.kind === "bal" ? right.map((v) => ({ v })) : [{ v: q.b }], p.x, p.y, q.kind === "bal"); }
+            const d = sumR() - sumL();
+            if (q.kind === "bal") { Kit.text(ctx, d === 0 ? TT("Balanced!", "מאוזן!") : d < 0 ? TT("Right side is too light", "הצד הימני קל מדי") : TT("Right side is too heavy: tap a weight to remove it", "הצד הימני כבד מדי: הקישו על משקולת כדי להוריד"), CX, 40, 18, d === 0 ? "#2a9a4a" : "#3a4058");
+                TRAY.forEach((v, i) => { const r = trayBtn(i); ctx.fillStyle = "#fff"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.strokeStyle = "#cfd6ea"; ctx.lineWidth = 2; ctx.stroke(); weight(r.x + r.w / 2, r.y + r.h - 14, v); });
+                Kit.text(ctx, TT("Tap a weight to add it to the right pan", "הקישו על משקולת כדי להוסיף אותה לכף הימנית"), CX, H - 124, 13, "#6a7090"); }
+            else { Kit.text(ctx, TT("The scale is balanced. How much does each ? box weigh?", "המאזניים מאוזנים. כמה שוקלת כל קופסת ?"), CX, 40, 18, "#3a4058");
+                Kit.text(ctx, `${q.n > 1 ? q.n + " × " : ""}? ${q.a ? "+ " + q.a + " " : ""}= ${q.b}`, CX, 72, 24, "#7c5cff");
+                q.opts.forEach((o, i) => { const r = optBtn(i), bad = fb && !fb.ok && fb.i === i, good = (q.solved || (fb && fb.ok)) && o === q.x; ctx.fillStyle = good ? "#7ce08a" : bad ? "#ff8a96" : "#fff"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); ctx.strokeStyle = "#cfd6ea"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, String(o), r.x + r.w / 2, r.y + r.h / 2, 30, "#1a1a2a"); }); }
+            if (fb && fb.ok) { ctx.fillStyle = "#2a9a4add"; Kit.rr(ctx, CX - 120, 92, 240, 44, 14); ctx.fill(); Kit.text(ctx, `⚖️ +${fb.pts}`, CX, 114, 24, "#fff"); }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), hit = (r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+            if (q.kind === "bal") { for (let i = 0; i < 4; i++) if (hit(trayBtn(i))) return addW(TRAY[i]); for (const r of rightHits) if (hit(r)) return remW(r.i); }
+            else for (let i = 0; i < 4; i++) if (hit(optBtn(i))) return answer(i); });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Backspace: "undo", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } if (state !== "play") return; if (a === "undo") { if (right.length) remW(right.length - 1); return; } if (q.kind === "bal") addW(TRAY[a]); else answer(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.bs = { get s() { return { state, lvl, total, kind: q && q.kind, L: q && sumL(), R: q && sumR() }; }, start, auto() { if (!q || fb) return; if (q.kind === "box") return answer(q.opts.indexOf(q.x)); let need = sumL() - sumR(); for (const v of [10, 5, 2, 1]) while (need >= v) { addW(v); need -= v; if (fb) return; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Balance Scale</h2><p>A maths puzzle game built around a balance scale. In the first six levels, the left pan holds some weights and you add weights of 1, 2, 5 and 10 to the right pan until the scale is perfectly level. Using fewer weights earns a bonus. In the last six levels, the scale is already balanced, but some of the weights are purple mystery boxes. You work out how much each box weighs, from simple ones like ? = 7 up to puzzles like 3 boxes + 4 = 19. That's exactly how algebra works: an equation is just a balanced scale. Solve faster for more points.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a weight</td><td>Add it to the right pan</td></tr><tr><td>Tap a weight on the pan</td><td>Take it off</td></tr><tr><td>1 – 4</td><td>Add a weight / choose an answer</td></tr><tr><td>Backspace</td><td>Remove the last weight</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with the biggest weight that fits, then fill in with smaller ones.</li><li>Fewer weights means a bonus: two 5s are worse than one 10.</li><li>For mystery boxes, take away the normal weight from both sides first, then share what's left between the boxes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Balance Scale</h3><p>Balance Scale is about <b>equality</b>. A balance scale is level only when both sides weigh exactly the same, which is what the = sign means in maths.</p><p>To balance with few weights, work from big to small: use as many 10s as fit, then 5s, then 2s, then 1s. It's the same trick as giving change with the fewest coins.</p><p>Mystery boxes are <b>equations</b>. If 2 boxes and a 3 balance 11, take the 3 away from both sides: 2 boxes balance 8, so each box is 4.</p><p>Whatever you do to one side of a balanced scale, you must do to the other side, and it stays balanced. That one idea is the heart of algebra.</p><p>See how scales explain algebra in <a href="/articles/algebra-is-a-balance-scale">algebra is just a balance scale</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/MakeTen/maketen">Make Ten</a><a href="/FractionPizza/fractionpizza">Fraction Pizza</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

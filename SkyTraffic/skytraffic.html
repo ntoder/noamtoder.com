@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sky Traffic: an air traffic control game. Draw a path from each plane to the runway of its colour, and keep the planes apart as the sky gets busier. Free in your browser, great on touch screens.">
+    <title>Sky Traffic · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Sky <span>Traffic</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Landed</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Sky Traffic</h2>
+                <p id="startText">Planes and helicopters fly in from every side. Drag from each one to draw its path to the runway or helipad of the same colour. Planes must land from the arrow end of the runway. If two aircraft touch, it's game over!</p>
+                <button class="btn" id="startBtn">✈️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Too close!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Try again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag from a plane to its runway. Red circles mean two aircraft are getting too close.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sky Traffic: draw a path from each plane to the runway of its colour. Don't let any two planes touch.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "skytrafficBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const RW = [{ c: "#ff4d5e", x: 170, y: 250, a: 0 }, { c: "#3d8bff", x: 330, y: 380, a: 0 }, { c: "#ffb02e", x: 300, y: 160, a: Math.PI / 2, heli: true }];
+        const entry = (r) => r.heli ? { x: r.x, y: r.y } : { x: r.x - Math.cos(r.a) * 60, y: r.y - Math.sin(r.a) * 60 };
+        let state = "ready", planes = [], landed = 0, spawnT = 0, t = 0, drag = null, crash = null, pops = [], nid = 0, clouds;
+        Kit.stat("best", Kit.best(BEST));
+        function spawn() {
+            const types = landed < 4 ? [0, 1] : [0, 1, 2];
+            const k = types[Math.floor(Math.random() * types.length)];
+            let p, tries = 0; do { const side = Math.floor(Math.random() * 4); p = side === 0 ? { x: Math.random() * W, y: -20 } : side === 1 ? { x: W + 20, y: Math.random() * H } : side === 2 ? { x: Math.random() * W, y: H + 20 } : { x: -20, y: Math.random() * H }; } while (tries++ < 20 && planes.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 140));
+            const tx = W / 2 + (Math.random() - 0.5) * 300, ty = H / 2 + (Math.random() - 0.5) * 300;
+            const fast = landed > 8 && k !== 2 && Math.random() < 0.3;
+            planes.push({ id: nid++, k, x: p.x, y: p.y, a: Math.atan2(ty - p.y, tx - p.x), sp: k === 2 ? 22 : fast ? 42 : 30, path: [], land: 0, fast, inT: 0 });
+        }
+        function start() { planes = []; landed = 0; spawnT = 1; crash = null; drag = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); spawn(); }
+        function update(dt) {
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            if (state !== "play") return;
+            spawnT -= dt; if (spawnT <= 0) { spawn(); spawnT = Math.max(2.8, 6 - landed * 0.14) * (0.8 + Math.random() * 0.4); }
+            for (const p of planes) {
+                if (p.land) { p.land += dt; continue; }
+                p.inT += dt;
+                if (p.path.length) { const q = p.path[0], d = Math.hypot(q.x - p.x, q.y - p.y); if (d < 6) p.path.shift(); else { let da = Math.atan2(q.y - p.y, q.x - p.x) - p.a; da = Math.atan2(Math.sin(da), Math.cos(da)); p.a += Math.max(-4 * dt, Math.min(4 * dt, da)); } }
+                p.x += Math.cos(p.a) * p.sp * dt; p.y += Math.sin(p.a) * p.sp * dt;
+                if (p.inT > 2) { if ((p.x < 10 && Math.cos(p.a) < 0) || (p.x > W - 10 && Math.cos(p.a) > 0)) { p.a = Math.PI - p.a; p.path = []; } if ((p.y < 10 && Math.sin(p.a) < 0) || (p.y > H - 10 && Math.sin(p.a) > 0)) { p.a = -p.a; p.path = []; } }
+                const r = RW[p.k], e = entry(r);
+                if (Math.hypot(e.x - p.x, e.y - p.y) < (r.heli ? 16 : 14)) {
+                    let ok = true; if (!r.heli) { let da = p.a - r.a; da = Math.atan2(Math.sin(da), Math.cos(da)); ok = Math.abs(da) < 1.1; }
+                    if (ok) { p.land = 0.001; p.path = []; if (!r.heli) p.a = r.a; landed++; Kit.stat("score", landed); beep(880, 0.08, "triangle", 0.05); setTimeout(() => beep(1320, 0.1, "triangle", 0.05), 90); pops.push({ x: p.x, y: p.y - 10, s: "+1", a: 1 }); }
+                }
+            }
+            for (const p of planes) if (p.land) { const r = RW[p.k]; if (!r.heli) { p.x += Math.cos(r.a) * 50 * dt; p.y += Math.sin(r.a) * 50 * dt; } }
+            planes = planes.filter((p) => p.land < 1.6);
+            const air = planes.filter((p) => !p.land);
+            for (let i = 0; i < air.length; i++) for (let j = i + 1; j < air.length; j++) { const a = air[i], b = air[j]; if (Math.hypot(a.x - b.x, a.y - b.y) < 28) { crash = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; gameOver(); return; } }
+        }
+        function gameOver() { state = "over"; beep(110, 0.5, "sawtooth", 0.06); Kit.save(landed); Kit.setBest(BEST, landed); setTimeout(() => { $("overText").innerHTML = `${TT("Two aircraft got too close! You landed", "שני כלי טיס התקרבו מדי! הנחתתם")} ${landed} ✈️`; Kit.show("over"); }, 1300); }
+        function plane(p) {
+            const r = RW[p.k], sc = p.land ? Math.max(0.3, 1 - p.land * 0.45) : 1;
+            ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.scale(sc * 1.35, sc * 1.35); ctx.fillStyle = r.c; ctx.strokeStyle = "#1a2030"; ctx.lineWidth = 1.5;
+            if (r.heli) { ctx.beginPath(); ctx.ellipse(0, 0, 10, 7, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillRect(-20, -2, 12, 4); ctx.save(); ctx.rotate(t * 20); ctx.fillStyle = "#1a2030aa"; ctx.fillRect(-16, -1.5, 32, 3); ctx.restore(); }
+            else { ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(4, -3); ctx.lineTo(2, -14); ctx.lineTo(-3, -14); ctx.lineTo(-3, -3); ctx.lineTo(-11, -3); ctx.lineTo(-14, -8); ctx.lineTo(-16, -8); ctx.lineTo(-14, 0); ctx.lineTo(-16, 8); ctx.lineTo(-14, 8); ctx.lineTo(-11, 3); ctx.lineTo(-3, 3); ctx.lineTo(-3, 14); ctx.lineTo(2, 14); ctx.lineTo(4, 3); ctx.closePath(); ctx.fill(); ctx.stroke(); if (p.fast) { ctx.fillStyle = "#fff"; ctx.fillRect(-2, -1, 6, 2); } }
+            ctx.restore();
+        }
+        function draw() {
+            ctx.fillStyle = "#5fae5a"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#6bbd64"; for (let i = 0; i < 12; i++) ctx.fillRect((i * 97) % W, (i * 151) % H, 70, 50);
+            ctx.fillStyle = "#4e8fd6"; ctx.beginPath(); ctx.ellipse(W - 90, H - 80, 80, 50, 0.3, 0, 7); ctx.fill();
+            for (const r of RW) {
+                if (r.heli) { ctx.fillStyle = "#2b2f3a"; ctx.beginPath(); ctx.arc(r.x, r.y, 26, 0, 7); ctx.fill(); ctx.strokeStyle = r.c; ctx.lineWidth = 4; ctx.stroke(); Kit.text(ctx, "H", r.x, r.y, 24, r.c); continue; }
+                ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.a); ctx.fillStyle = "#2b2f3a"; ctx.fillRect(-60, -14, 170, 28); ctx.fillStyle = "#fff"; for (let i = 0; i < 6; i++) ctx.fillRect(-30 + i * 22, -1.5, 12, 3);
+                ctx.fillStyle = r.c; ctx.fillRect(-60, -14, 10, 28); ctx.beginPath(); ctx.moveTo(-74, -10); ctx.lineTo(-64, 0); ctx.lineTo(-74, 10); ctx.fill(); ctx.restore();
+            }
+            for (const p of planes) if (p.path.length && !p.land) { ctx.strokeStyle = RW[p.k].c + "cc"; ctx.setLineDash([6, 6]); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(p.x, p.y); for (const q of p.path) ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.setLineDash([]); }
+            const air = planes.filter((p) => !p.land);
+            for (let i = 0; i < air.length; i++) for (let j = i + 1; j < air.length; j++) { const a = air[i], b = air[j]; if (Math.hypot(a.x - b.x, a.y - b.y) < 70) for (const q of [a, b]) { ctx.strokeStyle = `rgba(255,60,60,${0.5 + 0.5 * Math.sin(t * 14)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(q.x, q.y, 28, 0, 7); ctx.stroke(); } }
+            for (const p of planes) { ctx.fillStyle = "#0003"; ctx.beginPath(); ctx.ellipse(p.x + 6, p.y + 8, 10, 6, 0, 0, 7); ctx.fill(); plane(p); }
+            for (const p of planes) if (!p.land && (p.x < 0 || p.x > W || p.y < 0 || p.y > H)) { const x = Math.max(12, Math.min(W - 12, p.x)), y = Math.max(12, Math.min(H - 12, p.y)); ctx.fillStyle = RW[p.k].c; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); }
+            for (const c of clouds) { c.x = (c.x + 0.15 + W + 200) % (W + 200); ctx.fillStyle = "#ffffff55"; ctx.beginPath(); ctx.ellipse(c.x - 100, c.y, c.w, c.w * 0.4, 0, 0, 7); ctx.fill(); }
+            if (crash) { ctx.fillStyle = "#ff3030aa"; ctx.beginPath(); ctx.arc(crash.x, crash.y, 30 + Math.sin(t * 20) * 6, 0, 7); ctx.fill(); Kit.text(ctx, "💥", crash.x, crash.y, 40); }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, p.a); Kit.text(ctx, p.s, p.x, p.y, 22, "#fff"); } ctx.globalAlpha = 1;
+            Kit.text(ctx, `✈️ ${landed}`, 16, 22, 20, "#fff", "left");
+            if (state === "play" && landed < 2 && planes.length && !planes.some((p) => p.path.length)) Kit.text(ctx, TT("Drag from a plane to its runway of the same colour", "גררו ממטוס אל המסלול בצבע שלו"), W / 2, H - 20, 15, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const m = Kit.point(cv, e); let best = null, bd = 34; for (const p of planes) { if (p.land) continue; const d = Math.hypot(p.x - m.x, p.y - m.y); if (d < bd) { bd = d; best = p; } } if (best) { drag = best; best.path = []; cv.setPointerCapture(e.pointerId); e.preventDefault(); } });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const m = Kit.point(cv, e), last = drag.path[drag.path.length - 1] || drag; if (Math.hypot(m.x - last.x, m.y - last.y) > 8) drag.path.push({ x: m.x, y: m.y }); const r = RW[drag.k], en = entry(r); if (Math.hypot(m.x - en.x, m.y - en.y) < 22) { drag.path.push({ x: en.x, y: en.y }); if (!r.heli) drag.path.push({ x: en.x + Math.cos(r.a) * 40, y: en.y + Math.sin(r.a) * 40 }); drag = null; } });
+        addEventListener("pointerup", () => (drag = null));
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        clouds = Array.from({ length: 4 }, (_, i) => ({ x: i * 200, y: 80 + i * 130, w: 60 + i * 10 }));
+        planes = [{ id: -1, k: 0, x: 90, y: 120, a: 0.6, sp: 0, path: [], land: 0 }, { id: -2, k: 1, x: 480, y: 220, a: 2.4, sp: 0, path: [], land: 0 }, { id: -3, k: 2, x: 120, y: 470, a: -0.6, sp: 0, path: [], land: 0 }];
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.st = { get s() { return { state, landed, planes: planes.length }; }, start, auto() { for (const p of planes) if (!p.land && !p.path.length && p.inT > 0.5) { const r = RW[p.k], en = entry(r); const pre = r.heli ? [] : [{ x: en.x - Math.cos(r.a) * 50, y: en.y - Math.sin(r.a) * 50 }]; p.path = [...pre, en, ...(r.heli ? [] : [{ x: en.x + 40, y: en.y }])]; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Sky Traffic</h2><p>An air traffic control game you play with your finger. Red and blue planes need to land on the runway of their colour, and from the fourth landing, yellow helicopters start arriving for the helipad. Drag from an aircraft to draw its route, and it will follow your line. Planes have to come in from the arrow end of the runway, just like real planes landing into the wind. Aircraft without a route fly straight and turn back at the edge of the screen. The sky gets busier with every landing, and later some faster jets join in. Your score is the number of safe landings before two aircraft get too close.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag from a plane</td><td>Draw its path</td></tr><tr><td>Drag again</td><td>Change the path</td></tr><tr><td>Space</td><td>Start</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Draw curved paths that line planes up with the arrow before they reach the runway.</li><li>When you see red circles, redraw one plane's path to go around the other.</li><li>Helicopters land from any direction, so they're good to keep waiting while you deal with planes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Sky Traffic</h3><p>Sky Traffic is about <b>planning ahead</b>. The aircraft are slow, but there are many of them, and every path you draw needs to stay clear of the others.</p><p>A plane only lands if it arrives at the arrow end of its runway, moving along the runway. If you drag to the arrow, the game adds the final straight approach for you.</p><p>Keep a waiting area. If too many planes arrive at once, send one on a big loop around the edge of the screen while the others land.</p><p>Fast jets have a white stripe and move almost half again as quickly. Give them their path first.</p><p>Find out how real controllers keep the sky safe in <a href="/articles/how-air-traffic-control-works">how air traffic control works</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/ParkingPro/parkingpro">Parking Pro</a><a href="/PaperPlane/paperplane">Paper Plane</a><a href="/TrafficJam/trafficjam">Traffic Jam</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

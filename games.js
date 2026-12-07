@@ -160,6 +160,16 @@ export const GAMES = {
     fireflyforest: { name: "Firefly Forest", path: "/FireflyForest/fireflyforest", img: "/thumbs/fireflyforest.png", tags: ["arcade", "kids"], desc: "Tap the fireflies while they glow to fill your jar before the night ends!", isNew: true },
     notereader: { name: "Note Reader", path: "/NoteReader/notereader", img: "/thumbs/notereader.png", tags: ["brain", "kids"], desc: "Notes slide along the staff. Name each one on the piano before it reaches the clef!", isNew: true },
     clockmaster: { name: "Clock Master", path: "/ClockMaster/clockmaster", img: "/thumbs/clockmaster.png", tags: ["brain", "kids"], desc: "Read the clock and pick the right time, from o'clock up to any minute!", isNew: true },
+    skytraffic: { name: "Sky Traffic", path: "/SkyTraffic/skytraffic", img: "/thumbs/skytraffic.png", tags: ["arcade", "brain"], desc: "Be the air traffic controller: draw paths to land every plane on the right runway!", isNew: true },
+    hexgame: { name: "Hex", path: "/HexGame/hexgame", img: "/thumbs/hexgame.png", tags: ["2p", "brain"], desc: "A clever board game of connections: join your two sides before the other player joins theirs.", isNew: true },
+    colormixer: { name: "Color Mixer", path: "/ColorMixer/colormixer", img: "/thumbs/colormixer.png", tags: ["creative", "kids", "brain"], desc: "Mix drops of paint to match the target colour. Yellow and blue make green!", isNew: true },
+    firerescue: { name: "Fire Rescue", path: "/FireRescue/firerescue", img: "/thumbs/firerescue.png", tags: ["arcade", "kids"], desc: "Move the firefighters' trampoline so everyone bounces safely to the ambulance!", isNew: true },
+    fractionpizza: { name: "Fraction Pizza", path: "/FractionPizza/fractionpizza", img: "/thumbs/fractionpizza.png", tags: ["brain", "kids"], desc: "Customers order a fraction of a pizza. Top the right slices and serve before they leave!", isNew: true },
+    ufobeam: { name: "UFO Beam", path: "/UFOBeam/ufobeam", img: "/thumbs/ufobeam.png", tags: ["arcade", "kids"], desc: "Fly your flying saucer over the farm and beam up as many animals as you can in 60 seconds!", isNew: true },
+    balancescale: { name: "Balance Scale", path: "/BalanceScale/balancescale", img: "/thumbs/balancescale.png", tags: ["brain", "kids"], desc: "Add weights to balance the scale, then work out how heavy the mystery boxes are!", isNew: true },
+    pyramid: { name: "Pyramid Solitaire", path: "/Pyramid/pyramid", img: "/thumbs/pyramid.png", tags: ["cards", "brain"], desc: "Remove pairs of cards that add up to 13 and clear the whole pyramid!", isNew: true },
+    frogpond: { name: "Frog Pond", path: "/FrogPond/frogpond", img: "/thumbs/frogpond.png", tags: ["arcade", "kids"], desc: "Hop across a never-ending river on drifting lily pads and logs. Time every jump!", isNew: true },
+    trainswitch: { name: "Train Switch", path: "/TrainSwitch/trainswitch", img: "/thumbs/trainswitch.png", tags: ["brain", "arcade", "kids"], desc: "Flip the track switches to send every coloured train to its matching station!", isNew: true },
 };
 
 // Games that only count plays (no score)

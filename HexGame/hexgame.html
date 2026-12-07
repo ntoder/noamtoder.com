@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play Hex, the classic connection board game, free in your browser. Red joins top to bottom, Blue joins left to right, and there are never any draws. Play the computer or a friend.">
+    <title>Hex · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1><span>Hex</span></h1>
+        <div class="stats"><div class="stat"><b id="turn">Red</b><small>Turn</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="720" height="470"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Hex</h2>
+                <p id="startText">Take turns colouring one hexagon each. Red wants a chain of red hexagons from the top edge to the bottom edge. Blue wants a chain from left to right. Only one of you can make it, so block while you build!</p>
+                <button class="btn" id="startBtn">🤖 vs Computer</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Connected!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a hexagon to colour it. You are Red against the computer: join the red top and bottom edges.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Hex: Red joins top to bottom, Blue joins left to right. Someone always wins: there are no draws.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "hexgameBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let N = 9, S, HW, X0, Y0;
+        function layout() { N = Math.min(innerWidth, innerHeight) < 620 ? 7 : 9; S = Math.min((W - 40) / ((N + (N - 1) / 2) * Math.sqrt(3)), (H - 60) / ((N - 1) * 1.5 + 2)); HW = Math.sqrt(3) * S; X0 = (W - (N + (N - 1) / 2) * HW) / 2 + HW / 2; Y0 = 10 + S; }
+        layout();
+        const RED = 1, BLUE = 2, COL = { 1: "#ff4d5e", 2: "#3d8bff" };
+        let board, turn, state = "ready", mode = "cpu", moves = 0, last = null, winPath = null, thinking = false, hover = null, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const cx = (r, c) => X0 + c * HW + r * HW / 2, cy = (r, c) => Y0 + r * S * 1.5;
+        const NB = [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]];
+        function dist(b, who) {
+            // fewest empty cells still needed to connect `who`'s two sides (0-1 BFS / Dijkstra on a tiny board)
+            const INF = 1e9, d = new Array(N * N).fill(INF), q = [];
+            for (let i = 0; i < N; i++) { const [r, c] = who === RED ? [0, i] : [i, 0], v = b[r * N + c]; if (v === 3 - who) continue; const w = v === who ? 0 : 1; if (w < d[r * N + c]) { d[r * N + c] = w; q.push(r * N + c); } }
+            while (q.length) { let bi = 0; for (let i = 1; i < q.length; i++) if (d[q[i]] < d[q[bi]]) bi = i; const u = q.splice(bi, 1)[0], r = Math.floor(u / N), c = u % N;
+                for (const [dr, dc] of NB) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= N || cc >= N) continue; const v = b[rr * N + cc]; if (v === 3 - who) continue; const nd = d[u] + (v === who ? 0 : 1); if (nd < d[rr * N + cc]) { d[rr * N + cc] = nd; q.push(rr * N + cc); } } }
+            let m = INF; for (let i = 0; i < N; i++) { const k = who === RED ? (N - 1) * N + i : i * N + N - 1; m = Math.min(m, d[k]); } return m;
+        }
+        function winner(b) {
+            for (const who of [RED, BLUE]) { const seen = new Set(), st = []; const prev = new Map();
+                for (let i = 0; i < N; i++) { const k = who === RED ? i : i * N; if (b[k] === who) { st.push(k); seen.add(k); } }
+                while (st.length) { const u = st.pop(), r = Math.floor(u / N), c = u % N; if ((who === RED && r === N - 1) || (who === BLUE && c === N - 1)) { const path = [u]; let p = u; while (prev.has(p)) { p = prev.get(p); path.push(p); } return { who, path }; }
+                    for (const [dr, dc] of NB) { const rr = r + dr, cc = c + dc, k = rr * N + cc; if (rr < 0 || cc < 0 || rr >= N || cc >= N || seen.has(k) || b[k] !== who) continue; seen.add(k); prev.set(k, u); st.push(k); } } }
+            return null;
+        }
+        function aiMove() {
+            const me = BLUE, op = RED; let best = -1e9, bk = -1;
+            for (let k = 0; k < N * N; k++) { if (board[k]) continue; board[k] = me; const myd = dist(board, me); let sc; if (myd === 0) sc = 1e6; else { const od = dist(board, op); sc = od * 1.1 - myd; board[k] = op; const od2 = dist(board, op); sc += (od - od2) * 0.6; }
+                board[k] = 0; const r = Math.floor(k / N), c = k % N; sc -= (Math.abs(r - (N - 1) / 2) + Math.abs(c - (N - 1) / 2)) * 0.03; sc += Math.random() * 0.15; if (sc > best) { best = sc; bk = k; } }
+            return bk;
+        }
+        function place(k) {
+            board[k] = turn; last = k; moves++; beep(turn === RED ? 520 : 660, 0.06, "triangle", 0.05);
+            const w = winner(board); if (w) return finish(w);
+            turn = 3 - turn; Kit.stat("turn", turn === RED ? TT("Red", "אדום") : TT("Blue", "כחול"));
+            if (mode === "cpu" && turn === BLUE) { thinking = true; setTimeout(() => { thinking = false; if (state === "play") place(aiMove()); }, 350); }
+        }
+        function finish(w) {
+            state = "done"; winPath = w.path; const you = mode === "2p" || w.who === RED;
+            tune(you ? [523, 659, 784, 1047] : [392, 330, 262], 0.1, "triangle", 0.05);
+            if (mode === "cpu" && w.who === RED) { const redMoves = Math.ceil(moves / 2), sc = Math.max(10, 60 - redMoves); Kit.save(sc); Kit.setBest(BEST, sc); }
+            setTimeout(() => { $("overText").innerHTML = mode === "2p" ? (w.who === RED ? TT("Red wins! 🔴", "אדום ניצח! 🔴") : TT("Blue wins! 🔵", "כחול ניצח! 🔵")) : w.who === RED ? `${TT("You connected top to bottom in", "חיברתם למעלה ולמטה ב־")} ${Math.ceil(moves / 2)} ${TT("moves!", "מהלכים!")} 🏆` : TT("The computer connected its sides. Try again!", "המחשב חיבר את הצדדים שלו. נסו שוב!"); Kit.show("over"); }, 1400);
+        }
+        function start() { layout(); board = new Array(N * N).fill(0); turn = RED; moves = 0; last = null; winPath = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("turn", TT("Red", "אדום")); }
+        function hexPath(x, y, s) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); } ctx.closePath(); }
+        function draw() {
+            ctx.fillStyle = "#151a2e"; ctx.fillRect(0, 0, W, H);
+            const b = board || new Array(N * N).fill(0);
+            // coloured borders
+            const edge = (pts, col) => { ctx.strokeStyle = col; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.beginPath(); pts.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.stroke(); };
+            edge([[cx(0, 0) - HW / 2, cy(0, 0) - S], [cx(0, N - 1) + HW / 2, cy(0, N - 1) - S]], COL[RED]);
+            edge([[cx(N - 1, 0) - HW / 2, cy(N - 1, 0) + S], [cx(N - 1, N - 1) + HW / 2, cy(N - 1, N - 1) + S]], COL[RED]);
+            edge([[cx(0, 0) - HW / 2 - 4, cy(0, 0) - S / 2], [cx(N - 1, 0) - HW / 2 - 4, cy(N - 1, 0) + S / 2]], COL[BLUE]);
+            edge([[cx(0, N - 1) + HW / 2 + 4, cy(0, N - 1) - S / 2], [cx(N - 1, N - 1) + HW / 2 + 4, cy(N - 1, N - 1) + S / 2]], COL[BLUE]);
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const k = r * N + c, x = cx(r, c), y = cy(r, c), v = b[k];
+                hexPath(x, y, S - 1.5); ctx.fillStyle = v ? COL[v] : hover === k && state === "play" ? "#3a4270" : "#262d4a"; ctx.fill(); ctx.strokeStyle = "#0e1222"; ctx.lineWidth = 2; ctx.stroke();
+                if (v) { ctx.fillStyle = "#ffffff33"; ctx.beginPath(); ctx.arc(x - 5, y - 6, 7, 0, 7); ctx.fill(); }
+                if (k === last) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; hexPath(x, y, S * 0.5); ctx.stroke(); } }
+            if (winPath) { ctx.strokeStyle = `rgba(255,255,255,${0.6 + 0.4 * Math.sin(t * 6)})`; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); for (const k of winPath) ctx.lineTo(cx(Math.floor(k / N), k % N), cy(Math.floor(k / N), k % N)); ctx.stroke(); }
+            if (state === "play") Kit.text(ctx, thinking ? TT("Computer is thinking…", "המחשב חושב…") : mode === "2p" ? (turn === RED ? TT("Red's turn: join top and bottom", "תור האדום: חברו למעלה ולמטה") : TT("Blue's turn: join left and right", "תור הכחול: חברו שמאל וימין")) : TT("You are Red: join the top and bottom edges", "אתם האדום: חברו את הקצה העליון והתחתון"), W / 2, H - 16, 15, turn === RED ? "#ff9aa4" : "#9cc4ff");
+        }
+        function cellAt(x, y) { let bk = -1, bd = S * 0.95; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const d = Math.hypot(cx(r, c) - x, cy(r, c) - y); if (d < bd) { bd = d; bk = r * N + c; } } return bk; }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || thinking || (mode === "cpu" && turn !== RED)) return; const p = Kit.point(cv, e), k = cellAt(p.x, p.y); if (k >= 0 && !board[k]) place(k); });
+        cv.addEventListener("pointermove", (e) => { const p = Kit.point(cv, e); hover = cellAt(p.x, p.y); });
+        const two = document.createElement("button"); two.className = "btn ghost"; two.textContent = "👥 2 Players"; two.style.marginInlineStart = "8px"; $("startBtn").after(two);
+        two.onclick = () => { mode = "2p"; start(); }; $("startBtn").onclick = () => { mode = "cpu"; start(); }; $("againBtn").onclick = start;
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") { mode = "cpu"; start(); } });
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.hx = { get s() { return { state, moves, turn, mode }; }, start, place, aiMove, dist: () => [dist(board, RED), dist(board, BLUE)], board: () => board, async selfplay() { mode = "cpu"; start(); while (state === "play") { if (turn === RED && !thinking) { board.forEach(() => 0); const k = aiMoveFor(); place(k); } await new Promise((r) => setTimeout(r, 400)); } return winner(board); } };
+        function aiMoveFor() { // red random-ish player for tests
+            const empt = board.map((v, k) => (v ? -1 : k)).filter((k) => k >= 0); return empt[Math.floor(Math.random() * empt.length)]; }
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Hex</h2><p>Hex is a two-player board game played on a diamond-shaped board of hexagons, invented in the 1940s by the Danish mathematician Piet Hein and, separately, by the American mathematician John Nash. The rules take ten seconds to learn: take turns colouring an empty hexagon, and try to make an unbroken chain between your two sides. Red joins the top and bottom, Blue joins the left and right. Because the two chains must cross, one of them always blocks the other, so a game of Hex can never end in a draw. This version uses a 9 by 9 board, or 7 by 7 on small phone screens. Play the computer as Red, or play a friend on the same screen.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a hexagon</td><td>Colour it</td></tr><tr><td>Space</td><td>Start vs the computer</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The centre of the board is powerful: a hexagon there is close to every edge.</li><li>Two of your hexagons with two empty cells between them are a 'bridge'. If the opponent fills one gap, fill the other.</li><li>Blocking from far away works better than blocking right next to the opponent's chain.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Hex</h3><p>Hex is about <b>connections</b>. Every hexagon touches six neighbours, which makes chains surprisingly flexible and hard to cut.</p><p>Learn the <b>bridge</b>. Place two of your hexagons diagonally so there are two empty cells between them that touch both. Your opponent can't cut that link: if they take one cell, you take the other.</p><p>Build ahead with bridges instead of placing hexagons in a solid line. You cover twice the distance with the same number of moves.</p><p>Don't block too close. If the opponent's chain is heading for an edge, place a blocker a few rows ahead. Right next to it, they can just step around.</p><p>Why can Hex never end in a draw? Read <a href="/articles/why-hex-never-ends-in-a-draw">why Hex never ends in a draw</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FiveInARow/fiveinarow">Five in a Row</a><a href="/Reversi/reversi">Reversi</a><a href="/DotsBoxes/dotsboxes">Dots and Boxes</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

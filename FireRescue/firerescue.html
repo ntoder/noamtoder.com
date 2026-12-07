@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Fire Rescue: a fast reflex game. People jump from a burning building, and you move the firefighters&#x27; trampoline so each one bounces three times into the ambulance. Free in your browser.">
+    <title>Fire Rescue · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Fire <span>Rescue</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Rescued</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Fire Rescue</h2>
+                <p id="startText">People are jumping out of the burning building! Move the firefighters and their trampoline under each person. Every jumper needs three bounces to reach the ambulance. Miss three people and the game is over.</p>
+                <button class="btn" id="startBtn">🚒 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Shift over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap one of the three landing spots, or use ← → (or 1 2 3) to move the trampoline.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Fire Rescue: people jump from the burning building. Move the trampoline so each one bounces three times into the ambulance.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "firerescueBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const X = [96, 200, 340, 480, 600], GY = H - 70, WIN_Y = [120, 190, 260];
+        let state = "ready", lane = 1, tx = X[2], jumpers = [], clock = 0, nextT = 0, saved = 0, lives = 3, segT = 2, t = 0, pops = [], splats = [], flames = Kit.particles(), wobble = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function start() { jumpers = []; clock = 0; nextT = 1; saved = 0; lives = 3; segT = 1.9; lane = 1; tx = X[2]; splats = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        function canSpawn(s) { for (const j of jumpers) for (let a = 1; a <= 3; a++) for (let b = 1; b <= 3; b++) if (a !== b && Math.abs(s + a * segT - (j.t0 + b * j.T)) < 0.5) return false; for (const j of jumpers) if (Math.abs(s - j.t0) < 0.6) return false; return true; }
+        function update(dt) {
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0); flames.update(dt); wobble = Math.max(0, wobble - dt * 4);
+            if (Math.random() < 0.6) flames.burst(20 + Math.random() * 70, 70 + Math.random() * 220, Math.random() < 0.5 ? "#ff8a2e" : "#ffd23d", 1, 1.2);
+            tx += (X[lane + 1] - tx) * Math.min(1, dt * 18);
+            if (state !== "play") return;
+            clock += dt;
+            if (clock >= nextT) { if (canSpawn(clock)) { jumpers.push({ t0: clock, T: segT, seg: 0, wy: WIN_Y[Math.floor(Math.random() * 3)], c: ["#ff7aa8", "#7ad0ff", "#ffd27a", "#9cff7a", "#c49cff"][Math.floor(Math.random() * 5)] }); nextT = clock + Math.max(1.1, 3.2 - saved * 0.06) * (0.8 + Math.random() * 0.5); segT = Math.max(1.15, 1.9 - saved * 0.018); } else nextT = clock + 0.1; }
+            for (const j of jumpers) {
+                const seg = Math.floor((clock - j.t0) / j.T);
+                if (seg > j.seg) { // reached the end of segment j.seg
+                    if (j.seg <= 2) { if (lane === j.seg) { j.seg = seg; wobble = 1; beep(420 + j.seg * 140, 0.08, "triangle", 0.05); } else { j.dead = true; splats.push({ x: X[j.seg + 1], a: 2.2 }); lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); beep(120, 0.3, "sawtooth", 0.05); if (lives <= 0) return over(); } }
+                    else { j.dead = true; saved++; Kit.stat("score", saved); tune([659, 784, 1047], 0.06, "triangle", 0.05); pops.push({ x: X[4], y: GY - 70, s: "+1 🚑", a: 1.2 }); }
+                }
+            }
+            jumpers = jumpers.filter((j) => !j.dead);
+            for (const s of splats) s.a -= dt; splats = splats.filter((s) => s.a > 0);
+        }
+        function over() { state = "over"; Kit.save(saved); Kit.setBest(BEST, saved); setTimeout(() => { $("overText").innerHTML = `${TT("You rescued", "הצלתם")} ${saved} ${TT("people!", "אנשים!")} 🚒`; Kit.show("over"); }, 900); }
+        function jPos(j) {
+            const f = Math.min(1, ((clock - j.t0) / j.T) - j.seg), s = j.seg;
+            const x0 = X[s], x1 = X[s + 1], y0 = s === 0 ? j.wy : GY - 20, y1 = s === 3 ? GY - 40 : GY - 20, peak = Math.min(y0, y1) - (s === 0 ? 40 : 150);
+            const x = x0 + (x1 - x0) * f, a = y0, b = 4 * peak - 3 * y0 - y1, c = y1 - a - b; // quadratic through y0 → peak → y1
+            return { x, y: a + b * f + c * f * f, r: f * 9 + s * 3 };
+        }
+        function person(x, y, rot, c) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = c; Kit.rr(ctx, -7, -6, 14, 18, 5); ctx.fill(); ctx.fillStyle = "#ffd9b0"; ctx.beginPath(); ctx.arc(0, -13, 7, 0, 7); ctx.fill(); ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(-14, -10); ctx.moveTo(6, -2); ctx.lineTo(14, -10); ctx.moveTo(-4, 12); ctx.lineTo(-7, 20); ctx.moveTo(4, 12); ctx.lineTo(7, 20); ctx.stroke(); ctx.restore(); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2a1a3e"); g.addColorStop(1, "#6a3a4a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#3a3048"; ctx.fillRect(560, 90, 60, GY - 90); ctx.fillRect(470, 150, 50, GY - 150);
+            ctx.fillStyle = "#5a4a40"; ctx.fillRect(0, 60, 96, GY - 60); for (const wy of WIN_Y) { ctx.fillStyle = "#ffb03d"; ctx.fillRect(56, wy - 22, 34, 34); ctx.fillStyle = "#3a2010"; ctx.fillRect(56, wy - 22, 34, 4); }
+            for (const wy of WIN_Y) for (let k = 0; k < 3; k++) { const fx = 62 + k * 11, h = 18 + Math.sin(t * 9 + k * 2 + wy) * 6; ctx.fillStyle = k % 2 ? "#ffd23d" : "#ff6a2e"; ctx.beginPath(); ctx.moveTo(fx - 7, wy - 18); ctx.quadraticCurveTo(fx, wy - 18 - h * 1.6, fx + 7, wy - 18); ctx.fill(); }
+            ctx.fillStyle = "#00000030"; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(70 + Math.sin(t * 0.7 + i) * 20 + i * 8, 50 - ((t * 20 + i * 30) % 120), 18 + i * 3, 0, 7); ctx.fill(); }
+            flames.draw(ctx);
+            ctx.fillStyle = "#3b3b45"; ctx.fillRect(0, GY, W, H - GY); ctx.fillStyle = "#ffffff22"; for (let x = 120; x < W; x += 60) ctx.fillRect(x, GY + 30, 30, 4);
+            // ambulance
+            const ax = 560; ctx.fillStyle = "#f4f4f8"; Kit.rr(ctx, ax, GY - 54, 76, 48, 6); ctx.fill(); ctx.fillStyle = "#ff3b4a"; ctx.fillRect(ax + 30, GY - 42, 18, 6); ctx.fillRect(ax + 36, GY - 48, 6, 18); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(ax + 16, GY - 4, 9, 0, 7); ctx.arc(ax + 60, GY - 4, 9, 0, 7); ctx.fill(); ctx.fillStyle = Math.sin(t * 10) > 0 ? "#4da3ff" : "#ff4d5e"; ctx.fillRect(ax + 10, GY - 60, 12, 6);
+            // lane markers
+            for (let i = 1; i <= 3; i++) { ctx.fillStyle = lane === i - 1 ? "#ffffff30" : "#ffffff10"; ctx.beginPath(); ctx.ellipse(X[i], GY + 14, 46, 8, 0, 0, 7); ctx.fill(); }
+            // firefighters with trampoline
+            const sag = wobble * 8; ctx.strokeStyle = "#ffd23d"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(tx - 44, GY - 14); ctx.quadraticCurveTo(tx, GY - 14 + sag * 2, tx + 44, GY - 14); ctx.stroke();
+            for (const sd of [-1, 1]) { const fx = tx + sd * 52; ctx.fillStyle = "#c82a2a"; Kit.rr(ctx, fx - 8, GY - 34, 16, 24, 4); ctx.fill(); ctx.fillStyle = "#ffd23d"; ctx.fillRect(fx - 10, GY - 44, 20, 8); ctx.fillStyle = "#ffd9b0"; ctx.beginPath(); ctx.arc(fx, GY - 38, 5, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.fillRect(fx - 7, GY - 10, 5, 10); ctx.fillRect(fx + 2, GY - 10, 5, 10); }
+            for (const j of jumpers) { const p = jPos(j); person(p.x, p.y, p.r, j.c); }
+            for (const s of splats) { ctx.globalAlpha = Math.min(1, s.a); Kit.text(ctx, "😵", s.x, GY - 10, 30); } ctx.globalAlpha = 1;
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 20, "#7cff9a"); } ctx.globalAlpha = 1;
+            Kit.text(ctx, `🚑 ${saved}`, W - 20, 26, 20, "#fff", "right");
+            if (state === "play" && saved < 2) Kit.text(ctx, TT("← → or tap where the person will land", "← → או הקישו איפה שהאדם ינחת"), W / 2 + 40, 30, 15, "#ffe9c0");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); let bi = 0; for (let i = 1; i < 3; i++) if (Math.abs(p.x - X[i + 1]) < Math.abs(p.x - X[bi + 1])) bi = i; lane = bi; });
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Digit1: 0, Digit2: 1, Digit3: 2, Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } if (state !== "play") return; lane = a === "l" ? Math.max(0, lane - 1) : a === "r" ? Math.min(2, lane + 1) : a; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.fr = { get s() { return { state, saved, lives, n: jumpers.length, segT: +segT.toFixed(2) }; }, start, auto() { let best = null, bt = 1e9; for (const j of jumpers) { if (j.seg > 2) continue; const tl = j.t0 + (j.seg + 1) * j.T - clock; if (tl < bt) { bt = tl; best = j; } } if (best) lane = best.seg; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Fire Rescue</h2><p>A rescue game inspired by the classic handheld games of the 1980s. People leap from the windows of a burning building on the left, and your two firefighters hold a trampoline that can stand in one of three spots. Each jumper bounces from spot to spot across the street, and after the third bounce they land in the ambulance. You need to be in the right spot at the right moment, every time. As more people are rescued, they jump more often and fly faster, so you'll be juggling several jumpers at once. Three missed jumpers and the shift is over.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a landing spot</td><td>Move the trampoline there</td></tr><tr><td>← → / A D</td><td>Move one spot</td></tr><tr><td>1 2 3</td><td>Jump to a spot</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Always deal with the person who will land next, not the one who is highest.</li><li>Each jumper lands left, then middle, then right, so you can predict where they will need you.</li><li>When two people are in the air, move as soon as one bounces: the next landing comes quickly.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Fire Rescue</h3><p>Fire Rescue is a <b>juggling</b> game. Every jumper takes the same path, left spot, middle spot, right spot, then the ambulance, so the challenge is keeping track of several at once.</p><p>Look at who is lowest and moving down. That's the next one to land, and the only one you need to worry about right now.</p><p>The game never asks you to be in two places at once: there's always a gap of about half a second between landings. Use it to move.</p><p>On a touch screen, tap the glowing spot on the ground where you want the trampoline. It's quicker than tapping arrows.</p><p>Learn what real firefighters do in <a href="/articles/how-firefighters-work">how firefighters work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FruitCatcher/fruitcatcher">Fruit Catcher</a><a href="/KeepyUppy/keepyuppy">Keepy Uppy</a><a href="/BalloonPop/balloonpop">Balloon Pop</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

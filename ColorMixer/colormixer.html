@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Color Mixer: a free colour mixing game. Add drops of red, yellow, blue, white and black paint to match each target colour, and learn how paint mixing really works.">
+    <title>Color Mixer · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Color <span>Mixer</span></h1>
+        <div class="stats"><div class="stat"><b id="round">1/8</b><small>Colour</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Color Mixer</h2>
+                <p id="startText">Look at the target colour, then add drops of paint to make the same colour. Red, yellow and blue mix like real paint, white makes colours lighter and black makes them darker. Check your mix to see how close you got!</p>
+                <button class="btn" id="startBtn">🎨 Start mixing</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Masterpiece!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Mix again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the paint pots to add drops. Keyboard: R Y B W K (or 1–5), Backspace to undo, Enter to check.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Color Mixer: add drops of paint to match the target colour. Mixing works like real paint: yellow + blue = green.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "colormixerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PAINTS = [{ k: "r", c: "#e8322c", en: "Red", he: "אדום" }, { k: "y", c: "#ffd21f", en: "Yellow", he: "צהוב" }, { k: "b", c: "#2a5fd8", en: "Blue", he: "כחול" }, { k: "w", c: "#ffffff", en: "White", he: "לבן" }, { k: "k", c: "#1b1b1f", en: "Black", he: "שחור" }];
+        const ROUNDS = 8;
+        let state = "ready", round = 0, total = 0, drops, target, recipe, result = null, t = 0, history = [], splash = [];
+        Kit.stat("best", Kit.best(BEST));
+        // RYB paint cube (Gossett & Chen), blended between its 8 corners
+        const C = { "000": [1, 1, 1], "100": [1, 0, 0], "010": [1, 1, 0], "001": [0.163, 0.373, 0.6], "110": [1, 0.5, 0], "101": [0.5, 0, 0.5], "011": [0, 0.66, 0.2], "111": [0.2, 0.094, 0] };
+        function ryb2rgb(r, y, b) { const out = [0, 0, 0]; for (const [key, v] of Object.entries(C)) { const w = (key[0] === "1" ? r : 1 - r) * (key[1] === "1" ? y : 1 - y) * (key[2] === "1" ? b : 1 - b); for (let i = 0; i < 3; i++) out[i] += v[i] * w; } return out; }
+        function mix(d) {
+            const col = d.r + d.y + d.b, tot = col + d.w + d.k; if (!tot) return null;
+            let rgb = [1, 1, 1]; if (col) { const m = Math.max(d.r, d.y, d.b); rgb = ryb2rgb(d.r / m, d.y / m, d.b / m); }
+            return rgb.map((v) => Math.round(255 * ((v * col + 1 * d.w + 0.08 * d.k) / tot)));
+        }
+        const css = (c) => (c ? `rgb(${c[0]},${c[1]},${c[2]})` : "#00000000");
+        const match = (a, b) => (a && b ? Math.max(0, Math.round(100 - Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2.2)) : 0);
+        function newTarget() {
+            const kinds = round < 2 ? 2 : round < 5 ? 3 : 4, n = round < 2 ? 3 : 5;
+            do { recipe = { r: 0, y: 0, b: 0, w: 0, k: 0 }; const pool = ["r", "y", "b", "w", "k"].sort(() => Math.random() - 0.5).slice(0, kinds); if (round < 2 && pool.includes("k")) continue; for (const p of pool) recipe[p] = 1 + Math.floor(Math.random() * n); target = mix(recipe); } while (!target || Math.max(...target) - Math.min(...target) < 30 && round < 5);
+            drops = { r: 0, y: 0, b: 0, w: 0, k: 0 }; history = []; result = null;
+        }
+        function start() { round = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("round", `1/${ROUNDS}`); newTarget(); }
+        function add(k) { if (state !== "play" || result) return; if (history.length >= 30) return; drops[k]++; history.push(k); beep(300 + history.length * 18, 0.05, "sine", 0.04); splash.push({ c: PAINTS.find((p) => p.k === k).c, a: 1, x: W * 0.72 + (Math.random() - 0.5) * 40, y: 130 + (Math.random() - 0.5) * 40 }); }
+        function undo() { if (result || !history.length) return; drops[history.pop()]--; beep(200, 0.05, "sine", 0.03); }
+        function clear() { if (result) return; drops = { r: 0, y: 0, b: 0, w: 0, k: 0 }; history = []; }
+        function done() {
+            if (state !== "play") return;
+            if (result) { round++; if (round >= ROUNDS) return finish(); Kit.stat("round", `${round + 1}/${ROUNDS}`); newTarget(); return; }
+            if (!history.length) return;
+            const m = match(mix(drops), target); result = m; total += m; Kit.stat("score", total);
+            if (m >= 90) tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); else if (m >= 70) tune([523, 659], 0.08, "triangle", 0.05); else beep(200, 0.2, "triangle", 0.04);
+        }
+        function finish() { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Your colour matching score", "ניקוד התאמת הצבעים שלכם")}: ${total} / ${ROUNDS * 100} 🎨`; Kit.show("over"); }
+        const pot = (i) => ({ x: 30 + i * ((W - 60) / 5), y: 330, w: (W - 60) / 5 - 12, h: 120 });
+        const btns = () => [{ id: "undo", x: 30, y: H - 100, w: 120, h: 64, s: TT("↶ Undo", "↶ ביטול") }, { id: "clear", x: 162, y: H - 100, w: 120, h: 64, s: TT("🗑 Clear", "🗑 ניקוי") }, { id: "done", x: 294, y: H - 100, w: W - 324, h: 64, s: result != null ? (round + 1 >= ROUNDS ? TT("See results ▶", "לתוצאות ▶") : TT("Next colour ▶", "הצבע הבא ▶")) : TT("✓ Check my mix", "✓ בדיקת הערבוב") }];
+        function blob(x, y, r, col, label) {
+            ctx.fillStyle = "#00000022"; ctx.beginPath(); ctx.arc(x + 4, y + 6, r, 0, 7); ctx.fill();
+            ctx.fillStyle = col || "#ffffff10"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = "#ffffff44"; ctx.lineWidth = 3; ctx.stroke();
+            if (!col) Kit.text(ctx, TT("Add paint", "הוסיפו צבע"), x, y, 16, "#ffffff88");
+            Kit.text(ctx, label, x, y + r + 22, 16, "#e9ecf7");
+        }
+        function draw() {
+            ctx.fillStyle = "#2a2440"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready") { const cs = ["#e8322c", "#ffd21f", "#2a5fd8"]; cs.forEach((c, i) => { ctx.globalAlpha = 0.85; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(W / 2 + Math.cos(i * 2.1 + t * 0.4) * 80, H / 2 + Math.sin(i * 2.1 + t * 0.4) * 80, 110, 0, 7); ctx.fill(); }); ctx.globalAlpha = 1; return; }
+            const mine = mix(drops);
+            blob(W * 0.28, 140, 90, css(target), TT("Target", "המטרה")); blob(W * 0.72, 140, 90, mine && css(mine), TT("Your mix", "הערבוב שלכם"));
+            for (const s of splash) { ctx.globalAlpha = s.a; ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(s.x, s.y - (1 - s.a) * 30, 8 * s.a + 2, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+            if (result != null) { ctx.fillStyle = "#0b0d1add"; Kit.rr(ctx, W / 2 - 110, 254, 220, 54, 14); ctx.fill(); Kit.text(ctx, `${result}% ${result >= 95 ? TT("Perfect!", "מושלם!") : result >= 85 ? TT("Great!", "מעולה!") : result >= 70 ? TT("Close", "קרוב") : TT("Not quite", "לא בדיוק")}`, W / 2, 281, 24, result >= 85 ? "#7cff9a" : result >= 70 ? "#ffe14d" : "#ff8a8a"); }
+            PAINTS.forEach((p, i) => { const r = pot(i); ctx.fillStyle = "#3a3358"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 16); ctx.fill();
+                ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + 46, 30, 0, 7); ctx.fill(); ctx.strokeStyle = "#ffffff55"; ctx.lineWidth = 2; ctx.stroke();
+                Kit.text(ctx, TT(p.en, p.he), r.x + r.w / 2, r.y + 92, 14, "#e9ecf7"); if (drops[p.k]) { ctx.fillStyle = "#7c5cff"; ctx.beginPath(); ctx.arc(r.x + r.w - 12, r.y + 14, 14, 0, 7); ctx.fill(); Kit.text(ctx, String(drops[p.k]), r.x + r.w - 12, r.y + 14, 14, "#fff"); }
+                if (result != null && recipe[p.k]) Kit.text(ctx, `${TT("needed", "צריך")} ${recipe[p.k]}`, r.x + r.w / 2, r.y + 110, 12, "#ffe14d"); });
+            for (const b of btns()) { ctx.fillStyle = b.id === "done" ? (history.length || result != null ? "#7c5cff" : "#4a4468") : "#3a3358"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); Kit.text(ctx, b.s, b.x + b.w / 2, b.y + b.h / 2, 18, "#fff"); }
+            Kit.text(ctx, `${TT("Colour", "צבע")} ${round + 1}/${ROUNDS} · ${TT("drops", "טיפות")}: ${history.length}`, W / 2, 470, 14, "#b8b0d8");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e), hit = (r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h; if (state !== "play") return;
+            for (let i = 0; i < 5; i++) if (hit(pot(i))) return add(PAINTS[i].k); for (const b of btns()) if (hit(b)) return b.id === "undo" ? undo() : b.id === "clear" ? clear() : done(); });
+        Kit.onKeys({ KeyR: "r", KeyY: "y", KeyB: "b", KeyW: "w", KeyK: "k", Digit1: "r", Digit2: "y", Digit3: "b", Digit4: "w", Digit5: "k", Backspace: "undo", KeyZ: "undo", Enter: "done", Space: "done" }, (a) => { if (state !== "play") { if (a === "done") start(); return; } if (a === "undo") undo(); else if (a === "done") done(); else add(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; for (const s of splash) s.a -= dt * 1.5; splash = splash.filter((s) => s.a > 0); draw(); }).start();
+        if (window.__test) window.__test.cmx = { get s() { return { state, round, total, result, recipe, drops: { ...drops }, target }; }, start, add, done, mix, solve() { for (const [k, n] of Object.entries(recipe)) for (let i = 0; i < n; i++) add(k); done(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Color Mixer</h2><p>A colour mixing game that works like a real paint palette. Each round shows a target colour that was made from a secret recipe of paint drops. Add drops of red, yellow, blue, white and black until your mix looks the same, then check it to see how close you got, from 0 to 100%. After each check, the game shows the secret recipe, so you learn as you play. Mixing follows the painter's colour wheel: red and yellow make orange, yellow and blue make green, and red and blue make purple. The first colours use two paints, and later ones use up to four. There are eight colours per game, so the best possible score is 800.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a paint pot</td><td>Add a drop</td></tr><tr><td>R Y B W K / 1–5</td><td>Add a drop (keyboard)</td></tr><tr><td>Backspace</td><td>Undo</td></tr><tr><td>Enter</td><td>Check / next</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Get the colour family right first (is it orange, green or purple?), then fix how light or dark it is.</li><li>The amounts matter, not just the paints: 1 red with 3 yellow is very different from 3 red with 1 yellow.</li><li>A tiny bit of black goes a long way. Add white or black one drop at a time.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Color Mixer</h3><p>Color Mixer teaches how <b>paint</b> mixes. It's different from mixing light on a screen: with paint, mixing more colours makes things darker, not lighter.</p><p>The three paint primaries are red, yellow and blue. Mixing two gives a <b>secondary colour</b>: orange, green or purple. Mixing all three gives a dull brown.</p><p>Adding white makes a <b>tint</b> (a lighter version, like pink from red). Adding black makes a <b>shade</b> (a darker version, like maroon from red).</p><p>Work step by step. Find the main hue first, then adjust lightness with white or black, and check. The recipe shown after each check is a great way to learn.</p><p>Why do paint and screens mix colours differently? Read <a href="/articles/how-colour-mixing-works">how colour mixing works</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PixelPaint/pixelpaint">Pixel Paint</a><a href="/ColorByNumber/colorbynumber">Color by Number</a><a href="/ColorFlood/colorflood">Color Flood</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

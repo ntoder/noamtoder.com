@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Train Switch: a quick-thinking railway game. Tap the track switches to send each coloured train to the station of the same colour, as trains arrive faster and new stations open. Free in your browser.">
+    <title>Train Switch · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Train <span>Switch</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Trains</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Train Switch</h2>
+                <p id="startText">Coloured trains roll in from the left. Tap the round switches to change which way the track goes, and send each train to the station of its colour. After 10 trains, four more stations open. Three wrong deliveries and the railway closes!</p>
+                <button class="btn" id="startBtn">🚂 All aboard</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>End of the line!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a switch to flip it. The bright track shows where the next train will go. Keyboard: 1–7 flip the switches.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Train Switch: tap the switches to send each coloured train to the station of the same colour.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "trainswitchBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = ["#ff4d5e", "#3d8bff", "#ffc61a", "#2ecc71", "#a66bff", "#ff8a2e", "#ff7ac8", "#26d0ce"];
+        let state = "ready", depth = 2, nodes, stations, trains = [], spawnT = 0, score = 0, lives = 3, t = 0, pops = [], speed = 70, msg = null, sent = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function build(d) {
+            depth = d; nodes = []; const top = 40, span = H - 80, x0 = 70, colW = (W - 150 - x0) / d;
+            for (let k = 0; k < d; k++) for (let i = 0; i < 2 ** k; i++) nodes.push({ k, i, x: x0 + k * colW, y: top + (i + 0.5) * span / 2 ** k, sw: Math.random() < 0.5 ? 0 : 1 });
+            const order = COLS.slice(0, 2 ** d).sort(() => Math.random() - 0.5);
+            stations = order.map((c, i) => ({ c, x: W - 60, y: top + (i + 0.5) * span / 2 ** d }));
+        }
+        const node = (k, i) => nodes.find((n) => n.k === k && n.i === i);
+        function edge(k, i, b) { // points from node (k,i) to its child b (or a station)
+            const a = node(k, i), tgt = k + 1 < depth ? node(k + 1, i * 2 + b) : stations[i * 2 + b];
+            const mx = a.x + (tgt.x - a.x) * 0.35; return [{ x: a.x, y: a.y }, { x: mx, y: tgt.y }, { x: tgt.x, y: tgt.y }];
+        }
+        const SRC = () => [{ x: -30, y: node(0, 0).y }, { x: node(0, 0).x, y: node(0, 0).y }];
+        function plen(p) { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); return l; }
+        function at(p, s) { for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); if (s <= l) { const f = s / l; return { x: p[i - 1].x + (p[i].x - p[i - 1].x) * f, y: p[i - 1].y + (p[i].y - p[i - 1].y) * f, a: Math.atan2(p[i].y - p[i - 1].y, p[i].x - p[i - 1].x) }; } s -= l; } const e = p[p.length - 1]; return { ...e, a: 0 }; }
+        function start() { build(2); trains = []; spawnT = 1; score = 0; lives = 3; speed = 70; sent = 0; msg = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        function spawn() { const c = stations[Math.floor(Math.random() * stations.length)].c; trains.push({ c, path: SRC(), s: 0, k: -1, i: 0 }); sent++; }
+        function update(dt) {
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0); if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+            if (state !== "play") return;
+            if (score === 10 && depth === 2 && !trains.length) { build(3); msg = { s: TT("New stations opened! 🚉", "נפתחו תחנות חדשות! 🚉"), t: 2.5 }; spawnT = 2.5; tune([523, 659, 784], 0.1, "triangle", 0.05); }
+            spawnT -= dt; const gapOK = !trains.some((tr) => tr.k === -1 && tr.s < 90);
+            if (spawnT <= 0 && gapOK && !(score === 10 && depth === 2)) { spawn(); spawnT = Math.max(1.6, 4.2 - score * 0.07); }
+            for (const tr of trains) {
+                tr.s += speed * dt; const L = plen(tr.path);
+                if (tr.s >= L) { tr.s -= L;
+                    const nk = tr.k + 1, ni = tr.k === -1 ? 0 : tr.i * 2 + tr.b;
+                    if (tr.k >= 0 && nk >= depth) { // arrived at a station
+                        const st = stations[ni]; tr.done = true;
+                        if (st.c === tr.c) { score++; Kit.stat("score", score); tune([784, 1047], 0.06, "triangle", 0.05); pops.push({ x: st.x, y: st.y - 26, s: "+1", a: 1, c: "#7cff9a" }); speed = 70 + Math.min(50, score * 1.3); }
+                        else { lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); beep(140, 0.3, "square", 0.05); pops.push({ x: st.x, y: st.y - 26, s: "✗", a: 1.2, c: "#ff6a6a" }); if (lives <= 0) return over(); }
+                        continue; }
+                    const n = node(nk, ni); tr.k = nk; tr.i = ni; tr.b = n.sw; tr.path = edge(nk, ni, n.sw);
+                }
+            }
+            trains = trains.filter((tr) => !tr.done);
+        }
+        function over() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); setTimeout(() => { $("overText").innerHTML = `${TT("Three trains went the wrong way. You delivered", "שלוש רכבות הגיעו למקום הלא נכון. הובלתם")} ${score} ${TT("trains!", "רכבות!")} 🚂`; Kit.show("over"); }, 900); }
+        function track(p, active) { ctx.strokeStyle = active ? "#c8a06a" : "#7a6a5a"; ctx.lineWidth = active ? 12 : 8; ctx.lineJoin = "round"; ctx.beginPath(); p.forEach((q) => ctx.lineTo(q.x, q.y)); ctx.stroke();
+            ctx.strokeStyle = active ? "#3a3a44" : "#4a4a54aa"; ctx.lineWidth = 2; ctx.setLineDash([3, 7]); ctx.beginPath(); p.forEach((q) => ctx.lineTo(q.x, q.y)); ctx.stroke(); ctx.setLineDash([]); }
+        function draw() {
+            ctx.fillStyle = "#7cbf5a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#8acb66"; for (let i = 0; i < 20; i++) ctx.fillRect((i * 131) % W, (i * 89) % H, 40, 26);
+            if (!nodes) build(2);
+            track(SRC(), true);
+            for (const n of nodes) for (const b of [0, 1]) track(edge(n.k, n.i, b), n.sw === b);
+            for (const n of nodes) { ctx.fillStyle = "#2a2f3a"; ctx.beginPath(); ctx.arc(n.x, n.y, 20, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
+                const q = edge(n.k, n.i, n.sw)[1]; ctx.save(); ctx.translate(n.x, n.y); ctx.rotate(Math.atan2(q.y - n.y, q.x - n.x)); ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.moveTo(3, -6); ctx.lineTo(10, 0); ctx.lineTo(3, 6); ctx.stroke(); ctx.restore(); }
+            for (const s of stations) { ctx.fillStyle = s.c; Kit.rr(ctx, s.x - 6, s.y - 22, 56, 40, 6); ctx.fill(); ctx.fillStyle = "#0003"; ctx.beginPath(); ctx.moveTo(s.x - 10, s.y - 20); ctx.lineTo(s.x + 22, s.y - 36); ctx.lineTo(s.x + 54, s.y - 20); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillRect(s.x + 14, s.y - 8, 14, 18); }
+            for (const tr of trains) { const p = at(tr.path, tr.s); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = "#0004"; Kit.rr(ctx, -16, -9, 34, 22, 5); ctx.fill(); ctx.fillStyle = tr.c; Kit.rr(ctx, -18, -11, 34, 22, 5); ctx.fill(); ctx.fillStyle = "#2a2f3a"; ctx.fillRect(-14, -8, 12, 16); ctx.fillStyle = "#fff8"; ctx.fillRect(8, -7, 6, 14); ctx.restore(); }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 22, p.c); } ctx.globalAlpha = 1;
+            if (msg) { ctx.fillStyle = "#0b0d1acc"; Kit.rr(ctx, W / 2 - 160, 14, 320, 40, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 34, 18, "#ffe14d"); }
+            if (state === "play" && score < 2) Kit.text(ctx, TT("Tap a switch to change where trains go", "הקישו על מסוט כדי לשנות לאן הרכבות נוסעות"), W / 2, H - 14, 14, "#1a3a10");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); let best = null, bd = 44; for (const n of nodes) { const d = Math.hypot(n.x - p.x, n.y - p.y); if (d < bd) { bd = d; best = n; } } if (best) { best.sw ^= 1; beep(600, 0.04, "square", 0.03); } });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6, Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } if (state === "play" && nodes[a]) { nodes[a].sw ^= 1; beep(600, 0.04, "square", 0.03); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ts = { get s() { return { state, score, lives, depth, trains: trains.length }; }, start, auto() { // route the train closest to its next switch
+                let tr = null, rem = 1e9; for (const x of trains) { const r = plen(x.path) - x.s; if (r < rem) { rem = r; tr = x; } } if (!tr) return; const nk = tr.k + 1, ni = tr.k === -1 ? 0 : tr.i * 2 + tr.b; if (nk >= depth) return;
+                const si = stations.findIndex((s) => s.c === tr.c); const n = node(nk, ni); const leavesPer = 2 ** (depth - nk - 1); n.sw = Math.floor((si - ni * 2 * leavesPer) / leavesPer) ? 1 : 0; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Train Switch</h2><p>A railway puzzle you play against the clock. Trains of different colours come out of a tunnel on the left, and the track splits again and again at round switches until it reaches a row of coloured stations on the right. Each switch points either up or down, and the bright piece of track shows which way it's set. Tap a switch to flip it, and plan the whole route before the train gets there. You start with four stations. After ten deliveries, the network grows to eight stations with seven switches, and the trains keep getting faster. Three trains at the wrong station and the game is over.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a switch</td><td>Flip it</td></tr><tr><td>1 – 7</td><td>Flip a switch (keyboard)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Set the first switch first: it decides which half of the stations a train can reach.</li><li>Flip each switch just after the previous train has passed it.</li><li>With eight stations, think of it as three yes-or-no choices: top half or bottom half, then again, then again.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Train Switch</h3><p>Train Switch is about <b>planning a route</b>. Every switch splits the track in two, so with three switches in a row, a train has eight possible destinations.</p><p>Work from left to right. As soon as a train appears, look at its colour, find its station, and set the switches along its path starting with the one closest to the train.</p><p>Several trains can be on the tracks at once. Only change a switch once the train before has gone past it, or you'll send that one the wrong way.</p><p>This kind of route is called a <b>binary tree</b>, and computers use the same idea to find things quickly, halving the choices with every step.</p><p>Find out how real railways do it in <a href="/articles/how-railway-switches-work">how railway switches work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TrafficJam/trafficjam">Traffic Jam</a><a href="/PipeConnect/pipeconnect">Pipe Connect</a><a href="/SkyTraffic/skytraffic">Sky Traffic</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
