@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="World Capitals: a free geography quiz. Pick the capital city of 15 countries from Europe, Asia, the Americas, Africa and Oceania, and avoid famous cities that aren&#x27;t the capital.">
+    <title>World Capitals · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>World <span>Capitals</span></h1>
+        <div class="stats"><div class="stat"><b id="q">1/15</b><small>Question</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>World Capitals</h2>
+                <p id="startText">Pick the capital city of each country from four choices. You have 10 seconds for each one, and quicker answers score more. Watch out: some answers are famous cities that aren't the capital, like Sydney or Istanbul!</p>
+                <button class="btn" id="startBtn">🌍 Start the quiz</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Quiz complete!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New quiz</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap an answer or press 1–4. Three right in a row gives a streak bonus.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // World Capitals: pick the capital city of each country. Watch out for famous cities that aren't the capital!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "worldcapitalsBest";
+        const he = () => document.documentElement.lang === "he";
+        const TT = (en, hb) => (he() ? hb : en);
+        // [continent, country en, country he, capital en, capital he, trap en, trap he]
+        const D = [
+            ["eu", "France", "צרפת", "Paris", "פריז"], ["eu", "Germany", "גרמניה", "Berlin", "ברלין"], ["eu", "Italy", "איטליה", "Rome", "רומא"], ["eu", "Spain", "ספרד", "Madrid", "מדריד"],
+            ["eu", "United Kingdom", "בריטניה", "London", "לונדון"], ["eu", "Portugal", "פורטוגל", "Lisbon", "ליסבון"], ["eu", "Netherlands", "הולנד", "Amsterdam", "אמסטרדם"], ["eu", "Belgium", "בלגיה", "Brussels", "בריסל"],
+            ["eu", "Greece", "יוון", "Athens", "אתונה"], ["eu", "Poland", "פולין", "Warsaw", "ורשה"], ["eu", "Austria", "אוסטריה", "Vienna", "וינה"], ["eu", "Switzerland", "שווייץ", "Bern", "ברן", "Zurich", "ציריך"],
+            ["eu", "Sweden", "שוודיה", "Stockholm", "שטוקהולם"], ["eu", "Norway", "נורווגיה", "Oslo", "אוסלו"], ["eu", "Denmark", "דנמרק", "Copenhagen", "קופנהגן"], ["eu", "Finland", "פינלנד", "Helsinki", "הלסינקי"],
+            ["eu", "Ireland", "אירלנד", "Dublin", "דבלין"], ["eu", "Hungary", "הונגריה", "Budapest", "בודפשט"], ["eu", "Czechia", "צ׳כיה", "Prague", "פראג"], ["eu", "Ukraine", "אוקראינה", "Kyiv", "קייב"],
+            ["eu", "Romania", "רומניה", "Bucharest", "בוקרשט"], ["eu", "Iceland", "איסלנד", "Reykjavík", "רייקיאוויק"],
+            ["as", "Japan", "יפן", "Tokyo", "טוקיו", "Osaka", "אוסקה"], ["as", "China", "סין", "Beijing", "בייג׳ינג", "Shanghai", "שנגחאי"], ["as", "India", "הודו", "New Delhi", "ניו דלהי", "Mumbai", "מומבאי"], ["as", "South Korea", "דרום קוריאה", "Seoul", "סיאול"],
+            ["as", "Thailand", "תאילנד", "Bangkok", "בנגקוק"], ["as", "Vietnam", "וייטנאם", "Hanoi", "האנוי"], ["as", "Philippines", "הפיליפינים", "Manila", "מנילה"], ["as", "Turkey", "טורקיה", "Ankara", "אנקרה", "Istanbul", "איסטנבול"],
+            ["as", "Jordan", "ירדן", "Amman", "עמאן"], ["as", "Mongolia", "מונגוליה", "Ulaanbaatar", "אולאנבאטור"], ["as", "Nepal", "נפאל", "Kathmandu", "קטמנדו"],
+            ["am", "United States", "ארצות הברית", "Washington, D.C.", "וושינגטון", "New York", "ניו יורק"], ["am", "Canada", "קנדה", "Ottawa", "אוטווה", "Toronto", "טורונטו"], ["am", "Mexico", "מקסיקו", "Mexico City", "מקסיקו סיטי"], ["am", "Brazil", "ברזיל", "Brasília", "ברזיליה", "Rio de Janeiro", "ריו דה ז׳ניירו"],
+            ["am", "Argentina", "ארגנטינה", "Buenos Aires", "בואנוס איירס"], ["am", "Chile", "צ׳ילה", "Santiago", "סנטיאגו"], ["am", "Peru", "פרו", "Lima", "לימה"], ["am", "Colombia", "קולומביה", "Bogotá", "בוגוטה"], ["am", "Cuba", "קובה", "Havana", "הוואנה"],
+            ["af", "Egypt", "מצרים", "Cairo", "קהיר"], ["af", "Kenya", "קניה", "Nairobi", "ניירובי"], ["af", "Nigeria", "ניגריה", "Abuja", "אבוג׳ה", "Lagos", "לאגוס"], ["af", "Morocco", "מרוקו", "Rabat", "רבאט", "Casablanca", "קזבלנקה"], ["af", "Ethiopia", "אתיופיה", "Addis Ababa", "אדיס אבבה"], ["af", "Ghana", "גאנה", "Accra", "אקרה"],
+            ["oc", "Australia", "אוסטרליה", "Canberra", "קנברה", "Sydney", "סידני"], ["oc", "New Zealand", "ניו זילנד", "Wellington", "ולינגטון", "Auckland", "אוקלנד"]];
+        const CONT = { eu: ["Europe", "אירופה", "🏰"], as: ["Asia", "אסיה", "🏯"], am: ["The Americas", "אמריקה", "🗽"], af: ["Africa", "אפריקה", "🦁"], oc: ["Oceania", "אוקיאניה", "🦘"] };
+        const QN = 15;
+        let state = "ready", qs, qi = 0, q, opts, score = 0, streak = 0, right = 0, timeLeft = 0, fb = null, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const cap = (d) => (he() ? d[4] : d[3]), ctry = (d) => (he() ? d[2] : d[1]);
+        function ask() {
+            q = qs[qi]; const pool = D.filter((d) => d !== q), same = pool.filter((d) => d[0] === q[0]).sort(() => Math.random() - 0.5);
+            const o = [cap(q)]; if (q[5]) o.push(he() ? q[6] : q[5]); for (const d of same) { if (o.length >= 4) break; if (!o.includes(cap(d))) o.push(cap(d)); }
+            opts = o.sort(() => Math.random() - 0.5); timeLeft = 10; fb = null; Kit.stat("q", `${qi + 1}/${QN}`);
+        }
+        function start() { const easy = D.filter((d) => ["France", "Italy", "Spain", "United Kingdom", "Japan", "Germany", "Egypt", "Greece"].includes(d[1])).sort(() => Math.random() - 0.5).slice(0, 3); const rest = D.filter((d) => !easy.includes(d)).sort(() => Math.random() - 0.5); qs = [...easy, ...rest].slice(0, QN); qi = 0; score = 0; streak = 0; right = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); ask(); }
+        function choose(i) {
+            if (state !== "play" || fb) return; const ok = opts[i] === cap(q);
+            if (ok) { right++; streak++; const pts = 10 + Math.ceil(timeLeft) + (streak >= 3 ? 5 : 0); score += pts; Kit.stat("score", score); tune([659, 880, 1175].slice(0, streak >= 3 ? 3 : 2), 0.06, "triangle", 0.05); fb = { ok, i, t: 1.1, pts }; }
+            else { streak = 0; beep(160, 0.25, "square", 0.04); fb = { ok, i, t: 2.2, trap: q[5] && opts[i] === (he() ? q[6] : q[5]) }; }
+        }
+        function update(dt) {
+            if (state !== "play") return;
+            if (fb) { fb.t -= dt; if (fb.t <= 0) { qi++; if (qi >= QN) return finish(); ask(); } return; }
+            timeLeft -= dt; if (timeLeft <= 0) { streak = 0; fb = { ok: false, i: -1, t: 2.2 }; beep(160, 0.25, "square", 0.04); }
+        }
+        function finish() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); $("overText").innerHTML = `${right}/${QN} ${TT("capitals correct", "בירות נכונות")} · ${score} ${TT("points", "נקודות")} 🌍`; Kit.show("over"); }
+        const optR = (i) => ({ x: 30, y: 250 + i * 78, w: W - 60, h: 66 });
+        function draw() {
+            ctx.fillStyle = "#0f2a44"; ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = "#ffffff10"; ctx.lineWidth = 1; for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.ellipse(W / 2, H / 2, W * 0.7, i * 50, 0, 0, 7); ctx.stroke(); }
+            if (state === "ready" || !q) { Kit.text(ctx, "🌍", W / 2, H / 2 - 20, 120); return; }
+            const c = CONT[q[0]]; Kit.text(ctx, `${c[2]} ${TT(c[0], c[1])}`, W / 2, 40, 16, "#8fb8e0");
+            Kit.text(ctx, TT("What is the capital of", "מה הבירה של"), W / 2, 96, 20, "#cfe0f8"); Kit.text(ctx, ctry(q) + (he() ? "?" : "?"), W / 2, 150, 40, "#fff");
+            ctx.fillStyle = "#ffffff18"; ctx.fillRect(30, 205, W - 60, 6); ctx.fillStyle = timeLeft < 3 ? "#ff6a6a" : "#5cc8ff"; ctx.fillRect(30, 205, (W - 60) * Math.max(0, timeLeft / 10), 6);
+            opts.forEach((o, i) => { const r = optR(i), good = fb && o === cap(q), bad = fb && fb.i === i && !fb.ok; ctx.fillStyle = good ? "#2a9a4a" : bad ? "#a03040" : "#1d4468"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); Kit.text(ctx, o, W / 2, r.y + r.h / 2, 24, "#fff"); Kit.text(ctx, String(i + 1), r.x + 22, r.y + r.h / 2, 14, "#8fb8e0"); });
+            if (fb && fb.ok) Kit.text(ctx, `+${fb.pts}${streak >= 3 ? " 🔥" : ""}`, W / 2, H - 30, 22, "#7cff9a");
+            if (fb && !fb.ok) Kit.text(ctx, fb.trap ? TT("A famous city, but not the capital!", "עיר מפורסמת, אבל לא הבירה!") : fb.i < 0 ? TT("Time's up!", "נגמר הזמן!") : TT("Not quite!", "לא בדיוק!"), W / 2, H - 30, 18, "#ffb0b0");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); for (let i = 0; i < 4; i++) { const r = optR(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return choose(i); } });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } choose(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.wc = { get s() { return { state, qi, score, right, q: q && q[1], opts }; }, start, choose, auto() { if (!fb && q) choose(opts.indexOf(cap(q))); }, n: D.length };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About World Capitals</h2><p>A geography quiz about capital cities. Each game asks about 15 countries picked at random from about 50, across Europe, Asia, the Americas, Africa and Oceania. For each one you choose the capital from four cities, usually from the same part of the world. Some questions include a trap: a very famous city that people often think is the capital but isn't, like Sydney in Australia, Toronto in Canada, Istanbul in Turkey or Rio de Janeiro in Brazil. You get 10 points for each right answer, plus bonus points for answering quickly and for a streak of three or more.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap an answer / 1–4</td><td>Choose</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The biggest or most famous city isn't always the capital.</li><li>Some countries chose a new city to be the capital, like Brasília and Canberra.</li><li>If you don't know, think about which cities are in that country at all.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at World Capitals</h3><p>World Capitals is about <b>geography</b>. A capital city is where a country's government is based, but it isn't always the biggest or best-known city.</p><p>Several countries built or chose a new capital on purpose. Brazil built Brasília in the 1950s. Australia picked Canberra as a compromise between Sydney and Melbourne.</p><p>Watch for the trap answers. Toronto is Canada's biggest city, but the capital is Ottawa. Istanbul is Turkey's biggest city, but the capital is Ankara.</p><p>Play a few rounds and you'll start to remember them. The quiz uses about 50 countries, so each game is different.</p><p>Find out why some capitals aren't the biggest city in <a href="/articles/why-capital-cities-are-where-they-are">why capital cities are where they are</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FlagQuiz/flagquiz">Flag Quiz</a><a href="/PlanetOrder/planetorder">Planet Order</a><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

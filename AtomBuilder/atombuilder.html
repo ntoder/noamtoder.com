@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Atom Builder: a free chemistry game. Build atoms of the first 20 elements by adding protons, neutrons and electrons, then build ions like Na⁺ and Cl⁻. Learn how atoms work.">
+    <title>Atom Builder · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Atom <span>Builder</span></h1>
+        <div class="stats"><div class="stat"><b id="round">1/10</b><small>Round</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Atom Builder</h2>
+                <p id="startText">Build the atom on the card! Protons (red) decide which element it is. Neutrons (grey) add mass. Electrons (blue) circle around in shells, and a neutral atom has as many electrons as protons. Later you'll build ions, which have extra or missing electrons.</p>
+                <button class="btn" id="startBtn">⚛️ Start building</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Lab complete!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Build again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Use the + and − buttons to add or remove particles, then press Check. Keyboard: 1–6 for the buttons, Enter to check.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Atom Builder: add protons, neutrons and electrons to build each atom or ion. Protons decide which element it is!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "atombuilderBest";
+        const he = () => document.documentElement.lang === "he";
+        const TT = (en, hb) => (he() ? hb : en);
+        // [symbol, english, hebrew, common neutrons]
+        const EL = [["H", "Hydrogen", "מימן", 0], ["He", "Helium", "הליום", 2], ["Li", "Lithium", "ליתיום", 4], ["Be", "Beryllium", "בריליום", 5], ["B", "Boron", "בור", 6], ["C", "Carbon", "פחמן", 6], ["N", "Nitrogen", "חנקן", 7], ["O", "Oxygen", "חמצן", 8], ["F", "Fluorine", "פלואור", 10], ["Ne", "Neon", "ניאון", 10],
+            ["Na", "Sodium", "נתרן", 12], ["Mg", "Magnesium", "מגנזיום", 12], ["Al", "Aluminium", "אלומיניום", 14], ["Si", "Silicon", "צורן", 14], ["P", "Phosphorus", "זרחן", 16], ["S", "Sulfur", "גופרית", 16], ["Cl", "Chlorine", "כלור", 18], ["Ar", "Argon", "ארגון", 22], ["K", "Potassium", "אשלגן", 20], ["Ca", "Calcium", "סידן", 20]];
+        const ROUNDS = 10;
+        let state = "ready", round = 0, total = 0, p = 0, n = 0, e = 0, target, tries = 0, rt = 0, t = 0, fb = null, spin = 0, nuc = [];
+        Kit.stat("best", Kit.best(BEST));
+        function newTarget() {
+            const max = round < 3 ? 6 : round < 6 ? 12 : 20, z = 1 + Math.floor(Math.random() * max); let charge = 0;
+            if (round >= 6 && Math.random() < 0.6) { const ions = { 3: 1, 11: 1, 12: 2, 19: 1, 20: 2, 9: -1, 17: -1, 8: -2, 16: -2, 13: 3 }; const ks = Object.keys(ions).map(Number).filter((k) => k <= max); const k = ks[Math.floor(Math.random() * ks.length)]; target = { z: k, n: EL[k - 1][3], charge: ions[k] }; }
+            else target = { z, n: EL[z - 1][3], charge };
+            p = 0; n = 0; e = 0; tries = 0; rt = 0; fb = null; nuc = []; Kit.stat("round", `${round + 1}/${ROUNDS}`);
+        }
+        function start() { round = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newTarget(); }
+        function change(k, d) {
+            if (state !== "play" || fb) return;
+            if (k === "p") { if (p + d < 0 || p + d > 20) return; p += d; } else if (k === "n") { if (n + d < 0 || n + d > 24) return; n += d; } else { if (e + d < 0 || e + d > 20) return; e += d; }
+            if (k !== "e") { if (d > 0) nuc.push({ k, a: Math.random() * 6.28, r: Math.sqrt(nuc.length + 1) * 7 }); else { const i = nuc.map((q) => q.k).lastIndexOf(k); if (i >= 0) nuc.splice(i, 1); } }
+            beep(k === "p" ? 660 : k === "n" ? 440 : 880, 0.04, "triangle", 0.04);
+        }
+        function check() {
+            if (state !== "play") return; if (fb && fb.ok) return next();
+            tries++; const ok = p === target.z && n === target.n && p - e === target.charge;
+            if (ok) { const pts = Math.max(30, 100 - (tries - 1) * 20) + Math.max(0, Math.round(30 - rt)); total += pts; Kit.stat("score", total); fb = { ok, pts }; tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); }
+            else { const why = p !== target.z ? TT("Wrong element: count the protons", "יסוד לא נכון: ספרו את הפרוטונים") : n !== target.n ? TT("Wrong mass: check the neutrons", "מסה לא נכונה: בדקו את הנייטרונים") : TT("Wrong charge: check the electrons", "מטען לא נכון: בדקו את האלקטרונים"); fb = { ok: false, why, t: 1.8 }; beep(180, 0.2, "square", 0.04); }
+        }
+        function next() { round++; if (round >= ROUNDS) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Great chemistry! Your score", "כימיה מעולה! הניקוד שלכם")}: ${total} ⚛️`; Kit.show("over"); return; } newTarget(); }
+        const sup = (c) => (c === 0 ? "" : (Math.abs(c) > 1 ? Math.abs(c) : "") + (c > 0 ? "+" : "−"));
+        const name = (z) => (z ? (he() ? EL[z - 1][2] : EL[z - 1][1]) : TT("nothing yet", "עדיין כלום"));
+        const BTN = [["p", 1, "+ p⁺"], ["p", -1, "− p⁺"], ["n", 1, "+ n"], ["n", -1, "− n"], ["e", 1, "+ e⁻"], ["e", -1, "− e⁻"]];
+        const btnR = (i) => ({ x: 30 + Math.floor(i / 2) * ((W - 60) / 3) + 4, y: H - 185 + (i % 2) * 56, w: (W - 60) / 3 - 8, h: 48 });
+        const chk = () => ({ x: W / 2 - 120, y: H - 68, w: 240, h: 54 });
+        function draw() {
+            ctx.fillStyle = "#0f1428"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready") { p = 6; n = 6; e = 6; if (!nuc.length) for (let i = 0; i < 12; i++) nuc.push({ k: i % 2 ? "n" : "p", a: i * 2.4, r: Math.sqrt(i + 1) * 7 }); }
+            const cx = W / 2, cy = 200;
+            // shells
+            const shells = [2, 8, 8, 2]; let left = e;
+            shells.forEach((cap, si) => { const R = 60 + si * 42; ctx.strokeStyle = "#ffffff22"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke(); const k = Math.min(cap, left); left -= k; for (let j = 0; j < k; j++) { const a = spin * (1.2 - si * 0.2) + (j / cap) * Math.PI * 2; ctx.fillStyle = "#5cc8ff"; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, 6, 0, 7); ctx.fill(); } });
+            for (const q of nuc) { ctx.fillStyle = q.k === "p" ? "#ff5a6a" : "#c8ccd8"; ctx.beginPath(); ctx.arc(cx + Math.cos(q.a) * q.r, cy + Math.sin(q.a) * q.r, 9, 0, 7); ctx.fill(); ctx.strokeStyle = "#0006"; ctx.lineWidth = 1; ctx.stroke(); }
+            if (state === "ready") return;
+            // target card
+            const tz = target.z; ctx.fillStyle = "#1c2448"; Kit.rr(ctx, 16, 16, 170, 92, 12); ctx.fill(); Kit.text(ctx, TT("Build", "בנו"), 101, 32, 13, "#8a96d0");
+            Kit.text(ctx, `${EL[tz - 1][0]}${sup(target.charge)}`, 101, 62, 34, "#ffe14d"); Kit.text(ctx, `${name(tz)}-${tz + target.n}`, 101, 94, 14, "#cfd6ff");
+            // live info
+            const cur = p ? EL[p - 1][0] : "?", ch = p - e; ctx.fillStyle = "#1c2448"; Kit.rr(ctx, W - 186, 16, 170, 92, 12); ctx.fill();
+            Kit.text(ctx, TT("Your atom", "האטום שלכם"), W - 101, 32, 13, "#8a96d0"); Kit.text(ctx, `${cur}${sup(ch)}`, W - 101, 62, 34, "#fff"); Kit.text(ctx, p ? `${name(p)}-${p + n}` : name(0), W - 101, 94, 14, "#cfd6ff");
+            Kit.text(ctx, `p⁺ ${p}   ·   n ${n}   ·   e⁻ ${e}`, W / 2, 398, 18, "#e9ecff");
+            Kit.text(ctx, `${TT("Charge", "מטען")}: ${ch > 0 ? "+" : ""}${ch}   ·   ${TT("Mass number", "מספר מסה")}: ${p + n}`, W / 2, 420, 14, "#8a96d0");
+            BTN.forEach(([k, d, s], i) => { const r = btnR(i); ctx.fillStyle = k === "p" ? "#a8303e" : k === "n" ? "#4a5068" : "#1f5a8a"; if (d < 0) ctx.globalAlpha = 0.75; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); ctx.globalAlpha = 1; Kit.text(ctx, s, r.x + r.w / 2, r.y + r.h / 2, 20, "#fff"); });
+            const c = chk(); ctx.fillStyle = fb && fb.ok ? "#2a9a4a" : "#7c5cff"; Kit.rr(ctx, c.x, c.y, c.w, c.h, 10); ctx.fill(); Kit.text(ctx, fb && fb.ok ? TT("Next ▶", "הבא ▶") : TT("✓ Check", "✓ בדיקה"), W / 2, c.y + 27, 20, "#fff");
+            if (fb) Kit.text(ctx, fb.ok ? `✓ +${fb.pts}` : fb.why, W / 2, 442, 15, fb.ok ? "#7cff9a" : "#ff9aa4");
+        }
+        cv.addEventListener("pointerdown", (ev) => { if (state !== "play") return; const q = Kit.point(cv, ev), hit = (r) => q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h;
+            for (let i = 0; i < BTN.length; i++) if (hit(btnR(i))) return change(BTN[i][0], BTN[i][1]); if (hit(chk())) check(); });
+        Kit.onKeys({ KeyP: "p+", KeyN: "n+", KeyE: "e+", Digit1: "p+", Digit2: "p-", Digit3: "n+", Digit4: "n-", Digit5: "e+", Digit6: "e-", Enter: "c", Space: "c" }, (a) => { if (state !== "play") { if (a === "c") start(); return; } if (a === "c") return check(); change(a[0], a[1] === "+" ? 1 : -1); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; spin += dt * 0.8; if (state === "play" && !(fb && fb.ok)) rt += dt; if (fb && !fb.ok) { fb.t -= dt; if (fb.t <= 0) fb = null; } draw(); }).start();
+        if (window.__test) window.__test.ab = { get s() { return { state, round, total, p, n, e, target }; }, start, check, solve() { p = target.z; n = target.n; e = target.z - target.charge; check(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Atom Builder</h2><p>A chemistry game about what atoms are made of. Each round shows an atom to build, like Carbon-12 or Oxygen-16. The number of protons decides the element: one proton is hydrogen, six is carbon, eight is oxygen. Neutrons sit in the nucleus with the protons and add to the mass, and the number after the name is the mass number: protons plus neutrons. Electrons whizz around the nucleus in shells that hold 2, then 8, then 8. In a normal atom, the number of electrons equals the number of protons, so the charge is zero. In the last rounds you build ions, like Na⁺ (one electron missing) and Cl⁻ (one extra electron). The game uses the first 20 elements of the periodic table, and fewer checks and faster building earn more points.</p></section>
+        <section><h3>How to play</h3><table><tr><td>+ / − buttons</td><td>Add or remove particles</td></tr><tr><td>1 – 6</td><td>The same, on the keyboard</td></tr><tr><td>Enter</td><td>Check</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with protons: the element's number on the periodic table is its number of protons.</li><li>Neutrons = mass number − protons. For Carbon-12, that's 12 − 6 = 6.</li><li>A + charge means electrons are missing. A − charge means there are extra electrons.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Atom Builder</h3><p>Atom Builder teaches the three particles inside every atom. <b>Protons</b> have a positive charge, <b>electrons</b> have a negative charge, and <b>neutrons</b> have no charge.</p><p>The number of protons is called the <b>atomic number</b>, and it's what makes an element what it is. Change the number of protons and you get a different element.</p><p>The <b>mass number</b> is protons plus neutrons. Atoms of the same element can have different numbers of neutrons: these are called isotopes, like carbon-12 and carbon-14.</p><p>Atoms can gain or lose electrons to become <b>ions</b>. Sodium easily loses one electron to become Na⁺, and chlorine easily gains one to become Cl⁻. Together they make table salt.</p><p>Find out what everything is made of in <a href="/articles/what-are-atoms">what are atoms?</a></p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/ColorMixer/colormixer">Color Mixer</a><a href="/PlanetOrder/planetorder">Planet Order</a><a href="/BinaryBits/binarybits">Binary Bits</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

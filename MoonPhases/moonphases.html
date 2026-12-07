@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Moon Phases: a free space science game. Learn the eight phases of the Moon, from new moon to full moon, and find where the Moon is in its orbit for each shape we see from Earth.">
+    <title>Moon Phases · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Moon <span>Phases</span></h1>
+        <div class="stats"><div class="stat"><b id="q">1/12</b><small>Question</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Moon Phases</h2>
+                <p id="startText">The Sun always lights half of the Moon, but as the Moon goes round the Earth we see different amounts of that bright half. Name the phases, find where the Moon must be in its orbit, and pick what we'd see from Earth!</p>
+                <button class="btn" id="startBtn">🌙 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Over the Moon!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap an answer, or tap a Moon on the orbit. Phases are shown as seen from the northern half of the Earth.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Moon Phases: match the Moon's shape to where it is in its orbit, and learn the names of the phases.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "moonphasesBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const NAMES = [["New moon", "ירח חדש (מולד)"], ["Waxing crescent", "סהר מתמלא"], ["First quarter", "רבע ראשון"], ["Waxing gibbous", "גיבוס מתמלא"], ["Full moon", "ירח מלא"], ["Waning gibbous", "גיבוס מתמעט"], ["Last quarter", "רבע אחרון"], ["Waning crescent", "סהר מתמעט"]];
+        const QN = 12, OX = W / 2 + 40, OY = 190, OR = 120;
+        let state = "ready", qi = 0, q, score = 0, streak = 0, fb = null, t = 0, right = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function phase(x, y, r, i) {
+            const th = (i * Math.PI) / 4, k = Math.cos(th), waxing = i > 0 && i < 4;
+            ctx.fillStyle = "#2a2f45"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+            if (i === 0) { ctx.strokeStyle = "#ffffff30"; ctx.lineWidth = 1.5; ctx.stroke(); return; }
+            ctx.save(); ctx.translate(x, y); if (!waxing && i !== 4) ctx.scale(-1, 1);
+            ctx.fillStyle = "#f4f0d8"; ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false); ctx.ellipse(0, 0, r * Math.abs(k), r, 0, Math.PI / 2, -Math.PI / 2, k > 0); ctx.fill();
+            ctx.fillStyle = "#00000014"; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.2, r * 0.18, 0, 7); ctx.arc(r * 0.25, r * 0.3, r * 0.12, 0, 7); ctx.fill(); ctx.restore();
+        }
+        const posOf = (i) => { const a = Math.PI + (i * Math.PI) / 4; return { x: OX + OR * Math.cos(a), y: OY - OR * Math.sin(a) }; };
+        function ask() {
+            const kinds = qi < 3 ? ["name"] : ["name", "where", "see"], kind = kinds[Math.floor(Math.random() * kinds.length)], i = Math.floor(Math.random() * 8);
+            const opts = new Set([i]); while (opts.size < 4) opts.add(Math.floor(Math.random() * 8));
+            q = { kind, i, opts: [...opts].sort(() => Math.random() - 0.5) }; fb = null; Kit.stat("q", `${qi + 1}/${QN}`);
+        }
+        function start() { qi = 0; score = 0; streak = 0; right = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); ask(); }
+        function answer(v) {
+            if (state !== "play" || fb) return; const ok = v === q.i;
+            if (ok) { right++; streak++; const pts = 10 + (streak >= 3 ? 5 : 0); score += pts; Kit.stat("score", score); tune([659, 880, 1175].slice(0, streak >= 3 ? 3 : 2), 0.06, "triangle", 0.05); } else { streak = 0; beep(170, 0.22, "square", 0.04); }
+            fb = { ok, v, t: ok ? 1.2 : 2.6 };
+        }
+        function update(dt) { if (state !== "play" || !fb) return; fb.t -= dt; if (fb.t <= 0) { qi++; if (qi >= QN) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); $("overText").innerHTML = `${right}/${QN} ${TT("correct", "נכונות")} · ${score} ${TT("points", "נקודות")} 🌙`; Kit.show("over"); return; } ask(); } }
+        const optR = (k) => ({ x: 30 + (k % 2) * ((W - 60) / 2) + 6, y: 380 + Math.floor(k / 2) * 92, w: (W - 60) / 2 - 12, h: 80 });
+        function orbit(showAll, hl) {
+            ctx.fillStyle = "#ffd24d"; ctx.beginPath(); ctx.arc(-30, OY, 90, 0, 7); ctx.fill(); for (let k = 0; k < 5; k++) { ctx.strokeStyle = "#ffd24d55"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(70, OY - 80 + k * 40); ctx.lineTo(110, OY - 80 + k * 40); ctx.stroke(); } Kit.text(ctx, TT("Sun", "שמש"), 30, OY + 110, 13, "#ffd24d");
+            ctx.strokeStyle = "#ffffff30"; ctx.setLineDash([4, 6]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(OX, OY, OR, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = "#3d8bff"; ctx.beginPath(); ctx.arc(OX, OY, 22, 0, 7); ctx.fill(); ctx.fillStyle = "#3fb04a"; ctx.beginPath(); ctx.arc(OX - 6, OY - 5, 9, 0, 7); ctx.fill(); ctx.fillStyle = "#00000055"; ctx.beginPath(); ctx.arc(OX, OY, 22, -Math.PI / 2, Math.PI / 2); ctx.fill();
+            for (let i = 0; i < 8; i++) { const p = posOf(i); if (hl === i) { ctx.fillStyle = "#ffe14d33"; ctx.beginPath(); ctx.arc(p.x, p.y, 24, 0, 7); ctx.fill(); }
+                ctx.fillStyle = "#c8c8c8"; ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, 7); ctx.fill(); ctx.fillStyle = "#1a1d30"; ctx.beginPath(); ctx.arc(p.x, p.y, 12, -Math.PI / 2, Math.PI / 2); ctx.fill();
+                if (showAll && fb) { if (i === q.i) { ctx.strokeStyle = "#7cff9a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, 18, 0, 7); ctx.stroke(); } else if (i === fb.v && !fb.ok) { ctx.strokeStyle = "#ff6a6a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, 18, 0, 7); ctx.stroke(); } } }
+            ctx.strokeStyle = "#ffffff55"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(OX, OY, OR + 26, Math.PI * 1.05, Math.PI * 1.35); ctx.stroke(); const e = { x: OX + (OR + 26) * Math.cos(Math.PI * 1.35), y: OY + (OR + 26) * Math.sin(Math.PI * 1.35) }; ctx.fillStyle = "#ffffff55"; ctx.beginPath(); ctx.arc(e.x, e.y, 4, 0, 7); ctx.fill();
+        }
+        function draw() {
+            ctx.fillStyle = "#0b0e22"; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 60; i++) { ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.3 * Math.sin(t + i)})`; ctx.fillRect((i * 97) % W, (i * 53) % H, 2, 2); }
+            if (state === "ready") { for (let i = 0; i < 8; i++) phase(60 + i * 62, H / 2, 24, i); return; }
+            if (q.kind === "where") { orbit(true); Kit.text(ctx, TT("Where is the Moon when we see this?", "איפה הירח כשרואים את זה?"), W / 2, 30, 17, "#ffe14d"); phase(W / 2, 395, 52, q.i); Kit.text(ctx, TT("Tap a Moon on the orbit", "הקישו על ירח במסלול"), W / 2, 470, 14, "#8a96d0"); if (fb) Kit.text(ctx, TT(NAMES[q.i][0], NAMES[q.i][1]), W / 2, 500, 18, fb.ok ? "#7cff9a" : "#ffb0b0"); }
+            else if (q.kind === "see") { orbit(false, q.i); Kit.text(ctx, TT("The Moon is at the yellow spot. What do we see from Earth?", "הירח נמצא בנקודה הצהובה. מה רואים מכדור הארץ?"), W / 2, 30, 15, "#ffe14d");
+                q.opts.forEach((o, k) => { const r = optR(k), good = fb && o === q.i, bad = fb && fb.v === o && !fb.ok; ctx.fillStyle = good ? "#1f5a3a" : bad ? "#5a1f2a" : "#1a1f3e"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); phase(r.x + r.w / 2, r.y + r.h / 2, 30, o); }); }
+            else { phase(W / 2, 190, 110, q.i); Kit.text(ctx, TT("What is this phase called?", "איך קוראים למופע הזה?"), W / 2, 30, 18, "#ffe14d");
+                q.opts.forEach((o, k) => { const r = optR(k), good = fb && o === q.i, bad = fb && fb.v === o && !fb.ok; ctx.fillStyle = good ? "#2a9a4a" : bad ? "#a03040" : "#1d2a5a"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); Kit.text(ctx, TT(NAMES[o][0], NAMES[o][1]), r.x + r.w / 2, r.y + r.h / 2, 17, "#fff"); }); }
+            if (fb) Kit.text(ctx, fb.ok ? `✓ +${10 + (streak >= 3 ? 5 : 0)}` : "✗", W - 40, 30, 22, fb.ok ? "#7cff9a" : "#ff6a6a");
+        }
+        cv.addEventListener("pointerdown", (ev) => { if (state !== "play" || fb) return; const p = Kit.point(cv, ev);
+            if (q.kind === "where") { for (let i = 0; i < 8; i++) { const c = posOf(i); if (Math.hypot(p.x - c.x, p.y - c.y) < 26) return answer(i); } return; }
+            for (let k = 0; k < 4; k++) { const r = optR(k); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return answer(q.opts[k]); } });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } if (q && q.kind !== "where") answer(q.opts[a]); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.mp = { get s() { return { state, qi, score, right, kind: q && q.kind }; }, start, answer, auto() { if (q && !fb) answer(q.i); }, show(kind, i) { q = { kind, i, opts: [0, 2, 4, 6].includes(i) ? [0, 2, 4, 6] : [1, 3, 5, 7] }; fb = null; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Moon Phases</h2><p>A game about why the Moon seems to change shape. The Moon doesn't make its own light: the Sun lights up the half facing it. As the Moon travels around the Earth, about once a month, we see different amounts of its sunlit half. That's what makes the phases. There are three kinds of question. Some show a phase and ask its name, from new moon through crescent, quarter and gibbous to full moon and back. Some show a phase and ask where the Moon must be in its orbit, with the Sun shining from the left. And some highlight a spot on the orbit and ask what the Moon looks like from Earth. Twelve questions per game, with a bonus for streaks.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap an answer / 1–4</td><td>Choose</td></tr><tr><td>Tap a Moon on the orbit</td><td>Choose a position</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Waxing means growing and waning means shrinking.</li><li>From the northern half of the Earth, a waxing Moon is lit on the right.</li><li>Full moon is on the far side of the Earth from the Sun. New moon is between them.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Moon Phases</h3><p>Moon Phases is about <b>light and position</b>. Half of the Moon is always lit by the Sun. The phase depends on how much of that lit half is facing us.</p><p>At <b>new moon</b>, the Moon is between the Earth and the Sun, so its lit side faces away from us and we can hardly see it. At <b>full moon</b>, it's on the other side of the Earth, and we see the whole lit side.</p><p>In between come the <b>quarters</b>, when we see half of the Moon's face lit, and the <b>crescents</b> and <b>gibbous</b> phases, which are less than or more than half.</p><p>One full cycle of phases takes about 29 and a half days. That's where the idea of a month comes from, and the Hebrew calendar follows the Moon's cycle.</p><p>Learn more about our Moon in <a href="/articles/why-the-moon-changes-shape">why the Moon changes shape</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PlanetOrder/planetorder">Planet Order</a><a href="/MoonLander/moonlander">Moon Lander</a><a href="/StarConnect/starconnect">Star Connect</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

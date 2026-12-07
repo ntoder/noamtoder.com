@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play Go Fish free in your browser against the computer. Ask for cards, go fishing in the pond when you&#x27;re wrong, and collect the most sets of four to win.">
+    <title>Go Fish · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Go <span>Fish</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>You</small></div><div class="stat"><b id="cpu">0</b><small>CPU</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Go Fish</h2>
+                <p id="startText">You and the computer get 7 cards each. On your turn, tap a card to ask the computer for that number. If it has any, it must give you all of them and you go again. If not, it says "Go fish!" and you take a card from the pond. Collect all four of a number to make a set. Most sets wins!</p>
+                <button class="btn" id="startBtn">🎣 Deal the cards</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap any card in your hand to ask for that number. The last messages show what happened.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Go Fish: ask the computer for cards to make sets of four. Most sets wins!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "gofishBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"], SUITS = ["♠", "♥", "♦", "♣"];
+        const RN = { A: ["Aces", "אסים"], J: ["Jacks", "נסיכים"], Q: ["Queens", "מלכות"], K: ["Kings", "מלכים"] };
+        const rname = (r) => (RN[RANKS[r]] ? TT(RN[RANKS[r]][0], RN[RANKS[r]][1]) : `${RANKS[r]}${TT("s", "")}`);
+        let state = "ready", deck, hands, books, turn, log = [], busy = false, t = 0, memory = new Set(), flash = null;
+        Kit.stat("best", Kit.best(BEST));
+        function say(s) { log.unshift({ s, a: 1 }); log = log.slice(0, 4); }
+        function deal() { deck = []; for (let s = 0; s < 4; s++) for (let r = 0; r < 13; r++) deck.push({ r, s }); for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } hands = [deck.splice(0, 7), deck.splice(0, 7)]; books = [[], []]; memory = new Set(); log = []; [0, 1].forEach(checkBooks); }
+        function start() { deal(); turn = 0; busy = false; state = "play"; Kit.hide("start"); Kit.hide("over"); stats(); say(TT("Your turn: tap a card to ask for that number", "התור שלכם: הקישו על קלף כדי לבקש את המספר הזה")); }
+        function stats() { Kit.stat("score", books[0].length); Kit.stat("cpu", books[1].length); }
+        function sortHand(h) { h.sort((a, b) => a.r - b.r || a.s - b.s); }
+        function checkBooks(p) { for (let r = 0; r < 13; r++) { const c = hands[p].filter((x) => x.r === r); if (c.length === 4) { hands[p] = hands[p].filter((x) => x.r !== r); books[p].push(r); memory.delete(r); say(p === 0 ? `📚 ${TT("You made a set of", "השלמתם סט של")} ${rname(r)}!` : `📚 ${TT("The computer made a set of", "המחשב השלים סט של")} ${rname(r)}`); if (p === 0) tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); else beep(300, 0.15, "triangle", 0.04); } } sortHand(hands[p]); stats(); }
+        function refill(p) { if (!hands[p].length && deck.length) { hands[p].push(deck.pop()); sortHand(hands[p]); } }
+        function done() { return books[0].length + books[1].length === 13; }
+        function ask(p, r) {
+            const o = 1 - p, got = hands[o].filter((c) => c.r === r);
+            if (p === 0) memory.add(r);
+            say(p === 0 ? `${TT("You", "אתם")}: "${TT("Do you have any", "יש לך")} ${rname(r)}?"` : `🤖: "${TT("Do you have any", "יש לך")} ${rname(r)}?"`);
+            if (got.length) { hands[o] = hands[o].filter((c) => c.r !== r); hands[p].push(...got); flash = { p, n: got.length, a: 1 }; setTimeout(() => say(`${p === 0 ? TT("The computer gives you", "המחשב נותן לכם") : TT("You give the computer", "אתם נותנים למחשב")} ${got.length} 🃏`), 250); beep(700, 0.06, "triangle", 0.05); if (p === 1) memory.delete(r); checkBooks(p); refill(0); refill(1); return true; }
+            setTimeout(() => say(`${p === 0 ? "🤖" : TT("You", "אתם")}: "${TT("Go fish!", "לך לדוג!")}" 🎣`), 250);
+            if (deck.length) { const c = deck.pop(); hands[p].push(c); beep(400, 0.05, "sine", 0.03); checkBooks(p); refill(0); refill(1); if (c.r === r) { setTimeout(() => say(p === 0 ? TT("You fished the card you asked for! Go again", "דגתם בדיוק את הקלף שביקשתם! עוד תור") : TT("The computer fished what it asked for!", "המחשב דג את מה שביקש!")), 500); return true; } }
+            return false;
+        }
+        function next(again) { if (done() || (!hands[0].length && !hands[1].length && !deck.length)) return finish(); turn = again ? turn : 1 - turn; if (!hands[turn].length) { if (!deck.length) { turn = 1 - turn; } } if (turn === 1) { busy = true; setTimeout(cpu, 1100); } else busy = false; }
+        function cpu() {
+            if (state !== "play") return; if (!hands[1].length) { if (deck.length) refill(1); else return next(false); }
+            const counts = {}; for (const c of hands[1]) counts[c.r] = (counts[c.r] || 0) + 1;
+            const ranks = Object.keys(counts).map(Number); let r = ranks.find((x) => memory.has(x)); if (r === undefined) r = ranks.sort((a, b) => counts[b] - counts[a] || Math.random() - 0.5)[0];
+            const again = ask(1, r); setTimeout(() => next(again), 900);
+        }
+        function finish() { state = "over"; const my = books[0].length, cp = books[1].length, sc = my * 10 + (my > cp ? 30 : 0); Kit.save(sc); Kit.setBest(BEST, sc); $("overText").innerHTML = my > cp ? `${TT("You win", "ניצחתם")} ${my}–${cp}! 🎣🏆` : my === cp ? `${TT("A tie", "תיקו")} ${my}–${cp}!` : `${TT("The computer wins", "המחשב ניצח")} ${cp}–${my}. ${TT("Try again!", "נסו שוב!")}`; Kit.show("over"); }
+        const CW = 58, CH = 82;
+        function card(x, y, c, hl) { ctx.fillStyle = "#0003"; Kit.rr(ctx, x + 2, y + 3, CW, CH, 7); ctx.fill(); ctx.fillStyle = hl ? "#fff7d0" : "#fff"; Kit.rr(ctx, x, y, CW, CH, 7); ctx.fill(); if (hl) { ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 3; ctx.stroke(); } const red = c.s === 1 || c.s === 2; ctx.fillStyle = red ? "#d22a3a" : "#1a1a2a"; ctx.font = "800 17px Rubik, system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.direction = "ltr"; ctx.fillText(RANKS[c.r], x + 5, y + 4); ctx.font = "14px system-ui"; ctx.fillText(SUITS[c.s], x + 5, y + 23); ctx.font = "28px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(SUITS[c.s], x + CW / 2 + 6, y + CH / 2 + 10); }
+        const handLayout = () => { const n = hands[0].length, step = Math.min(CW + 4, (W - 40 - CW) / Math.max(1, n - 1)); return hands[0].map((c, i) => ({ c, x: W / 2 - ((n - 1) * step + CW) / 2 + i * step, y: H - CH - 20 })); };
+        let hover = -1;
+        function draw() {
+            ctx.fillStyle = "#1a5a7a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#ffffff08"; for (let i = 0; i < 8; i++) { ctx.beginPath(); ctx.ellipse(W / 2, H / 2 + 40, 60 + i * 50, 20 + i * 18, 0, 0, 7); ctx.fill(); }
+            if (state === "ready") { [[0, 0], [0, 1], [0, 2], [0, 3]].forEach((c, i) => card(W / 2 - 130 + i * 66, H / 2 - 40, { r: 11, s: i })); Kit.text(ctx, "🎣", W / 2, H / 2 - 110, 60); return; }
+            const n = hands[1].length; for (let i = 0; i < n; i++) { ctx.fillStyle = "#2a3a6a"; Kit.rr(ctx, W / 2 - n * 12 + i * 24, 16, 34, 48, 5); ctx.fill(); ctx.strokeStyle = "#ffffff44"; ctx.lineWidth = 1.5; ctx.stroke(); }
+            Kit.text(ctx, `🤖 ${n}`, 40, 40, 16, "#cfe9f8");
+            // the pond
+            ctx.fillStyle = "#2a7ab0"; ctx.beginPath(); ctx.ellipse(W / 2, 178, 90, 44, 0, 0, 7); ctx.fill(); for (let i = 0; i < Math.min(deck.length, 14); i++) { ctx.fillStyle = "#3a4f9a"; ctx.save(); ctx.translate(W / 2 - 40 + (i * 37) % 80, 165 + (i * 13) % 26); ctx.rotate((i % 5 - 2) * 0.3); Kit.rr(ctx, -12, -16, 24, 32, 3); ctx.fill(); ctx.restore(); } Kit.text(ctx, `${deck.length}`, W / 2, 232, 14, "#cfe9f8");
+            // books
+            const bk = (p, y) => { Kit.text(ctx, p ? TT("Computer's sets", "הסטים של המחשב") : TT("Your sets", "הסטים שלכם"), 20, y, 13, "#cfe9f8", "left"); books[p].forEach((r, i) => { ctx.fillStyle = "#fff"; Kit.rr(ctx, 20 + i * 34, y + 10, 30, 40, 4); ctx.fill(); Kit.text(ctx, RANKS[r], 35 + i * 34, y + 30, 14, "#1a1a2a"); }); };
+            bk(1, 80); bk(0, H - CH - 120);
+            log.forEach((l, i) => { ctx.globalAlpha = 1 - i * 0.25; Kit.text(ctx, l.s, W / 2, 270 + i * 28, i ? 14 : 17, i ? "#cfe9f8" : "#fff"); }); ctx.globalAlpha = 1;
+            const myTurn = turn === 0 && !busy && state === "play";
+            for (const [i, h] of handLayout().entries()) card(h.x, h.y - (myTurn && hover >= 0 && hands[0][hover] && hands[0][hover].r === h.c.r ? 10 : 0), h.c, myTurn && hover >= 0 && hands[0][hover] && hands[0][hover].r === h.c.r);
+            if (busy) Kit.text(ctx, TT("Computer's turn…", "תור המחשב…"), W / 2, H - CH - 40, 15, "#ffe14d");
+        }
+        function hitHand(p) { const L = handLayout(); for (let i = L.length - 1; i >= 0; i--) { const h = L[i]; if (p.x > h.x && p.x < h.x + CW && p.y > h.y - 10 && p.y < h.y + CH) return i; } return -1; }
+        cv.addEventListener("pointermove", (e) => { if (state === "play") hover = hitHand(Kit.point(cv, e)); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 0 || busy) return; const i = hitHand(Kit.point(cv, e)); if (i < 0) return; hover = i; busy = true; const again = ask(0, hands[0][i].r); setTimeout(() => { busy = false; next(again); }, 900); });
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.gf = { get s() { return { state, turn, busy, my: books[0].length, cpu: books[1].length, deck: deck && deck.length, hand: hands && hands[0].length, total: hands ? hands[0].length + hands[1].length + deck.length + (books[0].length + books[1].length) * 4 : 0 }; }, start, auto() { if (state !== "play" || turn !== 0 || busy || !hands[0].length) return; busy = true; const again = ask(0, hands[0][Math.floor(Math.random() * hands[0].length)].r); setTimeout(() => { busy = false; next(again); }, 50); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Go Fish</h2><p>Go Fish is one of the best-known card games for families. Each player starts with seven cards, and the rest are spread out face down as the pond. On your turn you ask your opponent for a number you already have, like sevens. If they have any, they hand them all over and you take another turn. If they don't, they tell you to go fish, and you take a card from the pond. If you happen to fish the card you asked for, you go again. Whenever someone has all four cards of a number, they put them down as a set. The game ends when all 13 sets are made, and whoever has the most sets wins. The computer remembers what you asked for, so be careful!</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a card</td><td>Ask for that number</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Ask for numbers you have two or three of: you're closer to a set.</li><li>Remember what the computer asked for. It has those numbers!</li><li>The computer remembers your questions too, so don't ask for the same number again and again.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Go Fish</h3><p>Go Fish is about <b>memory</b>. Every question tells the other player something: if the computer asks for queens, it has at least one queen.</p><p>When the computer asks you for a number and you don't have it, remember that. On your next turn, if you've fished one, ask for it back.</p><p>Asking for a number where you hold three is the fastest way to a set, because one card finishes it.</p><p>There are 13 sets in total, so you need 7 to be sure of winning.</p><p>Learn the maths behind card games in <a href="/articles/card-game-probability">card games and probability</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Pyramid/pyramid">Pyramid Solitaire</a><a href="/CrazyEights/crazyeights">Crazy Eights</a><a href="/MemoryMatch/memorymatch">Memory Match</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

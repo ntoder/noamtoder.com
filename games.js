@@ -180,6 +180,16 @@ export const GAMES = {
     dominoes: { name: "Dominoes", path: "/Dominoes/dominoes", img: "/thumbs/dominoes.png", tags: ["brain", "cards"], desc: "The classic tile game: match the ends of the line, empty your hand first, and reach 50 points!", isNew: true },
     icecreamstack: { name: "Ice Cream Stack", path: "/IceCreamStack/icecreamstack", img: "/thumbs/icecreamstack.png", tags: ["arcade", "kids"], desc: "Catch the falling scoops in the right order to build each customer's ice cream!", isNew: true },
     planetorder: { name: "Planet Order", path: "/PlanetOrder/planetorder", img: "/thumbs/planetorder.png", tags: ["brain", "kids"], desc: "Sort the planets by distance, size, heat, weight and day length. How well do you know the Solar System?", isNew: true },
+    bigfish: { name: "Big Fish", path: "/BigFish/bigfish", img: "/thumbs/bigfish.png", tags: ["arcade", "kids"], desc: "Eat smaller fish to grow, and swim away from the bigger ones. Can you become the biggest fish in the sea?", isNew: true },
+    mathdoku: { name: "Mathdoku", path: "/Mathdoku/mathdoku", img: "/thumbs/mathdoku.png", tags: ["brain"], desc: "Like sudoku with maths: fill the grid and make every cage's sum, difference, product or quotient!", isNew: true },
+    crossroads: { name: "Crossroads", path: "/Crossroads/crossroads", img: "/thumbs/crossroads.png", tags: ["arcade", "brain", "kids"], desc: "You control the traffic lights! Keep cars moving without crashes or angry drivers.", isNew: true },
+    worldcapitals: { name: "World Capitals", path: "/WorldCapitals/worldcapitals", img: "/thumbs/worldcapitals.png", tags: ["brain", "kids"], desc: "Can you name the capital city? 15 countries from every continent, and some sneaky trick answers!", isNew: true },
+    gofish: { name: "Go Fish", path: "/GoFish/gofish", img: "/thumbs/gofish.png", tags: ["cards", "kids"], desc: "The classic card game: ask the computer for cards and collect sets of four. Go fish!", isNew: true },
+    atombuilder: { name: "Atom Builder", path: "/AtomBuilder/atombuilder", img: "/thumbs/atombuilder.png", tags: ["brain", "kids"], desc: "Add protons, neutrons and electrons to build real atoms and ions, from hydrogen to calcium!", isNew: true },
+    moonphases: { name: "Moon Phases", path: "/MoonPhases/moonphases", img: "/thumbs/moonphases.png", tags: ["brain", "kids"], desc: "Why does the Moon change shape? Match each phase to its name and its place in orbit!", isNew: true },
+    compassquest: { name: "Compass Quest", path: "/CompassQuest/compassquest", img: "/thumbs/compassquest.png", tags: ["brain", "kids"], desc: "Follow the treasure map's compass directions to find the buried gold. Watch out when north isn't up!", isNew: true },
+    beegarden: { name: "Bee Garden", path: "/BeeGarden/beegarden", img: "/thumbs/beegarden.png", tags: ["arcade", "kids"], desc: "Buzz from flower to flower collecting nectar, bring it home to make honey, and dodge the wasps!", isNew: true },
+    towerdefense: { name: "Tower Defense", path: "/TowerDefense/towerdefense", img: "/thumbs/towerdefense.png", tags: ["brain", "arcade"], desc: "Build arrow, cannon and frost towers beside the path and stop 15 waves of slimes from reaching your castle!", isNew: true },
 };
 
 // Games that only count plays (no score)

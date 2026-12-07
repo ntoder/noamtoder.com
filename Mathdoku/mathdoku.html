@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Mathdoku: a free maths logic puzzle like KenKen. Fill the grid so no number repeats in a row or column, and every cage reaches its target with +, −, × or ÷. 4×4 to 6×6 puzzles.">
+    <title>Mathdoku · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Math<span>doku</span></h1>
+        <div class="stats"><div class="stat"><b id="puzzle">1/5</b><small>Puzzle</small></div><div class="stat"><b id="time">0s</b><small>Time</small></div><div class="stat"><b id="score">0</b><small>Score</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="680"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Mathdoku</h2>
+                <p id="startText">Fill every square with a number from 1 to the size of the grid. Each row and each column must have every number exactly once. The thick lines make cages: the numbers in a cage must make the target using the sign, like 7+ or 2÷. Solve five puzzles from 4×4 to 6×6!</p>
+                <button class="btn" id="startBtn">🧮 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Puzzle master!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New puzzles</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a square, then a number. Repeated numbers turn red, and a finished cage that doesn't add up turns pink.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Mathdoku: fill the grid so every row and column has each number once, and every cage makes its target with its sign.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "mathdokuBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SIZES = [4, 4, 5, 5, 6], GX = 30, GY = 30, GS = W - 60;
+        let state = "ready", pi = 0, N = 4, sol, cages, cageOf, grid, sel = [0, 0], total = 0, pt = 0, t = 0, solved = false, solvedT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function gen(n) {
+            const base = [...Array(n)].map((_, r) => [...Array(n)].map((_, c) => ((r + c) % n) + 1));
+            const rows = [...Array(n).keys()].sort(() => Math.random() - 0.5), cols = [...Array(n).keys()].sort(() => Math.random() - 0.5), sym = [...Array(n).keys()].map((i) => i + 1).sort(() => Math.random() - 0.5);
+            sol = rows.map((r) => cols.map((c) => sym[base[r][c] - 1]));
+            cageOf = [...Array(n)].map(() => new Array(n).fill(-1)); cages = [];
+            const cells = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) cells.push([r, c]); cells.sort(() => Math.random() - 0.5);
+            for (const [r, c] of cells) { if (cageOf[r][c] >= 0) continue; const id = cages.length, cg = [[r, c]]; cageOf[r][c] = id; const want = Math.random() < 0.12 ? 1 : Math.random() < 0.6 ? 2 : 3;
+                while (cg.length < want) { const opts = []; for (const [a, b] of cg) for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const rr = a + dr, cc = b + dc; if (rr >= 0 && cc >= 0 && rr < n && cc < n && cageOf[rr][cc] < 0) opts.push([rr, cc]); } if (!opts.length) break; const [rr, cc] = opts[Math.floor(Math.random() * opts.length)]; cageOf[rr][cc] = id; cg.push([rr, cc]); }
+                const v = cg.map(([a, b]) => sol[a][b]); let op, tg;
+                if (cg.length === 1) { op = ""; tg = v[0]; }
+                else if (cg.length === 2) { const hi = Math.max(...v), lo = Math.min(...v); if (hi % lo === 0 && Math.random() < 0.5) { op = "÷"; tg = hi / lo; } else if (Math.random() < 0.5) { op = "−"; tg = hi - lo; } else if (Math.random() < 0.5) { op = "+"; tg = hi + lo; } else { op = "×"; tg = hi * lo; } }
+                else if (Math.random() < 0.55) { op = "+"; tg = v.reduce((s, x) => s + x, 0); } else { op = "×"; tg = v.reduce((s, x) => s * x, 1); }
+                cages.push({ cells: cg, op, tg }); }
+        }
+        function newPuzzle() { N = SIZES[pi]; gen(N); grid = [...Array(N)].map(() => new Array(N).fill(0)); sel = [0, 0]; pt = 0; solved = false; Kit.stat("puzzle", `${pi + 1}/${SIZES.length}`); }
+        function start() { pi = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newPuzzle(); }
+        function cageOk(cg) { const v = cg.cells.map(([r, c]) => grid[r][c]); if (v.some((x) => !x)) return null; if (!cg.op) return v[0] === cg.tg; if (cg.op === "+") return v.reduce((s, x) => s + x, 0) === cg.tg; if (cg.op === "×") return v.reduce((s, x) => s * x, 1) === cg.tg; const hi = Math.max(...v), lo = Math.min(...v); return cg.op === "−" ? hi - lo === cg.tg : hi === lo * cg.tg; }
+        function dup(r, c) { const v = grid[r][c]; if (!v) return false; for (let i = 0; i < N; i++) { if (i !== c && grid[r][i] === v) return true; if (i !== r && grid[i][c] === v) return true; } return false; }
+        function setNum(v) { if (state !== "play" || solved) return; const [r, c] = sel; grid[r][c] = v; beep(v ? 400 + v * 60 : 220, 0.04, "triangle", 0.04);
+            if (grid.every((row, r) => row.every((x, c) => x && !dup(r, c))) && cages.every((cg) => cageOk(cg))) { solved = true; solvedT = 0; const pts = 100 + Math.max(0, Math.round(150 - pt)) ; total += pts; Kit.stat("score", total); tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.05); } }
+        function update(dt) { if (state !== "play") return; if (!solved) { pt += dt; Kit.stat("time", Math.floor(pt) + "s"); } else { solvedT += dt; if (solvedT > 1.8) { pi++; if (pi >= SIZES.length) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("All puzzles solved! Score", "כל החידות נפתרו! ניקוד")}: ${total} 🧮`; Kit.show("over"); } else newPuzzle(); } } }
+        const pad = (i) => { const n = N + 1, w = (W - 60) / n; return { x: 30 + i * w + 3, y: GY + GS + 24, w: w - 6, h: 64 }; };
+        function draw() {
+            ctx.fillStyle = "#f6f3ff"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready" && !grid) { N = 4; gen(4); grid = sol.map((row) => row.map((v, i) => (i % 2 ? v : 0))); }
+            const s = GS / N;
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = GX + c * s, y = GY + r * s, cg = cages[cageOf[r][c]], ok = cageOk(cg);
+                ctx.fillStyle = solved ? "#d9ffe0" : sel[0] === r && sel[1] === c ? "#ffe9a8" : (sel[0] === r || sel[1] === c) ? "#efeaff" : "#fff"; ctx.fillRect(x, y, s, s);
+                if (ok === false) { ctx.fillStyle = "#ffdede"; ctx.fillRect(x + 2, y + 2, s - 4, s - 4); }
+                if (grid[r][c]) Kit.text(ctx, String(grid[r][c]), x + s / 2, y + s / 2 + 6, s * 0.45, dup(r, c) ? "#e0303e" : "#2a2a5a"); }
+            ctx.strokeStyle = "#c8c0e8"; ctx.lineWidth = 1; for (let i = 0; i <= N; i++) { ctx.beginPath(); ctx.moveTo(GX + i * s, GY); ctx.lineTo(GX + i * s, GY + GS); ctx.moveTo(GX, GY + i * s); ctx.lineTo(GX + GS, GY + i * s); ctx.stroke(); }
+            ctx.strokeStyle = "#2a2a5a"; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = GX + c * s, y = GY + r * s, id = cageOf[r][c];
+                if (r === 0 || cageOf[r - 1][c] !== id) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + s, y); ctx.stroke(); }
+                if (c === 0 || cageOf[r][c - 1] !== id) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + s); ctx.stroke(); }
+                if (r === N - 1) { ctx.beginPath(); ctx.moveTo(x, y + s); ctx.lineTo(x + s, y + s); ctx.stroke(); } if (c === N - 1) { ctx.beginPath(); ctx.moveTo(x + s, y); ctx.lineTo(x + s, y + s); ctx.stroke(); } }
+            for (const cg of cages) { const [r, c] = cg.cells.reduce((a, b) => (b[0] < a[0] || (b[0] === a[0] && b[1] < a[1]) ? b : a)); ctx.fillStyle = "#5a3ab0"; ctx.font = `700 ${Math.round(s * 0.2)}px Rubik, system-ui, sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.direction = "ltr"; ctx.fillText(`${cg.tg}${cg.op}`, GX + c * s + 5, GY + r * s + 4); }
+            for (let i = 0; i <= N; i++) { const b = pad(i); ctx.fillStyle = i === N ? "#e8e2ff" : "#7c5cff"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, i === N ? "⌫" : String(i + 1), b.x + b.w / 2, b.y + b.h / 2, 26, i === N ? "#5a3ab0" : "#fff"); }
+            if (solved) Kit.text(ctx, TT("Solved! 🎉", "נפתר! 🎉"), W / 2, H - 24, 20, "#2a9a4a");
+            else if (state === "play" && pi === 0) Kit.text(ctx, TT("Each cage's numbers must make its target with its sign", "המספרים בכל כלוב צריכים להגיע ליעד שלו עם הסימן"), W / 2, H - 24, 13, "#6a6090");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), s = GS / N;
+            if (p.x > GX && p.x < GX + GS && p.y > GY && p.y < GY + GS) { sel = [Math.floor((p.y - GY) / s), Math.floor((p.x - GX) / s)]; return; }
+            for (let i = 0; i <= N; i++) { const b = pad(i); if (p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h) return setNum(i === N ? 0 : i + 1); } });
+        const km = { ArrowUp: "u", ArrowDown: "d", ArrowLeft: "l", ArrowRight: "r", Backspace: 0, Delete: 0, Digit0: 0, Enter: "go" }; for (let d = 1; d <= 6; d++) km["Digit" + d] = d;
+        Kit.onKeys(km, (a) => { if (a === "go") { if (state !== "play") start(); return; } if (state !== "play") return; if (typeof a === "number") { if (a <= N) setNum(a); return; } const [r, c] = sel; sel = a === "u" ? [Math.max(0, r - 1), c] : a === "d" ? [Math.min(N - 1, r + 1), c] : a === "l" ? [r, Math.max(0, c - 1)] : [r, Math.min(N - 1, c + 1)]; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.md = { get s() { return { state, pi, total, solved, N, cages: cages && cages.length }; }, start, solve(bad) { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { sel = [r, c]; if (!(r === N - 1 && c === N - 1)) grid[r][c] = sol[r][c]; } sel = [N - 1, N - 1]; setNum(bad ? (sol[N - 1][N - 1] % N) + 1 : sol[N - 1][N - 1]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Mathdoku</h2><p>Mathdoku is a logic puzzle that mixes sudoku with arithmetic. On a 4×4 grid you use the numbers 1 to 4, on 5×5 the numbers 1 to 5, and so on, and every row and every column must contain each number exactly once. The grid is also divided by thick lines into cages, each with a target number and a sign. The numbers in a cage must make the target: added together for +, multiplied for ×, and for − and ÷ the bigger number minus, or divided by, the smaller one. A cage with no sign is just that number. Every puzzle is new, there are five per game, and the faster you solve each one, the more bonus points you get.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a square</td><td>Select it</td></tr><tr><td>Tap a number / 1–6</td><td>Fill it in</td></tr><tr><td>⌫ / Backspace</td><td>Clear it</td></tr><tr><td>Arrow keys</td><td>Move around</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with single squares: their number is given.</li><li>Two-square cages with ÷ or − often have only a few possible pairs. List them.</li><li>If a row already has a number, it can't appear again in that row, which narrows down the cages.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Mathdoku</h3><p>Mathdoku is about <b>combining clues</b>. Each cage on its own allows a few possibilities, and the row and column rules cut those down until only one answer fits.</p><p>Single-square cages are free numbers: fill them in first.</p><p>List the options for small cages. On a 4×4 grid, '2÷' can only be 1 and 2, or 2 and 4. '3−' can only be 1 and 4. '12×' in two squares can only be 3 and 4.</p><p>When a number is already in a row or column, cross it off for every other square in that line. It's the same trick that solves sudoku.</p><p>Find out the tricks behind number puzzles in <a href="/articles/how-logic-puzzles-work">how logic puzzles work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Sudoku/sudoku">Sudoku</a><a href="/BalanceScale/balancescale">Balance Scale</a><a href="/MakeTen/maketen">Make Ten</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

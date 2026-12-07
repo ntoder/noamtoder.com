@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Tower Defense: a free strategy game. Place and upgrade arrow, cannon and frost towers along a winding path to stop 15 waves of slimes, including fast ones, tough ones and bosses.">
+    <title>Tower Defense · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Tower <span>Defense</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Wave</small></div><div class="stat"><b id="coins">160</b><small>Coins</small></div><div class="stat"><b id="lives">20</b><small>Lives</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Tower Defense</h2>
+                <p id="startText">Slimes are marching along the path to your castle! Choose a tower at the bottom and tap the grass to build it. Towers shoot automatically. Defeated slimes give coins for more towers, and you can tap a tower to upgrade it. Survive all 15 waves!</p>
+                <button class="btn" id="startBtn">🏰 Defend the castle</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Battle over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Pick a tower, then tap any grass square. Tap a tower to see its range and upgrade it. Tap the green button to start the next wave early.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tower Defense: build towers beside the path to stop the slimes before they reach your castle.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "towerdefenseBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CS = 50, COLS = 12, ROWS = 9, MAPH = ROWS * CS, WAVES = 15;
+        const WP = [[-1, 1], [3, 1], [3, 6], [7, 6], [7, 2], [10, 2], [10, 7], [12.5, 7]].map(([c, r]) => ({ x: c * CS + CS / 2, y: r * CS + CS / 2 }));
+        const TOW = { arrow: { e: "🏹", en: "Arrow", he: "חצים", cost: 50, range: 115, rate: 0.55, dmg: 9, col: "#8a5a32" }, cannon: { e: "💣", en: "Cannon", he: "תותח", cost: 100, range: 100, rate: 1.4, dmg: 24, splash: 50, col: "#4a4f60" }, frost: { e: "❄️", en: "Frost", he: "קרח", cost: 75, range: 95, rate: 1, dmg: 4, slow: 1.6, col: "#5cc8ff" } };
+        let state = "ready", path = new Set(), towers = [], enemies = [], shots = [], coins = 0, lives = 20, wave = 0, spawning = [], waveT = 0, pick = "arrow", t = 0, msg = null, pops = [], between = true, sel = null;
+        Kit.stat("best", Kit.best(BEST));
+        for (let i = 1; i < WP.length; i++) { const a = WP[i - 1], b = WP[i], steps = Math.round(Math.hypot(b.x - a.x, b.y - a.y) / CS); for (let k = 0; k <= steps; k++) { const c = Math.round((a.x + (b.x - a.x) * k / steps - CS / 2) / CS), r = Math.round((a.y + (b.y - a.y) * k / steps - CS / 2) / CS); if (c >= 0 && c < COLS) path.add(r * COLS + c); } }
+        const SEG = []; let PL = 0; for (let i = 1; i < WP.length; i++) { const l = Math.hypot(WP[i].x - WP[i - 1].x, WP[i].y - WP[i - 1].y); SEG.push({ a: WP[i - 1], b: WP[i], l, s0: PL }); PL += l; }
+        function posAt(d) { for (const s of SEG) if (d <= s.s0 + s.l) { const f = (d - s.s0) / s.l; return { x: s.a.x + (s.b.x - s.a.x) * f, y: s.a.y + (s.b.y - s.a.y) * f }; } return WP[WP.length - 1]; }
+        function start() { towers = []; enemies = []; shots = []; coins = 160; lives = 20; wave = 0; spawning = []; between = true; waveT = 8; sel = null; state = "play"; Kit.hide("start"); Kit.hide("over"); upd(); msg = { s: TT("Build towers, then the first wave comes!", "בנו מגדלים, ואז מגיע הגל הראשון!"), t: 3 }; }
+        function upd() { Kit.stat("score", wave); Kit.stat("coins", coins); Kit.stat("lives", lives); }
+        function startWave() {
+            wave++; between = false; upd(); const n = 6 + wave * 2, hp = 18 * Math.pow(1.25, wave - 1); spawning = [];
+            for (let i = 0; i < n; i++) { const kind = wave >= 3 && i % 4 === 3 ? "fast" : wave >= 5 && i % 5 === 4 ? "tank" : "norm"; spawning.push({ at: i * (kind === "fast" ? 0.6 : 0.85), kind, hp }); }
+            if (wave % 5 === 0) spawning.push({ at: n * 0.85 + 1, kind: "boss", hp });
+            waveT = 0; tune([392, 523], 0.08, "square", 0.04); msg = { s: `${TT("Wave", "גל")} ${wave}/${WAVES}`, t: 1.5 };
+        }
+        const KIND = { norm: { sp: 46, hpm: 1, r: 13, c: "#6ad06a", gold: 5 }, fast: { sp: 82, hpm: 0.55, r: 10, c: "#ffd34d", gold: 4 }, tank: { sp: 30, hpm: 3, r: 17, c: "#a66bff", gold: 12 }, boss: { sp: 26, hpm: 14, r: 24, c: "#ff4d5e", gold: 60 } };
+        function update(dt) {
+            for (const p of pops) { p.y -= 25 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0); if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+            if (state !== "play") return;
+            if (between) { waveT -= dt; if (waveT <= 0) startWave(); }
+            else { waveT += dt; while (spawning.length && spawning[0].at <= waveT) { const s = spawning.shift(), K = KIND[s.kind]; enemies.push({ kind: s.kind, d: 0, hp: s.hp * K.hpm, max: s.hp * K.hpm, slow: 0 }); } }
+            for (const e of enemies) { const K = KIND[e.kind]; e.slow = Math.max(0, e.slow - dt); e.d += K.sp * (e.slow > 0 ? 0.5 : 1) * dt; if (e.d >= PL) { e.dead = true; lives -= e.kind === "boss" ? 5 : 1; upd(); beep(160, 0.15, "square", 0.04); if (lives <= 0) { lives = 0; upd(); return over(false); } } }
+            for (const tw of towers) { const T = TOW[tw.k]; tw.cd -= dt; if (tw.cd > 0) continue; const range = T.range + (tw.lv - 1) * 15; let tgt = null; for (const e of enemies) { if (e.dead) continue; const p = posAt(e.d); if (Math.hypot(p.x - tw.x, p.y - tw.y) <= range && (!tgt || e.d > tgt.d)) tgt = e; }
+                if (tgt) { tw.cd = T.rate; const p = posAt(tgt.d); tw.ang = Math.atan2(p.y - tw.y, p.x - tw.x); shots.push({ k: tw.k, x: tw.x, y: tw.y, tgt, dmg: T.dmg * Math.pow(1.6, tw.lv - 1) }); if (tw.k === "cannon") beep(120, 0.06, "square", 0.02); } }
+            for (const s of shots) { if (s.tgt.dead && !s.tp) s.tp = posAt(s.tgt.d); const p = s.tp || posAt(s.tgt.d), dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy), sp = (s.k === "cannon" ? 320 : 480) * dt;
+                if (d <= sp) { s.done = true; const T = TOW[s.k]; const hit = (e) => { e.hp -= s.dmg; if (T.slow) e.slow = T.slow; if (e.hp <= 0 && !e.dead) { e.dead = true; coins += KIND[e.kind].gold; upd(); pops.push({ x: posAt(e.d).x, y: posAt(e.d).y - 10, s: `+${KIND[e.kind].gold}`, a: 0.8 }); } };
+                    if (T.splash) { for (const e of enemies) if (!e.dead) { const q = posAt(e.d); if (Math.hypot(q.x - p.x, q.y - p.y) < T.splash) hit(e); } pops.push({ x: p.x, y: p.y, s: "💥", a: 0.3 }); } else if (!s.tgt.dead) hit(s.tgt); }
+                else { s.x += dx / d * sp; s.y += dy / d * sp; } }
+            shots = shots.filter((s) => !s.done); enemies = enemies.filter((e) => !e.dead);
+            if (!between && !spawning.length && !enemies.length) { const bonus = 20 + wave * 3; coins += bonus; upd(); if (wave >= WAVES) return over(true); between = true; waveT = 6; msg = { s: `${TT("Wave cleared!", "הגל נעצר!")} +${bonus} 🪙`, t: 2 }; tune([523, 659, 784], 0.07, "triangle", 0.05); }
+        }
+        function over(won) { state = "over"; const sc = wave * 100 + (won ? lives * 20 : 0) - (won ? 0 : 100); Kit.save(Math.max(0, sc)); Kit.setBest(BEST, Math.max(0, sc)); tune(won ? [523, 659, 784, 1047, 1319] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { $("overText").innerHTML = won ? `${TT("The castle is safe! All", "הטירה מוגנת! כל")} ${WAVES} ${TT("waves stopped", "הגלים נעצרו")} 🏰 ${Math.max(0, sc)}` : `${TT("The slimes reached the castle on wave", "הרפשים הגיעו לטירה בגל")} ${wave}. ${TT("Score", "ניקוד")}: ${Math.max(0, sc)}`; Kit.show("over"); }, 600); }
+        const toolR = (i) => ({ x: 8 + i * 118, y: MAPH + 8, w: 110, h: H - MAPH - 16 });
+        function draw() {
+            ctx.fillStyle = "#6fbf5a"; ctx.fillRect(0, 0, W, MAPH);
+            for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { if (path.has(r * COLS + c)) { ctx.fillStyle = "#d8b878"; ctx.fillRect(c * CS, r * CS, CS, CS); } else if ((r + c) % 2) { ctx.fillStyle = "#67b553"; ctx.fillRect(c * CS, r * CS, CS, CS); } }
+            const end = WP[WP.length - 1]; Kit.text(ctx, "🏰", W - 26, end.y - 4, 40);
+            if (sel) { const T = TOW[sel.k]; ctx.fillStyle = "#ffffff22"; ctx.beginPath(); ctx.arc(sel.x, sel.y, T.range + (sel.lv - 1) * 15, 0, 7); ctx.fill(); }
+            for (const tw of towers) { const T = TOW[tw.k]; ctx.fillStyle = "#0003"; ctx.beginPath(); ctx.arc(tw.x + 2, tw.y + 3, 20, 0, 7); ctx.fill(); ctx.fillStyle = T.col; ctx.beginPath(); ctx.arc(tw.x, tw.y, 20, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, T.e, tw.x, tw.y, 20); for (let i = 0; i < tw.lv; i++) { ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(tw.x - 10 + i * 10, tw.y + 22, 3.5, 0, 7); ctx.fill(); } }
+            for (const e of enemies) { const K = KIND[e.kind], p = posAt(e.d), bob = Math.sin(t * 8 + e.d * 0.1) * 2; ctx.fillStyle = e.slow > 0 ? "#9ad8ff" : K.c; ctx.beginPath(); ctx.ellipse(p.x, p.y + bob, K.r, K.r * 0.8, 0, Math.PI, 0); ctx.lineTo(p.x + K.r, p.y + K.r * 0.5 + bob); ctx.lineTo(p.x - K.r, p.y + K.r * 0.5 + bob); ctx.fill(); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(p.x - K.r * 0.3, p.y - K.r * 0.2 + bob, 2.5, 0, 7); ctx.arc(p.x + K.r * 0.3, p.y - K.r * 0.2 + bob, 2.5, 0, 7); ctx.fill();
+                ctx.fillStyle = "#0006"; ctx.fillRect(p.x - K.r, p.y - K.r - 8, K.r * 2, 4); ctx.fillStyle = "#7cff9a"; ctx.fillRect(p.x - K.r, p.y - K.r - 8, K.r * 2 * Math.max(0, e.hp / e.max), 4); }
+            for (const s of shots) { ctx.fillStyle = s.k === "cannon" ? "#222" : s.k === "frost" ? "#bfe9ff" : "#5a3a20"; ctx.beginPath(); ctx.arc(s.x, s.y, s.k === "cannon" ? 5 : 3, 0, 7); ctx.fill(); }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a * 2)); Kit.text(ctx, p.s, p.x, p.y, 14, "#ffe14d"); } ctx.globalAlpha = 1;
+            // toolbar
+            ctx.fillStyle = "#2a2f45"; ctx.fillRect(0, MAPH, W, H - MAPH);
+            Object.entries(TOW).forEach(([k, T], i) => { const r = toolR(i); ctx.fillStyle = pick === k ? "#5a4ab0" : "#3a3f5a"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill(); ctx.globalAlpha = coins >= T.cost ? 1 : 0.5; Kit.text(ctx, T.e, r.x + 22, r.y + r.h / 2, 22); Kit.text(ctx, TT(T.en, T.he), r.x + 70, r.y + r.h / 2 - 9, 13, "#fff"); Kit.text(ctx, `🪙${T.cost}`, r.x + 70, r.y + r.h / 2 + 10, 12, "#ffe14d"); ctx.globalAlpha = 1; });
+            const nb = toolR(3); nb.w = W - nb.x - 8; ctx.fillStyle = between ? "#2a9a4a" : "#3a3f5a"; Kit.rr(ctx, nb.x, nb.y, nb.w, nb.h, 10); ctx.fill(); Kit.text(ctx, between ? `▶ ${TT("Wave", "גל")} ${wave + 1} (${Math.ceil(waveT)})` : `${TT("Wave", "גל")} ${wave}/${WAVES}`, nb.x + nb.w / 2, nb.y + nb.h / 2, 15, "#fff");
+            if (sel) { const T = TOW[sel.k], cost = T.cost * sel.lv; ctx.fillStyle = "#0b0d1add"; Kit.rr(ctx, sel.x - 60, sel.y - 62, 120, 32, 8); ctx.fill(); Kit.text(ctx, sel.lv < 3 ? `⬆ ${TT("Upgrade", "שדרוג")} 🪙${cost}` : TT("MAX", "מקסימום"), sel.x, sel.y - 46, 13, sel.lv < 3 && coins >= cost ? "#7cff9a" : "#aaa"); }
+            if (msg) { ctx.fillStyle = "#0b0d1acc"; Kit.rr(ctx, W / 2 - 170, 12, 340, 36, 10); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 30, 16, "#ffe14d"); }
+        }
+        cv.addEventListener("pointerdown", (ev) => { if (state !== "play") return; const p = Kit.point(cv, ev);
+            if (p.y > MAPH) { for (const [i, k] of Object.keys(TOW).entries()) { const r = toolR(i); if (p.x > r.x && p.x < r.x + r.w) { pick = k; sel = null; return; } } if (between) { waveT = 0; } return; }
+            if (sel && Math.abs(p.x - sel.x) < 60 && p.y > sel.y - 62 && p.y < sel.y - 30) { const cost = TOW[sel.k].cost * sel.lv; if (sel.lv < 3 && coins >= cost) { coins -= cost; sel.lv++; upd(); tune([523, 784], 0.06, "triangle", 0.05); } return; }
+            const c = Math.floor(p.x / CS), r = Math.floor(p.y / CS), ex = towers.find((tw) => tw.c === c && tw.r === r); if (ex) { sel = sel === ex ? null : ex; return; } sel = null;
+            if (path.has(r * COLS + c)) return; const T = TOW[pick]; if (coins < T.cost) { msg = { s: TT("Not enough coins!", "אין מספיק מטבעות!"), t: 1 }; beep(150, 0.08, "square", 0.03); return; }
+            coins -= T.cost; towers.push({ k: pick, c, r, x: c * CS + CS / 2, y: r * CS + CS / 2, lv: 1, cd: 0, ang: 0 }); upd(); beep(500, 0.06, "triangle", 0.05); });
+        Kit.onKeys({ Digit1: "arrow", Digit2: "cannon", Digit3: "frost", Space: "go", Enter: "go" }, (a) => { if (state !== "play") { start(); return; } if (a === "go") { if (between) waveT = 0; return; } pick = a; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.td = { get s() { return { state, wave, coins, lives, towers: towers.length }; }, start, auto() { // build along the path greedily, upgrade when rich
+                if (between) waveT = Math.min(waveT, 0.5); const spots = [[2, 2], [4, 3], [2, 5], [5, 5], [6, 3], [8, 4], [9, 3], [11, 6], [8, 1], [6, 7], [9, 6], [4, 0]]; const k = towers.length % 3 === 2 ? "frost" : towers.length % 3 === 1 ? "cannon" : "arrow";
+                const free = spots.find(([c, r]) => !towers.some((tw) => tw.c === c && tw.r === r)); if (free && coins >= TOW[k].cost) { coins -= TOW[k].cost; towers.push({ k, c: free[0], r: free[1], x: free[0] * CS + CS / 2, y: free[1] * CS + CS / 2, lv: 1, cd: 0 }); upd(); } else if (!free) { const tw = towers.find((q) => q.lv < 3 && coins >= TOW[q.k].cost * q.lv); if (tw) { coins -= TOW[tw.k].cost * tw.lv; tw.lv++; upd(); } } }, set speed(v) { } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Tower Defense</h2><p>A classic tower defense game. Slimes walk along a winding sand path, and every one that reaches your castle costs a life. You have 20 lives. Spend coins to build three kinds of tower on the grass. Arrow towers are cheap and shoot quickly. Cannons are slower but hit every slime near the explosion. Frost towers do little damage but slow slimes down so your other towers get more shots. Each defeated slime gives coins, and every cleared wave gives a bonus, which you can use for new towers or upgrades. Each tower can be upgraded twice, getting stronger and reaching further. Waves get bigger and tougher: yellow slimes are fast, purple ones are tough, and every fifth wave brings a big red boss.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap grass</td><td>Build the chosen tower</td></tr><tr><td>Tap a tower</td><td>Show range / upgrade</td></tr><tr><td>1 / 2 / 3</td><td>Choose arrow / cannon / frost</td></tr><tr><td>Space</td><td>Start the next wave</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Build near corners: towers there can hit slimes on two stretches of path.</li><li>Put frost towers just before your strongest towers.</li><li>Cannons are great against groups. Arrows are better against single fast slimes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Tower Defense</h3><p>Tower Defense is about <b>placement</b>. The path bends several times, and a tower inside a bend can reach far more of it than a tower beside a straight bit.</p><p>Mix your towers. Frost slows slimes down, which gives every other tower more time to shoot. Cannons hit groups, which matters more in later waves.</p><p>Upgrades are often better value than new towers once you have good spots covered, because they make a tower much stronger and increase its range.</p><p>Bosses arrive on waves 5, 10 and 15 and cost 5 lives if they get through. Save some coins for upgrades before those waves.</p><p>Learn the strategy secrets of the genre in <a href="/articles/tower-defense-strategy">tower defense strategy</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SpaceShooter/spaceshooter">Space Shooter</a><a href="/Crossroads/crossroads">Crossroads</a><a href="/RocketBuilder/rocketbuilder">Rocket Builder</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

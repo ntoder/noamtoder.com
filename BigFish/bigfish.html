@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Big Fish: an ocean arcade game. Swim around eating fish smaller than you, grow bigger level by level, and escape from fish that can eat you. Free in your browser, great on phones.">
+    <title>Big Fish · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Big <span>Fish</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Big Fish</h2>
+                <p id="startText">You're a tiny yellow fish. Eat fish that are smaller than you to grow. Fish with a red ring are bigger than you and will bite! Grow all the way to the top of the bar to become the biggest fish in the ocean.</p>
+                <button class="btn" id="startBtn">🐟 Start swimming</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Gulp!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Swim again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Touch or move the mouse to swim towards that spot. Keyboard: arrows or WASD.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Big Fish: eat fish smaller than you to grow. Bigger fish eat you! Grow to the top of the ocean food chain.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "bigfishBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = ["#ffb02e", "#ff6a8a", "#6ad0ff", "#9bff6a", "#c49cff", "#ff8a3d", "#5cffd0"];
+        let state = "ready", me, fish = [], score = 0, lives = 3, t = 0, target = null, keys = { u: 0, d: 0, l: 0, r: 0 }, bubbles, pops = [], inv = 0, level = 1;
+        Kit.stat("best", Kit.best(BEST));
+        function spawn() {
+            const L = Math.random() < 0.5, base = me ? me.s : 12;
+            let s = base * (0.35 + Math.random() * (fish.filter((f) => f.s > base).length < 2 ? 1.4 : 0.9)); s = Math.max(6, Math.min(90, s));
+            const sp = (90 - s * 0.5) * (0.5 + Math.random() * 0.6);
+            fish.push({ x: L ? -s * 2 : W + s * 2, y: 40 + Math.random() * (H - 80), vx: (L ? 1 : -1) * sp, s, c: COLS[Math.floor(Math.random() * COLS.length)], wob: Math.random() * 6 });
+        }
+        function start() { me = { x: W / 2, y: H / 2, vx: 0, vy: 0, s: 12, face: 1 }; fish = []; score = 0; lives = 3; inv = 2; level = 1; target = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); for (let i = 0; i < 8; i++) { spawn(); fish[i].x = Math.random() * W; } }
+        function update(dt) {
+            for (const b of bubbles) { b.y -= b.v * dt; if (b.y < -10) { b.y = H + 10; b.x = Math.random() * W; } }
+            for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            for (const f of fish) { f.x += f.vx * dt; f.wob += dt * 6; f.y += Math.sin(f.wob * 0.5) * 8 * dt; }
+            fish = fish.filter((f) => f.x > -200 && f.x < W + 200);
+            if (state !== "play") return;
+            while (fish.length < 9 + level) spawn();
+            inv = Math.max(0, inv - dt);
+            const sp = 260 - me.s * 1.2; let ax = 0, ay = 0;
+            if (keys.l || keys.r || keys.u || keys.d) { ax = keys.r - keys.l; ay = keys.d - keys.u; target = null; }
+            else if (target) { const dx = target.x - me.x, dy = target.y - me.y, d = Math.hypot(dx, dy); if (d > 6) { ax = dx / d; ay = dy / d; } }
+            me.vx += (ax * sp - me.vx) * Math.min(1, dt * 4); me.vy += (ay * sp - me.vy) * Math.min(1, dt * 4);
+            me.x = Math.max(me.s, Math.min(W - me.s, me.x + me.vx * dt)); me.y = Math.max(me.s, Math.min(H - me.s, me.y + me.vy * dt)); if (Math.abs(me.vx) > 5) me.face = Math.sign(me.vx);
+            for (const f of fish) { if (f.eaten) continue; const d = Math.hypot(f.x - me.x, f.y - me.y); if (d > (f.s + me.s) * 0.75) continue;
+                if (f.s < me.s * 0.95) { f.eaten = true; const pts = Math.max(1, Math.round(f.s / 4)); score += pts; Kit.stat("score", score); me.s = Math.min(85, me.s + f.s * 0.07); beep(700 + Math.random() * 200, 0.05, "triangle", 0.04); pops.push({ x: f.x, y: f.y, s: `+${pts}`, a: 0.8 }); if (me.s > 12 + level * 10) { level++; tune([523, 659, 784], 0.07, "triangle", 0.05); pops.push({ x: W / 2, y: H / 2, s: TT("Bigger! Level ", "גדלתם! שלב ") + level, a: 1.6 }); } }
+                else if (inv <= 0) { lives--; inv = 2; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); beep(140, 0.3, "sawtooth", 0.05); me.s = Math.max(12, me.s * 0.8); if (lives <= 0) return over(); } }
+            fish = fish.filter((f) => !f.eaten);
+            if (me.s >= 85) { score += 200; return over(true); }
+        }
+        function over(won) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); tune(won ? [523, 659, 784, 1047, 1319] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { $("overText").innerHTML = won ? `${TT("You're the biggest fish in the ocean!", "אתם הדג הכי גדול באוקיינוס!")} 🐋 ${score}` : `${TT("You were eaten! Score", "נאכלתם! ניקוד")}: ${score} 🐟`; Kit.show("over"); }, 700); }
+        function drawFish(x, y, s, c, face, isMe, wob) {
+            ctx.save(); ctx.translate(x, y); ctx.scale(face, 1);
+            const tail = Math.sin(wob * 2) * 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-s * 0.8, 0); ctx.lineTo(-s * 1.4, -s * 0.55 + tail * s); ctx.lineTo(-s * 1.4, s * 0.55 + tail * s); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.62, 0, 0, 7); ctx.fill(); if (isMe) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); }
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s * 0.5, -s * 0.15, s * 0.2, 0, 7); ctx.fill(); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(s * 0.55, -s * 0.15, s * 0.1, 0, 7); ctx.fill();
+            ctx.restore();
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1a7fc0"); g.addColorStop(1, "#082a4a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#c8b080"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 40) ctx.lineTo(x, H - 14 - Math.sin(x * 0.03) * 6); ctx.lineTo(W, H); ctx.fill();
+            for (let i = 0; i < 8; i++) { const x = 40 + i * 120; ctx.strokeStyle = "#2a8a4a"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, H - 10); ctx.quadraticCurveTo(x + Math.sin(t + i) * 15, H - 50, x + Math.sin(t * 1.3 + i) * 10, H - 70 - (i % 3) * 20); ctx.stroke(); }
+            for (const b of bubbles) { ctx.strokeStyle = "#ffffff55"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.stroke(); }
+            for (const f of fish) { drawFish(f.x, f.y, f.s, f.c, Math.sign(f.vx), false, f.wob); if (me && state === "play" && f.s >= me.s * 0.95) { ctx.strokeStyle = "#ff4d5e88"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.s * 1.15, f.s * 0.8, 0, 0, 7); ctx.stroke(); } }
+            if (me && state !== "ready") { if (!(inv > 0 && Math.floor(t * 10) % 2)) drawFish(me.x, me.y, me.s, "#ffe14d", me.face, true, t * 3); }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 20, "#fff"); } ctx.globalAlpha = 1;
+            if (state === "play") { const f = Math.min(1, (me.s - 12) / (85 - 12)); ctx.fillStyle = "#ffffff22"; Kit.rr(ctx, 16, 16, 160, 12, 6); ctx.fill(); ctx.fillStyle = "#ffe14d"; Kit.rr(ctx, 16, 16, 160 * f, 12, 6); ctx.fill(); Kit.text(ctx, "🐋", 190, 22, 16); }
+            if (state === "play" && score < 3) Kit.text(ctx, TT("Eat smaller fish · avoid fish with a red ring", "אכלו דגים קטנים · התרחקו מדגים עם טבעת אדומה"), W / 2, H - 30, 15, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; cv.setPointerCapture(e.pointerId); target = Kit.point(cv, e); });
+        cv.addEventListener("pointermove", (e) => { if (state === "play" && (e.buttons || e.pointerType === "mouse")) target = Kit.point(cv, e); });
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } keys[a] = 1; }, (a) => { if (a !== "go") keys[a] = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        bubbles = Array.from({ length: 25 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 2 + Math.random() * 4, v: 20 + Math.random() * 30 }));
+        for (let i = 0; i < 8; i++) { spawn(); fish[i].x = Math.random() * W; }
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.bf = { get s() { return { state, score, lives, size: Math.round(me.s), level }; }, start, auto() { let best = null, bd = 1e9, threat = null; for (const f of fish) { const d = Math.hypot(f.x - me.x, f.y - me.y); if (f.s < me.s * 0.9 && d < bd) { bd = d; best = f; } if (f.s >= me.s * 0.95 && d < f.s + me.s + 80) threat = f; } if (threat) target = { x: me.x - (threat.x - me.x), y: me.y - (threat.y - me.y) }; else if (best) target = { x: best.x, y: best.y }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Big Fish</h2><p>An underwater game about growing up the food chain. You start as a tiny fish in a sea full of others, and you can eat any fish that's smaller than you. Each meal makes you a little bigger, and bigger fish are worth more points. Any fish that's as big as you or bigger gets a red ring, and if it touches you, you lose a life and shrink a bit. As you grow, fish that used to be dangerous become your dinner. Fill the bar at the top to become the biggest fish in the ocean and win a 200-point bonus.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Touch / mouse</td><td>Swim towards it</td></tr><tr><td>Arrows / WASD</td><td>Swim</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Red ring means danger. No red ring means food.</li><li>Small fish are quick. Swim across their path instead of chasing from behind.</li><li>You get a short moment of safety after losing a life. Use it to swim away.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Big Fish</h3><p>Big Fish is about <b>risk</b>. Small fish are safe but worth little. Fish just smaller than you are worth more, and the bigger you get, the better the food.</p><p>Keep an eye on the red rings. A fish's ring disappears as soon as you're bigger than it, so watch for the moment a former threat becomes food.</p><p>Fish only swim left or right. If a big one is coming, move up or down out of its line instead of racing it.</p><p>Real oceans work in a similar way: it's called a <b>food chain</b>, and most fish eat smaller animals while trying not to be eaten by bigger ones.</p><p>Learn how real ocean food chains work in <a href="/articles/ocean-food-chains">ocean food chains</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Fishing/fishing">Fishing</a><a href="/FrogPond/frogpond">Frog Pond</a><a href="/UFOBeam/ufobeam">UFO Beam</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

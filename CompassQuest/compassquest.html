@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Compass Quest: a free map-reading game. Follow directions like &#x27;3 squares north-east&#x27; from landmarks to find buried treasure, and learn the eight compass directions, even on rotated maps.">
+    <title>Compass Quest · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Compass <span>Quest</span></h1>
+        <div class="stats"><div class="stat"><b id="round">1/10</b><small>Map</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="660"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Compass Quest</h2>
+                <p id="startText">Each treasure map has directions like "Start at the fountain, walk 2 squares east, then 3 squares north". Follow them and tap the square where the treasure is. The compass rose shows which way north is. In later maps, north isn't at the top any more!</p>
+                <button class="btn" id="startBtn">🧭 Start the hunt</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Treasure hunter!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New maps</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Read the directions on the scroll, use the compass rose, and tap the treasure square. Faster finds score more.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Compass Quest: follow the treasure map's compass directions and tap the square where the treasure is buried.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "compassquestBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 9, CS = 52, GX = (W - N * CS) / 2, GY = 150, ROUNDS = 10;
+        const DIRS = { N: [0, -1], NE: [1, -1], E: [1, 0], SE: [1, 1], S: [0, 1], SW: [-1, 1], W: [-1, 0], NW: [-1, -1] };
+        const DN = { N: ["north", "צפונה"], NE: ["north-east", "לצפון־מזרח"], E: ["east", "מזרחה"], SE: ["south-east", "לדרום־מזרח"], S: ["south", "דרומה"], SW: ["south-west", "לדרום־מערב"], W: ["west", "מערבה"], NW: ["north-west", "לצפון־מערב"] };
+        const MARKS = [["🌳", "tree", "העץ"], ["⛲", "fountain", "המזרקה"], ["🏠", "house", "הבית"], ["🗿", "statue", "הפסל"], ["⛺", "tent", "האוהל"], ["🌋", "volcano", "הר הגעש"]];
+        let state = "ready", round = 0, total = 0, marks, clue, ans, rot = 0, fb = null, t = 0, tapped = null, rt = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const rotv = ([dx, dy], k) => { for (let i = 0; i < k; i++) [dx, dy] = [-dy, dx]; return [dx, dy]; };
+        function newRound() {
+            rot = round < 6 ? 0 : [1, 2, 3][Math.floor(Math.random() * 3)];
+            const cells = []; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) cells.push([c, r]); cells.sort(() => Math.random() - 0.5);
+            marks = MARKS.map((m, i) => ({ m, c: cells[i][0], r: cells[i][1] }));
+            const pool = round < 3 ? ["N", "E", "S", "W"] : Object.keys(DIRS);
+            for (let tries = 0; tries < 500; tries++) {
+                const from = marks[Math.floor(Math.random() * marks.length)], steps = [], nSteps = round < 2 ? 1 : round < 5 ? 2 : 3; let x = from.c, y = from.r, ok = true, path = [[x, y]];
+                for (let s = 0; s < nSteps; s++) { const d = pool[Math.floor(Math.random() * pool.length)], n = 1 + Math.floor(Math.random() * 4); if (steps.length && steps[steps.length - 1][0] === d) { ok = false; break; } const [dx, dy] = rotv(DIRS[d], rot); for (let k = 0; k < n; k++) { x += dx; y += dy; path.push([x, y]); } if (x < 0 || y < 0 || x >= N || y >= N) { ok = false; break; } steps.push([d, n]); }
+                if (!ok || marks.some((m) => m.c === x && m.r === y)) continue; clue = { from, steps, path }; ans = [x, y]; break; }
+            fb = null; tapped = null; rt = 0; Kit.stat("round", `${round + 1}/${ROUNDS}`);
+        }
+        function start() { round = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newRound(); }
+        function tap(c, r) {
+            if (state !== "play" || fb) return; tapped = [c, r]; const ok = c === ans[0] && r === ans[1];
+            if (ok) { const pts = 50 + Math.max(0, Math.round(30 - rt * 2)); total += pts; Kit.stat("score", total); tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); fb = { ok, pts, t: 1.8 }; } else { beep(170, 0.2, "square", 0.04); fb = { ok, t: 2.6 }; }
+        }
+        function update(dt) { if (state !== "play") return; if (!fb) rt += dt; else { fb.t -= dt; if (fb.t <= 0) { round++; if (round >= ROUNDS) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Treasure hunter! Your score", "ציידי אוצרות! הניקוד שלכם")}: ${total} 🧭`; Kit.show("over"); return; } newRound(); } } }
+        function rose(x, y, r) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot * Math.PI / 2); ctx.fillStyle = "#f4e6c4"; ctx.beginPath(); ctx.arc(0, 0, r + 8, 0, 7); ctx.fill(); ctx.strokeStyle = "#8a6a3a"; ctx.lineWidth = 2; ctx.stroke();
+            for (let i = 0; i < 4; i++) { ctx.fillStyle = i === 0 ? "#c0302c" : "#5a4a3a"; ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(6, 0); ctx.lineTo(-6, 0); ctx.fill(); ctx.rotate(Math.PI / 2); }
+            ctx.restore(); const lab = [["N", "צ"], ["E", "מז"], ["S", "ד"], ["W", "מע"]]; lab.forEach((L, i) => { const a = (i + rot) * Math.PI / 2 - Math.PI / 2; Kit.text(ctx, TT(L[0], L[1]), x + Math.cos(a) * (r + 17), y + Math.sin(a) * (r + 17), 12, i === 0 ? "#c0302c" : "#5a4a3a"); }); }
+        function draw() {
+            ctx.fillStyle = "#e9d8b0"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready") { rot = 0; rose(W / 2, H / 2, 90); return; }
+            // clue scroll
+            ctx.fillStyle = "#f7ecd0"; Kit.rr(ctx, 16, 14, W - 140, 122, 12); ctx.fill(); ctx.strokeStyle = "#b08a50"; ctx.lineWidth = 2; ctx.stroke();
+            const HE = document.documentElement.lang === "he", tx = HE ? W - 140 : 32, al = HE ? "right" : "left";
+            Kit.text(ctx, `${TT("Start at the " + clue.from.m[1], "התחילו ליד " + clue.from.m[2])} ${clue.from.m[0]}`, tx, 36, 16, "#4a3a20", al);
+            clue.steps.forEach(([d, n], i) => { if (HE) Kit.text(ctx, `.${i + 1}`, tx, 64 + i * 24, 16, "#4a3a20", al); Kit.text(ctx, `${HE ? "" : i + 1 + ". "}${TT("Walk", "לכו")} ${n} ${TT(n > 1 ? "squares" : "square", n > 1 ? "משבצות" : "משבצת")} ${TT(DN[d][0], DN[d][1])}`, HE ? tx - 26 : tx, 64 + i * 24, 16, "#4a3a20", al); });
+            rose(W - 76, 74, 30);
+            if (rot && round === 6 && !fb) Kit.text(ctx, TT("Careful: north isn't up any more!", "זהירות: הצפון כבר לא למעלה!"), W / 2, 144, 13, "#c0302c");
+            // map
+            ctx.fillStyle = "#cfe3a8"; ctx.fillRect(GX, GY, N * CS, N * CS);
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { if ((r + c) % 2) { ctx.fillStyle = "#c4da9a"; ctx.fillRect(GX + c * CS, GY + r * CS, CS, CS); } }
+            ctx.strokeStyle = "#8aa070"; ctx.lineWidth = 1; for (let i = 0; i <= N; i++) { ctx.beginPath(); ctx.moveTo(GX + i * CS, GY); ctx.lineTo(GX + i * CS, GY + N * CS); ctx.moveTo(GX, GY + i * CS); ctx.lineTo(GX + N * CS, GY + i * CS); ctx.stroke(); }
+            for (const m of marks) Kit.text(ctx, m.m[0], GX + m.c * CS + CS / 2, GY + m.r * CS + CS / 2, 30);
+            if (fb) { ctx.strokeStyle = "#c0302c"; ctx.lineWidth = 4; ctx.setLineDash([8, 6]); ctx.beginPath(); for (const [x, y] of clue.path) ctx.lineTo(GX + x * CS + CS / 2, GY + y * CS + CS / 2); ctx.stroke(); ctx.setLineDash([]); Kit.text(ctx, "💰", GX + ans[0] * CS + CS / 2, GY + ans[1] * CS + CS / 2, 32);
+                if (!fb.ok && tapped) Kit.text(ctx, "❌", GX + tapped[0] * CS + CS / 2, GY + tapped[1] * CS + CS / 2, 26); }
+            Kit.text(ctx, fb ? (fb.ok ? `${TT("Treasure found!", "האוצר נמצא!")} +${fb.pts}` : TT("Not there! Follow the red path", "לא שם! עקבו אחרי השביל האדום")) : TT("Tap the square where the treasure is", "הקישו על המשבצת שבה האוצר"), W / 2, GY + N * CS + 22, 16, fb ? (fb.ok ? "#2a7a3a" : "#c0302c") : "#4a3a20");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), c = Math.floor((p.x - GX) / CS), r = Math.floor((p.y - GY) / CS); if (c >= 0 && r >= 0 && c < N && r < N) tap(c, r); });
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.cq = { get s() { return { state, round, total, rot, ans, steps: clue && clue.steps.map((s) => s.join("")).join(" ") }; }, start, tap, auto() { if (!fb && ans) tap(ans[0], ans[1]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Compass Quest</h2><p>A map-reading game about compass directions. Every map has six landmarks and a scroll of directions that start from one of them. Follow each step, like 'walk 3 squares north-east', and tap the square where you end up to dig for the treasure. If you get it wrong, the red path shows the right route so you can see where you went off course. The first maps only use north, south, east and west. Then come the in-between directions: north-east, south-east, south-west and north-west, and longer clues. In the last four maps, the map is turned around, so north might be pointing left, right or down. Watch the compass rose!</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a square</td><td>Dig for treasure</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Check the compass rose first: the red needle always points north.</li><li>North-east is halfway between north and east, so it moves you diagonally.</li><li>On a turned map, work out where north is first, then turn the other directions with it.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Compass Quest</h3><p>Compass Quest teaches the <b>eight points of the compass</b>. North, east, south and west are the main four, going clockwise. Between them are north-east, south-east, south-west and north-west.</p><p>A useful saying for remembering the order clockwise from the top is "Never Eat Soggy Waffles": North, East, South, West.</p><p>On most maps, north is at the top. But a compass always tells the truth, and in real life maps don't always face north. That's why the last rounds turn the map.</p><p>Move one step at a time with your finger and count squares. Diagonal steps count as one square each.</p><p>Find out why a compass always points north in <a href="/articles/how-a-compass-works">how a compass works</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TreasureDig/treasuredig">Treasure Dig</a><a href="/DarkMaze/darkmaze">Dark Maze</a><a href="/WorldCapitals/worldcapitals">World Capitals</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
