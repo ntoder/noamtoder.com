@@ -8,7 +8,7 @@
 
 import { db, auth } from "./firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {
+import { deleteDoc,
     doc, getDoc, setDoc, updateDoc, getDocs, collection, query, orderBy, limit,
     writeBatch, increment, serverTimestamp, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -327,6 +327,12 @@ export async function getLeaderboard(game, scope = "all", n = 10, wk = weekKey()
         : collection(db, "leaderboards", game, "all");
     const snap = await getDocs(query(col, orderBy("best", "desc"), limit(n)));
     return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+}
+
+// admins can remove a score (e.g. one made by a cheating script) from the all-time and this week's board
+export async function removeLeaderboardEntry(game, uid, wk = weekKey()) {
+    if (state.profile?.role !== "admin") throw new Error("admins only");
+    await Promise.all([deleteDoc(lbAll(game, uid)), deleteDoc(lbWeek(game, uid, wk))]);
 }
 
 // ---------- Favorites & recently played ----------

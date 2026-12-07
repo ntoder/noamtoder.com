@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/game-shell.css">
-    <style></style>
+    <style>.nm-prac{margin-top:10px;background:#262a4d!important;display:block;margin-left:auto;margin-right:auto}</style>
 </head>
 <body>
     <div class="gbar">
@@ -50,11 +50,12 @@
         const THEMES = [["#2a1b6b", "#7c5cff"], ["#0f3d4a", "#2ee6c9"], ["#4a1240", "#ff4d8d"], ["#3d2a08", "#ffc94d"], ["#0e2a52", "#4da3ff"], ["#123d1c", "#2ee6a0"]];
         const TX = (en, he) => (document.documentElement.lang === "he" ? he : en);
         Kit.stat("best", Kit.best(BEST));
-        let S, level = 1, state = "ready", t = 0, attempts = 0, banner = 0, bannerText = "", fx = Kit.particles(), holding = false, beat = 0, shipLeft = 0, lastShip = -9;
+        let practice = false, cp = null, cpT = 0, deaths = 0, S, level = 1, state = "ready", t = 0, attempts = 0, banner = 0, bannerText = "", fx = Kit.particles(), holding = false, beat = 0, shipLeft = 0, lastShip = -9;
 
         const speedFor = (lv) => lv <= 7 ? 340 + (lv - 1) * 26 : Math.min(620, 496 + (lv - 7) * 8);
         function reset() {
-            S = { y: GROUND - T, vy: 0, on: true, mode: "cube", dist: 0, speed: 340, obs: [], nextX: W + 200, passed: 0, ang: 0, dead: false, hold: false };
+            S = { y: GROUND - T, vy: 0, on: true, mode: "cube", grav: 1, mul: 1, dist: 0, speed: 340, obs: [], nextX: W + 200, passed: 0, stars: 0, ang: 0, dead: false, hold: false };
+            cp = null; cpT = 0; deaths = 0; S.section = null;
             level = 1; banner = 1.6; bannerText = ""; shipLeft = 0; lastShip = -9; attempts++; Kit.stat("score", 0); Kit.stat("level", 1);
         }
         // track pieces in tiles. s = spike [x, lift], b = block [x, w, h, lift], d = jump pad [x], o = jump orb [x, height]
@@ -83,15 +84,36 @@
                 const gap = Math.max(118, 170 - level * 2.5), mid = (CEIL + GROUND) / 2, prev = S.lastGap ?? mid;
                 const gy = Math.max(CEIL + gap / 2 + 10, Math.min(GROUND - gap / 2 - 10, prev + (Math.random() - 0.5) * 150)); S.lastGap = gy;
                 push({ k: "c", x: base, w: T, y: CEIL, h: gy - gap / 2 - CEIL }); push({ k: "b", x: base, w: T, y: gy + gap / 2, h: GROUND - gy - gap / 2, ship: true });
+                if (Math.random() < 0.25) push({ k: "*", x: base + T * 2.5, w: T, h: T, y: gy - T / 2, counted: true });
                 S.nextX = base + T * (5 + Math.random() * 2) * (S.speed / 400); shipLeft--;
                 if (!shipLeft) { push({ k: "p", x: S.nextX, w: T, y: CEIL, h: GROUND - CEIL, to: "cube", counted: true }); S.nextX += T * 7 * (S.speed / 400); }
                 S.obs.sort((p, q) => p.x - q.x); return;
             }
+            if (S.section) { // inside a gravity or speed section
+                const sec = S.section;
+                if (sec.left-- > 0) {
+                    if (sec.kind === "flip") {
+                        const P = Kit.pick([[["S", 0]], [["S", 0], ["S", 1]], [["C", 0, 1, 1]], [["C", 0, 1, 1], ["C", 3, 1, 2]], [["S", 0], ["S", 1], ["S", 2]], [["C", 0, 3, 1], ["S", 1, 1]]]);
+                        let len = 0; for (const it of P) { const [k, x] = it, wx = base + x * T; len = Math.max(len, x + (it[2] || 1));
+                            if (k === "S") push({ k: "s", down: true, x: wx, w: T, h: T, y: CEIL + (it[2] || 0) * T });
+                            else push({ k: "c", x: wx, w: it[2] * T, y: CEIL, h: it[3] * T }); }
+                        S.nextX = base + (len + Kit.rand(4, 6)) * T * (S.speed / 340);
+                    } else { const c = Kit.pick(CHUNKS.filter((c) => c.min <= Math.min(3, level) && !c.items.some((i) => i[0] === "o" || i[0] === "d"))); placeChunk(c, base); }
+                    S.obs.sort((p, q) => p.x - q.x); return;
+                }
+                push({ k: "p", x: base, w: T, y: CEIL, h: GROUND - CEIL, to: sec.kind === "flip" ? "unflip" : "slow", counted: true });
+                S.section = null; S.nextX = base + T * 7 * (S.speed / 400); S.obs.sort((p, q) => p.x - q.x); return;
+            }
+            if (level >= 7 && S.passed - lastShip > 20 && Math.random() < 0.16) { lastShip = S.passed; S.section = { kind: "flip", left: 4 + Math.min(5, Math.floor(level / 4)) }; push({ k: "p", x: base, w: T, y: CEIL, h: GROUND - CEIL, to: "flip", counted: true }); S.nextX = base + T * 7 * (S.speed / 400); return; }
+            if (level >= 4 && S.passed - lastShip > 20 && Math.random() < 0.12) { lastShip = S.passed; S.section = { kind: "fast", left: 4 }; push({ k: "p", x: base, w: T, y: CEIL, h: GROUND - CEIL, to: "fast", counted: true }); S.nextX = base + T * 8 * (S.speed / 400); return; }
             if (level >= 5 && S.passed - lastShip > 25 && Math.random() < 0.2) { // start a ship section
                 lastShip = S.passed; shipLeft = 5 + Math.min(6, Math.floor(level / 3)); S.lastGap = (CEIL + GROUND) / 2;
                 push({ k: "p", x: base, w: T, y: CEIL, h: GROUND - CEIL, to: "ship", counted: true }); S.nextX = base + T * 8 * (S.speed / 400); return;
             }
-            const c = Kit.pick(CHUNKS.filter((c) => c.min <= level));
+            placeChunk(Kit.pick(CHUNKS.filter((c) => c.min <= level)), base);
+            S.obs.sort((p, q) => p.x - q.x);
+        }
+        function placeChunk(c, base) {
             for (const it of c.items) {
                 const [k, x] = it, wx = base + x * T;
                 if (k === "s") push({ k, x: wx, w: T, h: T, y: GROUND - T - (it[2] || 0) * T });
@@ -99,28 +121,37 @@
                 else if (k === "d") push({ k, x: wx, w: T, h: 8, y: GROUND - 8, counted: true });
                 else if (k === "o") push({ k, x: wx, w: T, h: T, y: GROUND - it[2] * T - T / 2, counted: true });
             }
+            // a bonus star floating over some chunks (and always over orb jumps)
+            const orb = c.items.find((i) => i[0] === "o");
+            if (orb) push({ k: "*", x: base + (orb[1] + 2) * T, w: T, h: T, y: GROUND - (orb[2] + 1.6) * T, counted: true });
+            else if (c.len >= 5 && Math.random() < 0.22) push({ k: "*", x: base + Math.floor(c.len / 2) * T, w: T, h: T, y: GROUND - 3.2 * T, counted: true });
             S.nextX = base + c.len * T + Kit.rand(3, 6) * T * (S.speed / 340);
-            S.obs.sort((p, q) => p.x - q.x);
         }
         // one physics step. Pure on S (so the test solver can run it on copies). Returns false on a crash.
         function stepState(S, dt) {
             const prevBottom = S.y + T; S.dist += S.speed * dt;
             if (S.mode === "ship") { S.vy += (S.hold ? -2300 : 1600) * dt; S.vy = Math.max(-470, Math.min(470, S.vy)); }
-            else S.vy += 2600 * dt;
+            else S.vy += 2600 * dt * S.grav;
             S.y += S.vy * dt;
-            let ground = GROUND; const px = PX + S.dist;
+            let ground = GROUND, roof = CEIL; const px = PX + S.dist, prevTop = S.y - S.vy * dt, flip = S.mode === "cube" && S.grav < 0;
             for (const o of S.obs) {
                 if (o.x > px + T + 4) break;
                 const inX = px + T - 4 > o.x && px + 4 < o.x + o.w;
-                if (o.k === "p") { if (px + T / 2 > o.x && !o.used) { o.used = true; S.mode = o.to; S.vy = 0; S.portal = 1; } continue; }
+                if (o.k === "p") { if (px + T / 2 > o.x && !o.used) { o.used = true; S.portal = o.to;
+                    if (o.to === "ship" || o.to === "cube") { S.mode = o.to; S.grav = 1; S.vy = 0; }
+                    else if (o.to === "flip") { S.grav = -1; S.vy = 0; S.on = false; } else if (o.to === "unflip") { S.grav = 1; S.vy = 0; S.on = false; }
+                    else if (o.to === "fast") { S.mul = 1.3; S.speed = speedFor(level) * 1.3; } else if (o.to === "slow") { S.mul = 1; S.speed = speedFor(level); } } continue; }
+                if (o.k === "*") { if (!o.used && px + T > o.x + 4 && px < o.x + o.w - 4 && S.y + T > o.y + 4 && S.y < o.y + o.h - 4) { o.used = true; S.stars++; S.passed += 5; S.star = 1; } continue; }
                 if (!inX) { if (!o.counted && o.x + o.w < px) { o.counted = true; S.passed++; } continue; }
                 if (o.k === "b") {
                     if (S.mode === "cube" && prevBottom <= o.y + 6 && S.y + T >= o.y) ground = Math.min(ground, o.y);
                     else if (S.y + T > o.y + 6 && S.y < o.y + o.h) return false;
-                } else if (o.k === "c") { if (S.y < o.y + o.h - 4) return false; }
-                else if (o.k === "s") { if (px + T - 8 > o.x + 9 && px + 8 < o.x + T - 9 && S.y + T > o.y + 12 && S.y < o.y + T) return false; }
+                } else if (o.k === "c") {
+                    if (flip && prevTop >= o.y + o.h - 6 && S.y <= o.y + o.h) roof = Math.max(roof, o.y + o.h);
+                    else if (S.y < o.y + o.h - (flip ? 6 : 4)) return false; }
+                else if (o.k === "s") { const hitY = o.down ? S.y + T > o.y && S.y < o.y + T - 12 : S.y + T > o.y + 12 && S.y < o.y + T; if (px + T - 8 > o.x + 9 && px + 8 < o.x + T - 9 && hitY) return false; }
                 else if (o.k === "d") { if (S.mode === "cube" && S.y + T >= GROUND - 10 && !o.used) { o.used = true; S.y = GROUND - T; S.vy = -1150; S.on = false; S.pad = 1; } }
-                else if (o.k === "o") { if (S.mode === "cube" && S.hold && !o.used && !S.on && Math.abs(S.y + T / 2 - (o.y + T / 2)) < T) { o.used = true; S.vy = -820; S.orb = 1; } }
+                else if (o.k === "o") { if (S.mode === "cube" && S.hold && !o.used && !S.on && Math.abs(S.y + T / 2 - (o.y + T / 2)) < T) { o.used = true; S.vy = -820 * S.grav; S.orb = 1; } }
             }
             for (const o of S.obs) if (!o.counted && o.x + o.w < px) { o.counted = true; S.passed++; }
             if (S.mode === "ship") {
@@ -128,26 +159,36 @@
                 if (S.y + T > GROUND) { S.y = GROUND - T; S.vy = Math.min(0, S.vy); }
                 S.on = false; return true;
             }
-            if (S.y + T >= ground && S.vy >= 0) { S.y = ground - T; S.vy = 0; S.on = true; }
-            else if (S.y + T < ground - 1) S.on = false;
-            if (S.on && S.hold) { S.vy = -800; S.on = false; S.jumped = 1; }
+            if (flip) {
+                if (S.y <= roof && S.vy <= 0) { S.y = roof; S.vy = 0; S.on = true; } else if (S.y > roof + 1) S.on = false;
+                if (S.y > GROUND) return false; // fell off the bottom (can't really happen)
+            } else {
+                if (S.y + T >= ground && S.vy >= 0) { S.y = ground - T; S.vy = 0; S.on = true; }
+                else if (S.y + T < ground - 1) S.on = false;
+            }
+            if (S.on && S.hold) { S.vy = -800 * S.grav; S.on = false; S.jumped = 1; }
             return true;
         }
         function die() {
             if (S.dead) return;
+            if (practice && cp) { deaths++; beep(160, 0.15, "sawtooth", 0.05, -40); fx.burst(PX + T / 2, S.y + T / 2, "#ff4d8d", 16, 4); const lv = cp.level; S = clone(cp.S); level = lv; Kit.stat("level", level); holding = false; return; }
             S.dead = true; state = "dead"; beep(120, 0.4, "sawtooth", 0.07, -60);
             const col = Kit.skin("noametry", "#2ee6c9");
             fx.burst(PX + T / 2, S.y + T / 2, col, 30, 5); fx.burst(PX + T / 2, S.y + T / 2, "#ffffff", 12, 3);
+            if (practice) { setTimeout(() => { $("overText").innerHTML = `🧪 ${TX("Practice run", "ריצת אימון")} · ${S.passed} ${TX("points", "נקודות")} · ${TX("level", "שלב")} ${level} · ${deaths} ${TX("respawns", "חזרות")}`; Kit.show("over"); }, 650); return; }
             const best = Kit.setBest(BEST, S.passed);
             Kit.save(S.passed);
             setTimeout(() => { $("overText").innerHTML = `${S.passed} ${TX("points", "נקודות")} · ${TX("level", "שלב")} ${level}<br>${TX("Best", "שיא")} ${best} · ${TX("attempt", "ניסיון")} ${attempts}`; Kit.show("over"); }, 650);
         }
         function levelUp() {
-            level++; S.speed = speedFor(level); banner = 1.6; bannerText = "";
+            level++; S.speed = speedFor(level) * S.mul; banner = 1.6; bannerText = "";
             if (level === 3) bannerText = TX("New: jump orbs! Hold while touching one", "חדש: כדורי קפיצה! החזיקו כשנוגעים באחד");
+            if (level === 4) bannerText = TX("Speed portals: everything goes faster!", "שערי מהירות: הכל נהיה מהיר יותר!");
             if (level === 5) bannerText = TX("New: ship portals! Hold to fly up", "חדש: שערי חללית! החזיקו כדי לעוף למעלה");
+            if (level === 7) bannerText = TX("New: gravity portals! Run on the ceiling", "חדש: שערי כבידה! רצים על התקרה");
             Kit.stat("level", level); tune([523, 659, 784, 1047], 0.08, "square", 0.05);
         }
+        const clone = (s) => ({ ...s, obs: s.obs.map((o) => ({ ...o })), section: s.section ? { ...s.section } : null });
         const game = Kit.loop((dt) => {
             t += dt; beat = (beat + dt * 2.2) % 1;
             if (state === "play") {
@@ -157,16 +198,18 @@
                     if (S.jumped) { S.jumped = 0; beep(520, 0.06, "triangle", 0.04, 200); }
                     if (S.pad) { S.pad = 0; beep(900, 0.06, "triangle", 0.04, 200); fx.burst(PX + T / 2, GROUND, "#ffc94d", 14, 3); }
                     if (S.orb) { S.orb = 0; beep(1100, 0.07, "sine", 0.05, 300); fx.burst(PX + T / 2, S.y + T / 2, "#ffe14d", 16, 3); }
-                    if (S.portal) { S.portal = 0; tune(S.mode === "ship" ? [392, 523, 784] : [784, 523, 392], 0.05, "square", 0.04); fx.burst(PX + T / 2, S.y + T / 2, S.mode === "ship" ? "#ff4dd2" : "#2ee6c9", 24, 4); }
+                    if (S.portal) { const to = S.portal; S.portal = 0; const col = { ship: "#ff4dd2", cube: "#2ee6c9", flip: "#ffc94d", unflip: "#4da3ff", fast: "#ff8a3d", slow: "#9aa0c8" }[to]; tune(["ship", "flip", "fast"].includes(to) ? [392, 523, 784] : [784, 523, 392], 0.05, "square", 0.04); fx.burst(PX + T / 2, S.y + T / 2, col, 24, 4); }
+                    if (S.star) { S.star = 0; tune([1047, 1319, 1568], 0.05, "triangle", 0.05); fx.burst(PX + T / 2, S.y + T / 2, "#ffe14d", 20, 4); }
                     while (S.passed >= level * PER) levelUp();
                 }
                 Kit.stat("score", S.passed);
+                if (practice && !S.dead) { cpT += dt; if (cpT > 4 && (S.on || S.mode === "ship") && !S.section) { cpT = 0; cp = { S: clone(S), level }; cp.S.hold = false; fx.burst(PX + T / 2, S.y + T / 2, "#2ee6c9", 10, 2); } }
                 while (S.nextX < S.dist + W + 300) addChunk();
                 S.obs = S.obs.filter((o) => o.x + o.w > S.dist - 100);
                 // keep numbers small on very long runs
                 if (S.dist > 1e6) { const sh = S.dist - 1000; S.dist -= sh; S.nextX -= sh; for (const o of S.obs) o.x -= sh; }
                 if (S.mode === "ship") S.ang = Math.max(-0.6, Math.min(0.6, S.vy / 700));
-                else if (!S.on) S.ang += dt * 9.5;
+                else if (!S.on) S.ang += dt * 9.5 * S.grav;
                 else S.ang = Math.round(S.ang / (Math.PI / 2)) * (Math.PI / 2);
                 if (Math.random() < 0.6) fx.burst(PX, S.y + T - 4, Kit.skin("noametry", "#2ee6c9") + "88", 1, 0.8);
             }
@@ -176,7 +219,7 @@
 
         function draw() {
             const [dark, neon] = THEMES[(level - 1) % THEMES.length];
-            const ship = S.mode === "ship";
+            const ship = S.mode === "ship", flipped = S.grav < 0;
             const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, ship ? "#3a0f3a" : dark); g.addColorStop(1, "#0b0d1a");
             ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
             ctx.strokeStyle = neon + "22"; ctx.lineWidth = 2;
@@ -185,11 +228,16 @@
             ctx.strokeStyle = neon + "33"; ctx.lineWidth = 1;
             const go = S.dist % T; for (let x = -go; x < W; x += T) { ctx.beginPath(); ctx.moveTo(x, GROUND); ctx.lineTo(x, H); ctx.stroke(); }
             ctx.fillStyle = neon; ctx.shadowColor = neon; ctx.shadowBlur = 12 + beat * 8; ctx.fillRect(0, GROUND, W, 3);
-            if (ship) { ctx.fillStyle = "#0b0d1a"; ctx.fillRect(0, 0, W, CEIL); ctx.fillStyle = "#ff4dd2"; ctx.shadowColor = "#ff4dd2"; ctx.fillRect(0, CEIL - 3, W, 3); }
+            if (ship || flipped) { const c2 = ship ? "#ff4dd2" : "#ffc94d"; ctx.fillStyle = "#0b0d1a"; ctx.fillRect(0, 0, W, CEIL); ctx.fillStyle = c2; ctx.shadowColor = c2; ctx.fillRect(0, CEIL - 3, W, 3); }
             ctx.shadowBlur = 0;
             for (const o of S.obs) {
                 const x = o.x - S.dist; if (x > W + 50) break; if (x + o.w < -40) continue;
-                if (o.k === "s") {
+                if (o.k === "s" && o.down) {
+                    ctx.fillStyle = "#0b0d1a"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(x + 2, o.y); ctx.lineTo(x + T / 2, o.y + T - 2); ctx.lineTo(x + T - 2, o.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+                } else if (o.k === "*") {
+                    if (!o.used) { const cx = x + T / 2, cy = o.y + T / 2 + Math.sin(t * 4 + o.x) * 3; ctx.fillStyle = "#ffe14d"; ctx.shadowColor = "#ffe14d"; ctx.shadowBlur = 16; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 6 : 14; ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; }
+                } else if (o.k === "s") {
                     ctx.fillStyle = "#0b0d1a"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
                     ctx.beginPath(); ctx.moveTo(x + 2, o.y + T); ctx.lineTo(x + T / 2, o.y + 2); ctx.lineTo(x + T - 2, o.y + T); ctx.closePath(); ctx.fill(); ctx.stroke();
                     ctx.fillStyle = neon + "66"; ctx.beginPath(); ctx.moveTo(x + 10, o.y + T - 2); ctx.lineTo(x + T / 2, o.y + 14); ctx.lineTo(x + T - 10, o.y + T - 2); ctx.fill();
@@ -207,11 +255,11 @@
                     ctx.strokeStyle = o.used ? "#ffe14d55" : "#ffe14d"; ctx.lineWidth = 4; ctx.shadowColor = "#ffe14d"; ctx.shadowBlur = o.used ? 0 : 18;
                     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.fillStyle = o.used ? "#ffe14d22" : "#ffe14d88"; ctx.beginPath(); ctx.arc(cx, cy, r - 5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
                 } else if (o.k === "p") {
-                    const col = o.to === "ship" ? "#ff4dd2" : "#2ee6c9";
+                    const col = { ship: "#ff4dd2", cube: "#2ee6c9", flip: "#ffc94d", unflip: "#4da3ff", fast: "#ff8a3d", slow: "#9aa0c8" }[o.to];
                     ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.shadowColor = col; ctx.shadowBlur = 20;
                     ctx.beginPath(); ctx.ellipse(x + T / 2, (o.y + GROUND) / 2, 16, (GROUND - o.y) / 2 - 6, 0, 0, 7); ctx.stroke(); ctx.shadowBlur = 0;
                     ctx.fillStyle = col + "33"; ctx.beginPath(); ctx.ellipse(x + T / 2, (o.y + GROUND) / 2, 12, (GROUND - o.y) / 2 - 12, 0, 0, 7); ctx.fill();
-                    Kit.text(ctx, o.to === "ship" ? "🚀" : "⬛", x + T / 2, (o.y + GROUND) / 2, 20);
+                    Kit.text(ctx, { ship: "🚀", cube: "⬛", flip: "🔃", unflip: "🔃", fast: "»", slow: "«" }[o.to], x + T / 2, (o.y + GROUND) / 2, o.to === "fast" || o.to === "slow" ? 30 : 20, "#fff");
                 }
             }
             if (!S.dead) {
@@ -234,10 +282,13 @@
             ctx.fillStyle = "#ffffff22"; Kit.rr(ctx, W / 2 - 160, 16, 320, 10, 5); ctx.fill();
             ctx.fillStyle = neon; Kit.rr(ctx, W / 2 - 160, 16, Math.max(10, 320 * prog), 10, 5); ctx.fill();
             Kit.text(ctx, `${Math.round(prog * 100)}%`, W / 2 + 190, 21, 13, "#ffffffcc");
+            if (S.stars) Kit.text(ctx, `⭐ ${S.stars}`, W - 20, 21, 15, "#ffe14d", "right");
+            if (practice) Kit.text(ctx, `🧪 ${TX("PRACTICE", "אימון")} · ${deaths} ${TX("respawns", "חזרות")}`, 20, 21, 13, "#2ee6c9", "left");
+            if (S.mul > 1) Kit.text(ctx, "» x1.3", W / 2 - 200, 21, 13, "#ff8a3d", "right");
             if (state === "play" && S.dist < 420) Kit.text(ctx, `${TX("Attempt", "ניסיון")} ${attempts}`, W / 2 + 60 - S.dist, 120, 30, "#ffffffcc", "center", "'Press Start 2P', monospace", 400);
             if (banner > 0 && state === "play" && level > 1) { ctx.globalAlpha = Math.min(1, banner); Kit.text(ctx, `LEVEL ${level}`, W / 2, 100, 28, neon, "center", "'Press Start 2P', monospace", 400); if (bannerText) Kit.text(ctx, bannerText, W / 2, 140, 16, "#ffffff"); ctx.globalAlpha = 1; }
         }
-        function start() { reset(); state = "play"; holding = false; Kit.hide("start"); Kit.hide("over"); tune([392, 523, 659], 0.07, "triangle"); }
+        function start() { practice = !!(window.__nmPractice); reset(); if (practice) cp = { S: clone(S), level: 1 }; state = "play"; holding = false; Kit.hide("start"); Kit.hide("over"); tune([392, 523, 659], 0.07, "triangle"); }
         function press() {
             if (state === "ready") return start();
             if (state === "dead") { if (!$("over").classList.contains("hidden")) start(); return; }
@@ -249,7 +300,10 @@
         $("startBtn").onclick = (e) => { e.stopPropagation(); start(); };
         $("againBtn").onclick = start;
         reset(); attempts = 0; game.start();
-        if (window.__test) window.__test.nm = { get S() { return S; }, get level() { return level; }, get state() { return state; }, stepState, addChunk, start, levelUp, set lv(v) { level = v; S.speed = speedFor(v); }, die };
+        // practice mode button on the start and game-over screens
+        for (const id of ["start", "over"]) { const b = document.createElement("button"); b.className = "btn ghost nm-prac"; b.textContent = "🧪 Practice mode"; b.onclick = (e) => { e.stopPropagation(); window.__nmPractice = true; start(); }; $(id).querySelector("div").appendChild(b); }
+        $("startBtn").addEventListener("click", () => (window.__nmPractice = false), true); $("againBtn").addEventListener("click", () => (window.__nmPractice = false), true);
+        if (window.__test) window.__test.nm = { get S() { return S; }, set S(v) { S = v; }, get practice() { return practice; }, pause() { state = "pause"; }, get level() { return level; }, get state() { return state; }, stepState, addChunk, start, levelUp, set lv(v) { level = v; S.speed = speedFor(v); }, die };
     })();
     </script>
 
@@ -273,8 +327,8 @@ body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:aut
 </style>
     <div class="gh-info">
         <section><h2>About Noametry</h2><p>Noametry is the original game of the hub. Your square slides along a never-ending track full of spikes and blocks, and one well-timed jump is the difference between a new record and starting over. From level 3, yellow jump orbs let you jump again in mid-air, and from level 5, ship portals turn your square into a little rocket that you fly through gaps by holding the button. The track keeps speeding up as your score climbs, so every run feels a little more intense than the last.</p></section>
-        <section><h3>How to play</h3><table><tr><td>Space / ⬆ / click / tap</td><td>Jump (hold to keep jumping)</td></tr><tr><td>Hold while touching a 🟡 orb</td><td>Jump again in mid-air</td></tr><tr><td>Hold in ship mode</td><td>Fly up (let go to drop)</td></tr></table></section>
-        <section><h3>Tips</h3><ul><li>Jump a moment before you reach a spike, not when you are on top of it.</li><li>Watch the shape coming next instead of your own square.</li><li>Short practice runs help you learn the rhythm of each level.</li><li>In ship mode, make small taps instead of long holds. The ship speeds up quickly.</li></ul></section><!-- guide --><style>
+        <section><h3>How to play</h3><table><tr><td>Space / ⬆ / click / tap</td><td>Jump (hold to keep jumping)</td></tr><tr><td>Hold while touching a 🟡 orb</td><td>Jump again in mid-air</td></tr><tr><td>Hold in ship mode</td><td>Fly up (let go to drop)</td></tr><tr><td>🔃 Gravity portal</td><td>Run on the ceiling until the blue portal</td></tr><tr><td>» Speed portal</td><td>Everything goes 30% faster until «</td></tr><tr><td>⭐ Star</td><td>+5 bonus points</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Jump a moment before you reach a spike, not when you are on top of it.</li><li>Watch the shape coming next instead of your own square.</li><li>Short practice runs help you learn the rhythm of each level.</li><li>In ship mode, make small taps instead of long holds. The ship speeds up quickly.</li><li>Practice mode drops checkpoints every few seconds. You can't set records in it, but it's the best way to learn a tricky part.</li></ul></section><!-- guide --><style>
 .gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
 .gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
 .gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}

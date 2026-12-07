@@ -27,7 +27,7 @@
         .board-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
         .board-title h3 { font-size: 20px; }
         .board-title a { color: var(--accent-2); font-weight: 700; text-decoration: none; font-size: 14px; }
-        .row { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+        .row { display: grid; grid-template-columns: 48px 1fr auto auto; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
         .row:last-child { border-bottom: 0; }
         .row.me { background: rgba(124,92,255,.14); }
         .rank { font-weight: 800; font-size: 18px; text-align: center; color: var(--muted); }
@@ -41,6 +41,8 @@
         .empty { text-align: center; color: var(--muted); padding: 40px 20px; }
         .note { text-align: center; color: var(--muted); font-size: 13px; margin-top: 14px; }
         .note a { color: var(--accent-2); }
+            .row .rm { border: 1px solid #ff4d8d66; background: #ff4d8d1a; color: #fff; border-radius: 10px; padding: 6px 9px; cursor: pointer; margin-left: 8px; }
+        .row .rm:hover { background: #ff4d8d44; }
     </style>
 </head>
 <body>
@@ -91,7 +93,7 @@
                 hub = hub || await import("/hub.js");
                 await hub.ready;
                 const rows = await hub.getLeaderboard(game, scope, 10);
-                const myUid = hub.state.user?.uid;
+                const myUid = hub.state.user?.uid, isAdmin = hub.state.profile?.role === "admin";
                 $("rows").innerHTML = rows.length ? rows.map((r, i) => {
                     const f = FRAMES[r.frame || "none"];
                     return `<div class="row${r.uid === myUid ? " me" : ""}">
@@ -99,6 +101,7 @@
                         <div class="who"><span class="av" style="${f && r.premium ? f.css : ""}${r.avatar ? ";font-size:20px" : ""}">${esc(r.avatar || (r.name || "?").charAt(0).toUpperCase())}</span>
                             <a class="nm${r.premium ? " gold" : ""}" href="/player?u=${encodeURIComponent(r.uid)}" style="color:inherit;text-decoration:none">${esc(r.name)}${r.premium ? " ★" : ""}</a>${r.uid === myUid ? ' <span class="you">(you)</span>' : ""}</div>
                         <div class="score">${Number(r.best).toLocaleString()}</div>
+                        ${isAdmin ? `<button class="rm" data-rm="${esc(r.uid)}" data-nm="${esc(r.name)}" title="Remove this score" aria-label="Remove this score">🗑</button>` : ""}
                     </div>`;
                 }).join("") : `<div class="empty">No scores yet ${scope === "week" ? "this week" : ""}. Be the first! <br><br><a class="btn" style="text-decoration:none" href="${GAMES[game].path}">▶ Play ${esc(GAMES[game].name)}</a></div>`;
             } catch (e) {
@@ -106,6 +109,14 @@
                 $("rows").innerHTML = '<div class="empty">Couldn\'t load the leaderboard right now. Try again in a minute.</div>';
             }
         }
+        // admin: remove a score from this game's leaderboard
+        $("rows").addEventListener("click", async (e) => {
+            const btn = e.target.closest("[data-rm]"); if (!btn || !hub) return;
+            if (!confirm(`Remove ${btn.dataset.nm}'s score from the ${GAMES[game].name} leaderboard (all-time and this week)? This can't be undone.`)) return;
+            btn.disabled = true;
+            try { await hub.removeLeaderboardEntry(game, btn.dataset.rm); load(); }
+            catch (x) { console.warn(x); btn.disabled = false; alert("Couldn't remove it. Are you signed in as an admin?"); }
+        });
         load();
     </script>
 </body>
