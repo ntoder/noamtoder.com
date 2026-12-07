@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ball Maze: a tilt labyrinth game. Roll a steel ball through wooden mazes to the flag without dropping it in the holes. Play with your finger, the arrow keys, or by tilting your phone.">
+    <title>Ball Maze · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ball <span>Maze</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/6</b><small>Level</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Balls</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ball Maze</h2>
+                <p id="startText">Roll the steel ball from the top-left corner to the 🏁 flag. Hold your finger where you want the ball to roll, use the arrow keys, or tap 📱 Tilt and tilt your phone. Watch out for the holes! You have three balls for six mazes.</p>
+                <button class="btn" id="startBtn">🟢 Start rolling</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Hold a finger on the board to tilt it towards that spot. Keyboard: arrows or WASD. Tap 📱 Tilt to steer by tilting your phone instead.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ball Maze: tilt the board to roll the ball through the maze to the flag. Don't fall into the holes!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ballmazeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LVS = 6, R = 11, WT = 8;
+        let state = "ready", lv = 0, total = 0, N, CS, OX, OY, walls = [], holes = [], goal, ball, tilt = { x: 0, y: 0 }, keys = { l: 0, r: 0, u: 0, d: 0 }, ptr = null, dev = null, lives = 3, lt = 0, t = 0, fall = 0, win = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function gen(n) {
+            const w = [...Array(n)].map(() => [...Array(n)].map(() => [1, 1, 1, 1])), vis = [...Array(n)].map(() => new Array(n).fill(false)), st = [[0, 0]]; vis[0][0] = true; const D = [[-1, 0, 0, 2], [0, 1, 1, 3], [1, 0, 2, 0], [0, -1, 3, 1]];
+            while (st.length) { const [r, c] = st[st.length - 1], o = D.filter(([dr, dc]) => { const a = r + dr, b = c + dc; return a >= 0 && b >= 0 && a < n && b < n && !vis[a][b]; }); if (!o.length) { st.pop(); continue; } const [dr, dc, a, b] = o[Math.floor(Math.random() * o.length)]; w[r][c][a] = 0; w[r + dr][c + dc][b] = 0; vis[r + dr][c + dc] = true; st.push([r + dr, c + dc]); }
+            for (let k = 0; k < n; k++) { const r = Math.floor(Math.random() * n), c = Math.floor(Math.random() * (n - 1)); w[r][c][1] = 0; w[r][c + 1][3] = 0; }
+            return w;
+        }
+        function build() {
+            N = 4 + lv; CS = Math.floor((Math.min(W, H) - 40) / N); OX = (W - N * CS) / 2; OY = (H - N * CS) / 2; const m = gen(N); walls = [];
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * CS, y = OY + r * CS; if (m[r][c][0]) walls.push({ x: x - WT / 2, y: y - WT / 2, w: CS + WT, h: WT }); if (m[r][c][3]) walls.push({ x: x - WT / 2, y: y - WT / 2, w: WT, h: CS + WT }); if (r === N - 1 && m[r][c][2]) walls.push({ x: x - WT / 2, y: y + CS - WT / 2, w: CS + WT, h: WT }); if (c === N - 1 && m[r][c][1]) walls.push({ x: x + CS - WT / 2, y: y - WT / 2, w: WT, h: CS + WT }); }
+            holes = []; const nh = Math.min(N * 2, lv * 2 + 1); let tries = 0; while (holes.length < nh && tries++ < 200) { const r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N); if ((r < 1 && c < 1) || (r === N - 1 && c === N - 1) || holes.some((h) => h.r === r && h.c === c)) continue; const cx = OX + c * CS + CS / 2 + (Math.random() - 0.5) * CS * 0.25, cy = OY + r * CS + CS / 2 + (Math.random() - 0.5) * CS * 0.25; holes.push({ r, c, x: cx, y: cy, rad: Math.min(CS * 0.22, 16) }); }
+            goal = { x: OX + (N - 0.5) * CS, y: OY + (N - 0.5) * CS }; reset(); lt = 0; win = 0; Kit.stat("level", `${lv + 1}/${LVS}`);
+        }
+        function reset() { ball = { x: OX + CS / 2, y: OY + CS / 2, vx: 0, vy: 0 }; fall = 0; }
+        function start() { lv = 0; total = 0; lives = 3; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); build();
+}
+        let devOn = false, base = null; const TB = { x: W - 92, y: 6, w: 86, h: 26 };
+        addEventListener("deviceorientation", (e) => { if (!devOn || e.gamma == null) return; if (!base) base = { g: e.gamma, b: e.beta }; dev = { x: Math.max(-1, Math.min(1, (e.gamma - base.g) / 20)), y: Math.max(-1, Math.min(1, (e.beta - base.b) / 20)) }; });
+        function toggleTilt() { devOn = !devOn; base = null; dev = null; try { if (devOn && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) {} beep(600, 0.04, "triangle", 0.03); }
+        function update(dt) {
+            if (state !== "play") return;
+            if (win > 0) { win -= dt; if (win <= 0) { lv++; if (lv >= LVS) return finish(); build(); } return; }
+            if (fall > 0) { fall -= dt; if (fall <= 0) { if (lives <= 0) return finish(); reset(); } return; }
+            lt += dt;
+            let tx = keys.r - keys.l, ty = keys.d - keys.u;
+            if (ptr) { const dx = ptr.x - ball.x, dy = ptr.y - ball.y, d = Math.hypot(dx, dy); if (d > 6) { tx = dx / Math.max(d, 80); ty = dy / Math.max(d, 80); } }
+            else if (!tx && !ty && dev) { tx = dev.x; ty = dev.y; }
+            const steps = 4, h = dt / steps;
+            for (let s = 0; s < steps; s++) { ball.vx += tx * 700 * h; ball.vy += ty * 700 * h; ball.vx *= Math.pow(0.35, h); ball.vy *= Math.pow(0.35, h); const sp = Math.hypot(ball.vx, ball.vy); if (sp > 420) { ball.vx *= 420 / sp; ball.vy *= 420 / sp; }
+                ball.x += ball.vx * h; ball.y += ball.vy * h;
+                for (const w of walls) { const nx = Math.max(w.x, Math.min(ball.x, w.x + w.w)), ny = Math.max(w.y, Math.min(ball.y, w.y + w.h)), dx = ball.x - nx, dy = ball.y - ny, d = Math.hypot(dx, dy); if (d < R && d > 0) { const push = R - d; ball.x += (dx / d) * push; ball.y += (dy / d) * push; const dot = ball.vx * dx / d + ball.vy * dy / d; if (dot < 0) { ball.vx -= 1.4 * dot * dx / d; ball.vy -= 1.4 * dot * dy / d; if (dot < -80) beep(200, 0.02, "square", 0.02); } } } }
+            for (const ho of holes) if (Math.hypot(ball.x - ho.x, ball.y - ho.y) < ho.rad) { lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); fall = 0.9; ball.hole = ho; beep(300, 0.4, "sine", 0.05, -250); return; }
+            if (Math.hypot(ball.x - goal.x, ball.y - goal.y) < CS * 0.3) { const pts = 100 + Math.max(0, Math.round(N * 8 - lt)); total += pts; Kit.stat("score", total); win = 1.5; tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); }
+        }
+        function finish() { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = lv >= LVS ? `${TT("You rolled through every maze! Score", "גלגלתם דרך כל המבוכים! ניקוד")}: ${total} 🟢` : `${TT("Out of balls on maze", "נגמרו הכדורים במבוך")} ${lv + 1}. ${TT("Score", "ניקוד")}: ${total}`; Kit.show("over"); }
+        function draw() {
+            ctx.fillStyle = "#3a2a1a"; ctx.fillRect(0, 0, W, H);
+            if (!walls.length) { lv = 1; build(); lv = 0; }
+            ctx.fillStyle = "#d8b47a"; ctx.fillRect(OX - WT, OY - WT, N * CS + WT * 2, N * CS + WT * 2); ctx.fillStyle = "#c9a468"; for (let i = 0; i < 12; i++) ctx.fillRect(OX, OY + i * N * CS / 12, N * CS, 2);
+            for (const ho of holes) { const g = ctx.createRadialGradient(ho.x, ho.y, 1, ho.x, ho.y, ho.rad); g.addColorStop(0, "#000"); g.addColorStop(1, "#2a1a0a"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ho.x, ho.y, ho.rad, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#2ecc7155"; ctx.beginPath(); ctx.arc(goal.x, goal.y, CS * 0.3, 0, 7); ctx.fill(); Kit.text(ctx, "🏁", goal.x, goal.y, Math.min(28, CS * 0.5));
+            for (const w of walls) { ctx.fillStyle = "#7a4a22"; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.fillStyle = "#9a6232"; ctx.fillRect(w.x, w.y, w.w, 2); }
+            if (ball) { let x = ball.x, y = ball.y, r = R; if (fall > 0 && ball.hole) { const f = 1 - fall / 0.9; x += (ball.hole.x - x) * f; y += (ball.hole.y - y) * f; r = R * (1 - f * 0.8); } ctx.fillStyle = "#0004"; ctx.beginPath(); ctx.arc(x + 3, y + 4, r, 0, 7); ctx.fill(); const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, 1, x, y, r); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#8a96b0"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+            if (state === "play") { ctx.fillStyle = devOn ? "#2a9a4a" : "#0006"; Kit.rr(ctx, TB.x, TB.y, TB.w, TB.h, 8); ctx.fill(); Kit.text(ctx, `📱 ${TT("Tilt", "הטיה")} ${devOn ? "✓" : ""}`, TB.x + TB.w / 2, TB.y + TB.h / 2, 12, "#fff"); }
+            if (win > 0) Kit.text(ctx, TT("Made it! 🎉", "הצלחתם! 🎉"), W / 2, 22, 18, "#7cff9a");
+            else if (state === "play" && lv === 0 && lt < 5) Kit.text(ctx, TT("Hold a finger where you want the ball to roll · 📱 for phone tilt", "החזיקו אצבע איפה שהכדור צריך להתגלגל · 📱 להטיית הטלפון"), W / 2, H - 10, 13, "#f3dcb0");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (p.x > TB.x && p.y < TB.y + TB.h + 4) return toggleTilt(); cv.setPointerCapture(e.pointerId); ptr = p; });
+        cv.addEventListener("pointermove", (e) => { if (ptr) ptr = Kit.point(cv, e); });
+        addEventListener("pointerup", () => (ptr = null));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } keys[a] = 1; }, (a) => { if (a !== "go") keys[a] = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.bm = { get s() { return { state, lv, total, lives, x: Math.round(ball.x), y: Math.round(ball.y) }; }, start, warp() { ball.x = goal.x - 2; ball.y = goal.y; ball.vx = ball.vy = 0; }, push(x, y) { keys = { l: x < 0 ? 1 : 0, r: x > 0 ? 1 : 0, u: y < 0 ? 1 : 0, d: y > 0 ? 1 : 0 }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ball Maze</h2><p>A digital version of the classic wooden tilt labyrinth. A steel ball sits in the corner of a maze, and you tilt the board to roll it. The ball speeds up as it rolls, bounces off the walls and slows down with friction, so gentle control works best. Each maze is new, and each one is bigger with more holes than the one before. Drop the ball into a hole and you lose one of your three balls and start that maze again. Reach the flag to move on, and get there quickly for bonus points. Play by holding your finger on the board in the direction you want, with the keyboard, or, on phones that allow it, by tilting the phone itself.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold on the board</td><td>Tilt towards that spot</td></tr><tr><td>Arrows / WASD</td><td>Tilt the board</td></tr><tr><td>Tilt your phone</td><td>Tilt the board (where supported)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Small, gentle tilts are better than big ones. The ball keeps rolling!</li><li>Bounce off walls on purpose to stop the ball at a corner.</li><li>Plan your route before you start rolling, looking for the path with the fewest holes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ball Maze</h3><p>Ball Maze is about <b>momentum</b>. The ball keeps moving after you stop tilting, so start slowing down before you reach a turn.</p><p>Walls are your friends. Rolling gently along a wall keeps the ball on a straight path and away from holes in the middle of a corridor.</p><p>Before rolling, trace the route from the start to the flag with your eyes. These mazes have a few loops, so there's often more than one way.</p><p>Real tilt mazes like this have been popular toys for over a hundred years, and they work on the same physics: gravity, friction and bouncing.</p><p>Learn why balls roll the way they do in <a href="/articles/gravity-explained">gravity explained</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/DarkMaze/darkmaze">Dark Maze</a><a href="/BombMaze/bombmaze">Bomb Maze</a><a href="/MiniGolf/minigolf">Mini Golf</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

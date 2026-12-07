@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Angle Guess: a free geometry game. Estimate angles in degrees, from acute and right angles to obtuse and reflex angles, and learn to judge angles by eye.">
+    <title>Angle Guess · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Angle <span>Guess</span></h1>
+        <div class="stats"><div class="stat"><b id="round">1/10</b><small>Round</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Angle Guess</h2>
+                <p id="startText">Look at the angle between the two lines and estimate how many degrees it is. Drag the slider to your guess and lock it in. A protractor then shows the real size. Exactly right scores 100! Later angles are turned around, and the last ones are bigger than 180°.</p>
+                <button class="btn" id="startBtn">📐 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Angle expert!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag the slider (or use the arrow keys) to set your guess, then press Lock it in.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Angle Guess: estimate the size of each angle in degrees, then see the protractor reveal how close you were.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "angleguessBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ROUNDS = 10, CX = W / 2, CY = 230, RAY = 170, SX = 50, SW = W - 100, SY = 430;
+        let state = "ready", round = 0, total = 0, ang, rot, guess = 90, fb = null, t = 0, max = 180, drag = false;
+        Kit.stat("best", Kit.best(BEST));
+        function newQ() { max = round < 6 ? 180 : 360; ang = round < 6 ? 5 + Math.floor(Math.random() * 171) : 190 + Math.floor(Math.random() * 160); if (round === 0) ang = [30, 45, 60, 90, 120, 135][Math.floor(Math.random() * 6)]; rot = round < 3 ? 0 : Math.random() * Math.PI * 2; guess = max / 2; fb = null; Kit.stat("round", `${round + 1}/${ROUNDS}`); }
+        function start() { round = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newQ(); }
+        const kind = (a) => (a < 90 ? TT("acute", "חד") : a === 90 ? TT("right angle", "ישרה") : a < 180 ? TT("obtuse", "קהה") : a === 180 ? TT("straight", "שטוחה") : TT("reflex", "קעורה"));
+        function lock() { if (fb || state !== "play") return; const err = Math.abs(Math.round(guess) - ang), pts = Math.max(0, 100 - err * 4); total += pts; Kit.stat("score", total); fb = { err, pts, t: 2.4 }; if (err <= 3) tune([523, 659, 784, 1047], 0.06, "triangle", 0.05); else if (err <= 10) tune([523, 659], 0.06, "triangle", 0.05); else beep(220, 0.15, "triangle", 0.04); }
+        function update(dt) { if (state === "play" && fb) { fb.t -= dt; if (fb.t <= 0) { round++; if (round >= ROUNDS) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Angle expert! Score", "מומחי זוויות! ניקוד")}: ${total} / ${ROUNDS * 100} 📐`; Kit.show("over"); return; } newQ(); } } }
+        function rays(a, col, w) { const r1 = -rot, r2 = -rot - (a * Math.PI) / 180; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(CX + Math.cos(r1) * RAY, CY + Math.sin(r1) * RAY); ctx.lineTo(CX, CY); ctx.lineTo(CX + Math.cos(r2) * RAY, CY + Math.sin(r2) * RAY); ctx.stroke(); return [r1, r2]; }
+        function draw() {
+            ctx.fillStyle = "#f6f8ff"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready" || ang === undefined) { ang = 60; rot = 0; }
+            Kit.text(ctx, TT("How many degrees is this angle?", "כמה מעלות יש בזווית הזו?"), W / 2, 30, 18, "#4a5080");
+            const [r1, r2] = [-rot, -rot - (ang * Math.PI) / 180];
+            ctx.fillStyle = "#7c5cff22"; ctx.beginPath(); ctx.moveTo(CX, CY); ctx.arc(CX, CY, 46, r2, r1); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "#7c5cff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(CX, CY, 46, r2, r1); ctx.stroke();
+            if (fb) { ctx.save(); ctx.translate(CX, CY); ctx.rotate(r1); ctx.strokeStyle = "#2a9a4a55"; ctx.lineWidth = 1; for (let d = 0; d <= max; d += 10) { const a = (-d * Math.PI) / 180, L = d % 30 === 0 ? 14 : 7; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (RAY - L), Math.sin(a) * (RAY - L)); ctx.lineTo(Math.cos(a) * RAY, Math.sin(a) * RAY); ctx.stroke(); } ctx.strokeStyle = "#2a9a4a55"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, RAY, -(max * Math.PI) / 180, 0); ctx.stroke(); ctx.restore();
+                const gr = r1 - (Math.round(guess) * Math.PI) / 180; ctx.strokeStyle = "#ff8a3d"; ctx.setLineDash([6, 6]); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(CX + Math.cos(gr) * RAY, CY + Math.sin(gr) * RAY); ctx.stroke(); ctx.setLineDash([]); }
+            rays(ang, "#2a2a5a", 5); ctx.fillStyle = "#2a2a5a"; ctx.beginPath(); ctx.arc(CX, CY, 6, 0, 7); ctx.fill();
+            // slider
+            const gx = SX + (guess / max) * SW; ctx.fillStyle = "#dde2f4"; Kit.rr(ctx, SX, SY - 6, SW, 12, 6); ctx.fill(); ctx.fillStyle = "#7c5cff"; Kit.rr(ctx, SX, SY - 6, gx - SX, 12, 6); ctx.fill();
+            for (const d of max === 180 ? [0, 45, 90, 135, 180] : [180, 270, 360].concat([0, 90])) { const x = SX + (d / max) * SW; ctx.fillStyle = "#9aa0c0"; ctx.fillRect(x - 1, SY + 10, 2, 8); Kit.text(ctx, `${d}°`, x, SY + 30, 12, "#9aa0c0"); }
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(gx, SY, 16, 0, 7); ctx.fill(); ctx.strokeStyle = "#7c5cff"; ctx.lineWidth = 4; ctx.stroke();
+            Kit.text(ctx, `${Math.round(guess)}°`, W / 2, SY - 44, 34, "#7c5cff");
+            if (fb) Kit.text(ctx, `${TT("Actual", "בפועל")}: ${ang}° (${kind(ang)}) · +${fb.pts}`, W / 2, SY + 66, 20, fb.err <= 5 ? "#2a9a4a" : "#b07020");
+            else if (state === "play") { ctx.fillStyle = "#7c5cff"; Kit.rr(ctx, W / 2 - 90, SY + 50, 180, 48, 12); ctx.fill(); Kit.text(ctx, TT("✓ Lock it in", "✓ נעילה"), W / 2, SY + 74, 18, "#fff"); }
+        }
+        function setFrom(x) { guess = Math.max(0, Math.min(max, ((x - SX) / SW) * max)); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || fb) return; const p = Kit.point(cv, e); if (Math.abs(p.y - SY) < 34) { drag = true; setFrom(p.x); cv.setPointerCapture(e.pointerId); return; } if (p.y > SY + 50 && p.y < SY + 98 && Math.abs(p.x - W / 2) < 90) lock(); });
+        cv.addEventListener("pointermove", (e) => { if (drag && !fb) setFrom(Kit.point(cv, e).x); });
+        addEventListener("pointerup", () => (drag = false));
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", ArrowDown: "L", ArrowUp: "R", Enter: "go", Space: "go" }, (a) => { if (state !== "play") { start(); return; } if (a === "go") return lock(); if (fb) return; guess = Math.max(0, Math.min(max, Math.round(guess) + ({ l: -1, r: 1, L: -10, R: 10 })[a])); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ag = { get s() { return { state, round, total, ang, max }; }, start, auto(off) { if (fb) return; guess = Math.max(0, Math.min(max, ang + (off || 0))); lock(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Angle Guess</h2><p>A geometry game about judging angles by eye. Each round shows two lines meeting at a point, and you estimate the angle between them in degrees using a slider. When you lock in your guess, a protractor appears and your guess is drawn as an orange dashed line next to the real one, along with the angle's type: acute (less than 90°), right (exactly 90°), obtuse (between 90° and 180°) or reflex (more than 180°). Every degree you're off costs 4 points from 100. The first rounds start from a flat line, then the angles are turned to any direction, and the last four rounds use reflex angles.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag the slider</td><td>Set your guess</td></tr><tr><td>← →</td><td>Change by 1°</td></tr><tr><td>↑ ↓</td><td>Change by 10°</td></tr><tr><td>Enter</td><td>Lock it in</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Use 90° as your ruler: is the angle more or less than a square corner?</li><li>Half a right angle is 45°, and a third of one is 30°.</li><li>For reflex angles, estimate the small angle on the other side and take it away from 360°.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Angle Guess</h3><p>Angle Guess trains your <b>sense of angles</b>. An angle measures how far one line has turned away from another, in degrees. A full turn is 360°.</p><p>Learn the <b>benchmark angles</b>: 90° is a square corner, 180° is a straight line, 45° is half a right angle, and 60° is the corner of an equilateral triangle.</p><p>Angles have names. Less than 90° is <b>acute</b>. Exactly 90° is a <b>right angle</b>. Between 90° and 180° is <b>obtuse</b>. More than 180° is <b>reflex</b>.</p><p>For reflex angles, it's easier to estimate the smaller angle on the outside, then subtract it from 360°.</p><p>Find out where degrees came from in <a href="/articles/why-a-circle-has-360-degrees">why a circle has 360 degrees</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/NumberLine/numberline">Number Line</a><a href="/Tangram/tangram">Tangram</a><a href="/CompassQuest/compassquest">Compass Quest</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

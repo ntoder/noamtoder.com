@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pattern Finder: a free brain game about sequences. Work out the rule behind shape patterns and number sequences, from +3 and ×2 to square numbers and the Fibonacci sequence.">
+    <title>Pattern Finder · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Pattern <span>Finder</span></h1>
+        <div class="stats"><div class="stat"><b id="q">1/15</b><small>Question</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="500"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Pattern Finder</h2>
+                <p id="startText">Every row follows a secret rule. Work out the rule and pick what comes next! It starts with repeating shape patterns and simple counting, and later you'll meet doubling, square numbers and the famous Fibonacci sequence. After each answer, the rule is shown.</p>
+                <button class="btn" id="startBtn">🔍 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Pattern detective!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap an answer or press 1–4. Quick answers and streaks earn bonus points.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pattern Finder: spot the rule and choose what comes next, in shape patterns and number sequences.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "patternfinderBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const QN = 15, SH = ["🔴", "🔵", "🟡", "🟢", "🟣", "⭐", "🔺", "⬛"];
+        let state = "ready", qi = 0, q, score = 0, streak = 0, fb = null, t = 0, qt = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+        function gen(level) {
+            const kinds = level < 3 ? ["rep", "add"] : level < 7 ? ["rep2", "add", "sub", "mul", "alt"] : ["mul", "sq", "fib", "tri", "grow", "alt", "rep3"], k = kinds[ri(0, kinds.length - 1)];
+            let seq, ans, rule;
+            if (k.startsWith("rep")) { const n = k === "rep" ? 2 : k === "rep2" ? 3 : 4, unit = []; const pool = [...SH].sort(() => Math.random() - 0.5); for (let i = 0; i < n; i++) unit.push(pool[k === "rep3" && i === 3 ? 1 : i]); const len = n * 2 + ri(0, n - 1); seq = Array.from({ length: len }, (_, i) => unit[i % n]); ans = unit[len % n]; const opts = [...new Set([ans, ...pool.slice(0, 5)])].slice(0, 4).sort(() => Math.random() - 0.5); return { seq, ans, opts, rule: [`${TT("The pattern repeats every", "הדוגמה חוזרת כל")} ${n}`, ""], shapes: true }; }
+            if (k === "add") { const a = ri(1, 20), d = ri(2, 9); seq = [0, 1, 2, 3, 4].map((i) => a + d * i); ans = a + d * 5; rule = `+${d}`; }
+            if (k === "sub") { const d = ri(2, 8), a = d * 6 + ri(0, 20); seq = [0, 1, 2, 3, 4].map((i) => a - d * i); ans = a - d * 5; rule = `−${d}`; }
+            if (k === "mul") { const m = ri(2, 3), a = ri(1, 4); seq = [0, 1, 2, 3, 4].map((i) => a * m ** i); ans = a * m ** 5; rule = `×${m}`; }
+            if (k === "alt") { const a = ri(1, 10), p = ri(3, 9), m = ri(1, p - 1); seq = []; let v = a; for (let i = 0; i < 6; i++) { seq.push(v); v += i % 2 ? -m : p; } ans = v; rule = `+${p}, −${m}`; }
+            if (k === "sq") { const s = ri(1, 4); seq = [0, 1, 2, 3, 4].map((i) => (s + i) ** 2); ans = (s + 5) ** 2; rule = TT("square numbers: 1×1, 2×2, 3×3…", "מספרים ריבועיים: 1×1, 2×2, 3×3…"); }
+            if (k === "fib") { const a = ri(1, 3), b = ri(a, a + 3); seq = [a, b]; while (seq.length < 6) seq.push(seq[seq.length - 1] + seq[seq.length - 2]); ans = seq[4] + seq[5]; rule = TT("add the two before", "חברו את שני הקודמים"); }
+            if (k === "tri") { seq = [1, 3, 6, 10, 15]; const sh = ri(0, 2); for (let i = 0; i < sh; i++) seq = seq.map((v, j) => v + (j + 6) * 0 + 0); ans = 21; rule = TT("+2, +3, +4, +5…", "‎+2, +3, +4, +5…"); }
+            if (k === "grow") { const a = ri(1, 10), d = ri(1, 3); seq = [a]; for (let i = 1; i < 6; i++) seq.push(seq[i - 1] + d * i); ans = seq[5] + d * 6; rule = TT(`the jump grows by ${d} each time`, `הקפיצה גדלה ב־${d} בכל פעם`); }
+            const s = new Set([ans]); for (const o of [ans + 1, ans - 1, ans + (seq[seq.length - 1] - seq[seq.length - 2]), ans * 2, ans + 2, ans - 2, ans + 10]) if (o !== ans && o >= 0) s.add(o); const opts = [...s].slice(0, 4).sort(() => Math.random() - 0.5);
+            return { seq, ans, opts, rule: [rule, ""] };
+        }
+        function ask() { q = gen(qi); fb = null; qt = 0; Kit.stat("q", `${qi + 1}/${QN}`); }
+        function start() { qi = 0; score = 0; streak = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); ask(); }
+        function choose(i) { if (state !== "play" || fb) return; const ok = q.opts[i] === q.ans; if (ok) { streak++; const pts = 10 + Math.max(0, Math.round(10 - qt)) + (streak >= 3 ? 5 : 0); score += pts; Kit.stat("score", score); tune([659, 880, 1175], 0.05, "triangle", 0.05); fb = { ok, i, pts, t: 1.4 }; } else { streak = 0; beep(170, 0.2, "square", 0.04); fb = { ok, i, t: 2.8 }; } }
+        function update(dt) { if (state !== "play") return; if (!fb) qt += dt; else { fb.t -= dt; if (fb.t <= 0) { qi++; if (qi >= QN) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); $("overText").innerHTML = `${TT("Pattern detective! Score", "בלשי דפוסים! ניקוד")}: ${score} 🔍`; Kit.show("over"); return; } ask(); } } }
+        const optR = (i) => ({ x: 30 + (i % 2) * ((W - 60) / 2) + 6, y: 300 + Math.floor(i / 2) * 86, w: (W - 60) / 2 - 12, h: 72 });
+        function draw() {
+            ctx.fillStyle = "#16203a"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready" || !q) { Kit.text(ctx, "2, 4, 8, 16, ?", W / 2, H / 2 - 20, 44, "#ffe14d"); Kit.text(ctx, "🔴🔵🔴🔵❓", W / 2, H / 2 + 50, 40); return; }
+            Kit.text(ctx, TT("What comes next?", "מה בא אחר כך?"), W / 2, 50, 20, "#9fb0d8");
+            const n = q.seq.length + 1, cw = Math.min(78, (W - 40) / n), x0 = W / 2 - (n * cw) / 2 + cw / 2;
+            ctx.direction = "ltr";
+            q.seq.forEach((v, i) => { ctx.fillStyle = "#24305a"; Kit.rr(ctx, x0 + i * cw - cw / 2 + 3, 110, cw - 6, 80, 12); ctx.fill(); Kit.text(ctx, String(v), x0 + i * cw, 150, q.shapes ? Math.min(40, cw * 0.6) : String(v).length > 3 ? cw * 0.3 : cw * 0.4, "#fff"); });
+            const qx = x0 + q.seq.length * cw; ctx.fillStyle = fb ? (fb.ok ? "#2a9a4a" : "#a03040") : "#ffe14d33"; Kit.rr(ctx, qx - cw / 2 + 3, 110, cw - 6, 80, 12); ctx.fill(); Kit.text(ctx, fb ? String(q.ans) : "?", qx, 150, q.shapes ? Math.min(40, cw * 0.6) : cw * 0.4, "#ffe14d");
+            if (fb) Kit.text(ctx, `${TT("Rule", "החוק")}: ${q.rule[0]}`, W / 2, 240, 18, fb.ok ? "#7cff9a" : "#ffb0b0");
+            q.opts.forEach((o, i) => { const r = optR(i), good = fb && o === q.ans, bad = fb && !fb.ok && fb.i === i; ctx.fillStyle = good ? "#2a9a4a" : bad ? "#a03040" : "#2c3a6a"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill(); Kit.text(ctx, String(o), r.x + r.w / 2, r.y + r.h / 2, q.shapes ? 38 : 28, "#fff"); });
+            if (fb && fb.ok) Kit.text(ctx, `+${fb.pts}${streak >= 3 ? " 🔥" : ""}`, W - 40, 30, 20, "#7cff9a");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); for (let i = 0; i < 4; i++) { const r = optR(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return choose(i); } });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } choose(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.pf = { get s() { return { state, qi, score, seq: q && q.seq.join(","), ans: q && q.ans, opts: q && q.opts.join(",") }; }, start, auto() { if (q && !fb) choose(q.opts.indexOf(q.ans)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Pattern Finder</h2><p>A game about finding the rule in a sequence, one of the most important skills in maths and science. The first questions are repeating patterns of coloured shapes and number sequences that go up by the same amount each time. Then come sequences that go down, ones that multiply, and ones that alternate between two different steps. The last questions include square numbers (1, 4, 9, 16…), triangular numbers, sequences where the jump grows each time, and the Fibonacci sequence, where each number is the sum of the two before it. After you answer, the game shows the rule, so you learn even from mistakes.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap an answer / 1–4</td><td>Choose</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look at the difference between neighbouring numbers first.</li><li>If the differences keep changing, check whether the numbers multiply, or whether the differences themselves follow a pattern.</li><li>For shapes, find where the pattern starts to repeat.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Pattern Finder</h3><p>Pattern Finder is about <b>sequences</b>: lists that follow a rule. Finding the rule is like being a detective: you look for clues, make a guess, and check it.</p><p>The first clue is almost always the <b>difference</b> between numbers next to each other. In 3, 7, 11, 15 the difference is always 4, so the next number is 19.</p><p>If the differences grow quickly, try <b>dividing</b> instead. In 3, 6, 12, 24 each number is double the one before.</p><p>Some famous sequences are worth knowing: square numbers 1, 4, 9, 16, 25, triangular numbers 1, 3, 6, 10, 15, and the Fibonacci sequence 1, 1, 2, 3, 5, 8, 13.</p><p>Meet the most famous sequence in <a href="/articles/the-fibonacci-sequence">the Fibonacci sequence</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/NumberLine/numberline">Number Line</a><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/CodeBreaker/codebreaker">Code Breaker</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Tangram: the classic seven-piece shape puzzle, free in your browser. Drag and turn the triangles, square and parallelogram to fill each shadow shape exactly.">
+    <title>Tangram · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1><span>Tangram</span></h1>
+        <div class="stats"><div class="stat"><b id="puzzle">1/6</b><small>Puzzle</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Tangram</h2>
+                <p id="startText">A tangram is a square cut into seven pieces: five triangles, a square and a parallelogram. Drag the pieces from the bottom into the dark shadow so they fill it exactly, with no gaps and no overlaps. Tap a piece to turn it. The first puzzle is the square they were cut from!</p>
+                <button class="btn" id="startBtn">🔷 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Shape master!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New shapes</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag a piece to move it, and tap it without dragging to turn it a quarter turn. The pink parallelogram also flips over.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tangram: fit all seven pieces into the shadow shape. Drag pieces to move them and tap them to turn them.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tangramBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const U = 40, PUZ = 6, RES = 4;
+        // the seven pieces as cut from a 4×4 square
+        const BASE = [
+            { c: "#ff4d5e", p: [[0, 0], [4, 0], [2, 2]] }, { c: "#3d8bff", p: [[0, 0], [2, 2], [0, 4]] }, { c: "#ffb02e", p: [[4, 2], [4, 4], [2, 4]] },
+            { c: "#2ecc71", p: [[4, 0], [4, 2], [3, 1]] }, { c: "#a66bff", p: [[2, 2], [3, 1], [4, 2], [3, 3]] }, { c: "#26d0ce", p: [[2, 2], [3, 3], [1, 3]] }, { c: "#ff7ac8", p: [[0, 4], [1, 3], [3, 3], [2, 4]], par: true }];
+        let state = "ready", pi = 0, total = 0, target, pieces, drag = null, t = 0, solved = false, pt = 0, solvedT = 0, BX, BY;
+        Kit.stat("best", Kit.best(BEST));
+        const norm = (pts) => { const mx = Math.min(...pts.map((p) => p[0])), my = Math.min(...pts.map((p) => p[1])); return pts.map(([x, y]) => [x - mx, y - my]); };
+        const shapeOf = (b, rot, flip) => { let pts = b.p.map(([x, y]) => [flip ? -x : x, y]); for (let i = 0; i < rot; i++) pts = pts.map(([x, y]) => [-y, x]); return norm(pts); };
+        function inPoly(x, y, P) { let inside = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; } return inside; }
+        function raster(list) { const s = new Map(); for (const pts of list) { const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); for (let gx = Math.floor(Math.min(...xs) * RES); gx < Math.max(...xs) * RES; gx++) for (let gy = Math.floor(Math.min(...ys) * RES); gy < Math.max(...ys) * RES; gy++) if (inPoly((gx + 0.5) / RES, (gy + 0.5) / RES, pts)) { const k = gx + "," + gy; s.set(k, (s.get(k) || 0) + 1); } } return s; }
+        function genTarget() {
+            if (pi === 0) return BASE.map((b) => b.p);
+            for (let attempt = 0; attempt < 200; attempt++) {
+                const placed = [], order = [...BASE.keys()].sort(() => Math.random() - 0.5); let ok = true;
+                for (const i of order) { const b = BASE[i]; let done = false;
+                    for (let tries = 0; tries < 150 && !done; tries++) { const sh = shapeOf(b, Math.floor(Math.random() * 4), b.par && Math.random() < 0.5); const ox = placed.length ? Math.floor(Math.random() * 9) - 2 : 0, oy = placed.length ? Math.floor(Math.random() * 9) - 2 : 0; const pts = sh.map(([x, y]) => [x + ox, y + oy]);
+                        if (placed.length) { const r = raster([...placed, pts]); if ([...r.values()].some((v) => v > 1)) continue; const mine = raster([pts]), other = raster(placed); let touch = 0; for (const k of mine.keys()) { const [gx, gy] = k.split(",").map(Number); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (other.has(gx + dx + "," + (gy + dy))) touch++; } if (touch < RES * 1.5) continue; }
+                        placed.push(pts); done = true; }
+                    if (!done) { ok = false; break; } }
+                if (!ok) continue; const all = placed.flat(), w = Math.max(...all.map((p) => p[0])) - Math.min(...all.map((p) => p[0])), h = Math.max(...all.map((p) => p[1])) - Math.min(...all.map((p) => p[1]));
+                if (w > 8 || h > 7) continue; const mx = Math.min(...all.map((p) => p[0])), my = Math.min(...all.map((p) => p[1])); return placed.map((pts) => pts.map(([x, y]) => [x - mx, y - my])); }
+            return BASE.map((b) => b.p);
+        }
+        function newPuzzle() {
+            target = genTarget(); const all = target.flat(), tw = Math.max(...all.map((p) => p[0])), th = Math.max(...all.map((p) => p[1]));
+            BX = Math.round((W / U - tw) / 2); BY = Math.max(1, Math.round((9.5 - th) / 2));
+            pieces = BASE.map((b, i) => { let best = 0, bh = 99; for (let r = 0; r < 4; r++) { const sh = shapeOf(b, r, false), h = Math.max(...sh.map((q) => q[1])); if (h < bh || (h === bh && Math.random() < 0.5)) { bh = h; best = r; } } const sh = shapeOf(b, best, false); return { i, rot: best, flip: false, x: 0, y: 0, w: Math.max(...sh.map((q) => q[0])) }; }).sort(() => Math.random() - 0.5);
+            let x = 0.4, y = 10.4; for (const p of pieces) { if (x + p.w > W / U - 0.2) { x = 0.4; y += 2.6; } p.x = x; p.y = y; x += p.w + 0.5; }
+            solved = false; pt = 0; Kit.stat("puzzle", `${pi + 1}/${PUZ}`);
+        }
+        function start() { pi = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newPuzzle(); }
+        const ptsOf = (p) => shapeOf(BASE[p.i], p.rot, p.flip).map(([x, y]) => [x + p.x, y + p.y]);
+        function check() {
+            const tr = raster(target.map((pts) => pts.map(([x, y]) => [x + BX, y + BY]))), pr = raster(pieces.map(ptsOf));
+            if (tr.size !== pr.size || [...pr.values()].some((v) => v > 1)) return; for (const k of tr.keys()) if (!pr.has(k)) return;
+            solved = true; solvedT = 0; const pts = 100 + Math.max(0, Math.round(120 - pt)); total += pts; Kit.stat("score", total); tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.05);
+        }
+        function update(dt) { if (state !== "play") return; if (!solved) pt += dt; else { solvedT += dt; if (solvedT > 2) { pi++; if (pi >= PUZ) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("All shapes solved! Score", "כל הצורות נפתרו! ניקוד")}: ${total} 🔷`; Kit.show("over"); return; } newPuzzle(); } } }
+        function poly(pts, fill, stroke) { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * U, y * U) : ctx.moveTo(x * U, y * U))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke(); } }
+        function draw() {
+            ctx.fillStyle = "#f4efe6"; ctx.fillRect(0, 0, W, H);
+            if (state === "ready" || !target) { ctx.save(); ctx.translate(W / 2 - 4 * U * 0.6, H / 2 - 4 * U * 0.6); ctx.scale(1.2, 1.2); for (const b of BASE) poly(b.p, b.c, "#fff"); ctx.restore(); return; }
+            ctx.fillStyle = "#e8dfcf"; ctx.fillRect(0, 10 * U - 6, W, H); ctx.strokeStyle = "#d8ccb4"; ctx.lineWidth = 1; for (let x = 0; x <= W; x += U) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 10 * U - 6); ctx.stroke(); } for (let y = 0; y < 10 * U; y += U) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+            ctx.save(); ctx.translate(BX * U, BY * U); ctx.beginPath(); for (const pts of target) { pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * U, y * U) : ctx.moveTo(x * U, y * U))); ctx.closePath(); } ctx.fillStyle = solved ? "#2a9a4a" : "#3a3550"; ctx.fill(); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+            for (const p of pieces) { if (p === drag) continue; poly(ptsOf(p), BASE[p.i].c + (solved ? "" : "e6"), "#fff"); }
+            if (drag) { ctx.save(); ctx.shadowColor = "#0005"; ctx.shadowBlur = 12; poly(ptsOf(drag), BASE[drag.i].c, "#fff"); ctx.restore(); }
+            Kit.text(ctx, solved ? TT("Solved! 🎉", "נפתר! 🎉") : TT("Drag pieces into the dark shape · tap a piece to turn it", "גררו חלקים לתוך הצורה הכהה · הקישו על חלק כדי לסובב"), W / 2, 10 * U - 22, 14, solved ? "#2a9a4a" : "#6a5a40");
+        }
+        function pieceAt(x, y) { for (let k = pieces.length - 1; k >= 0; k--) if (inPoly(x / U, y / U, ptsOf(pieces[k]))) return pieces[k]; return null; }
+        let down = null;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || solved) return; const p = Kit.point(cv, e), pc = pieceAt(p.x, p.y); if (!pc) return; pieces.splice(pieces.indexOf(pc), 1); pieces.push(pc); drag = pc; down = { x: p.x, y: p.y, px: pc.x, py: pc.y, moved: false }; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const p = Kit.point(cv, e), dx = (p.x - down.x) / U, dy = (p.y - down.y) / U; if (Math.hypot(dx, dy) > 0.15) down.moved = true; drag.x = down.px + dx; drag.y = down.py + dy; });
+        addEventListener("pointerup", () => { if (!drag) return; const pc = drag; drag = null;
+            if (!down.moved) { const b = BASE[pc.i], cx = pc.x + 1, cy = pc.y + 1; if (b.par) { if (pc.rot === 3) pc.flip = !pc.flip; } pc.rot = (pc.rot + 1) % 4; pc.x = Math.round(pc.x); pc.y = Math.round(pc.y); beep(600, 0.04, "triangle", 0.04); }
+            else { pc.x = Math.round(pc.x); pc.y = Math.round(pc.y); beep(420, 0.04, "triangle", 0.04); }
+            pc.x = Math.max(-1, Math.min(W / U - 1, pc.x)); pc.y = Math.max(0, Math.min(H / U - 1, pc.y)); check(); });
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.tg = { get s() { return { state, pi, total, solved, n: target && target.length }; }, start, cheat() { // place pieces exactly on the target: match each target polygon to a piece/orientation
+                const used = new Set(); for (const tp of target) { for (const p of pieces) { if (used.has(p)) continue; for (let f = 0; f < 2; f++) for (let r = 0; r < 4; r++) { const sh = shapeOf(BASE[p.i], r, !!f); const mx = Math.min(...tp.map((q) => q[0])), my = Math.min(...tp.map((q) => q[1])); const key = (a) => a.map((q) => q.join(",")).sort().join(";"); if (key(sh.map(([x, y]) => [x + mx, y + my])) === key(tp)) { p.rot = r; p.flip = !!f; p.x = mx + BX; p.y = my + BY; used.add(p); f = 2; r = 4; } } if (used.has(p)) break; } } check(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Tangram</h2><p>Tangram is a dissection puzzle that comes from China. Seven flat pieces, cut from one square, are rearranged to make many different shapes. In this version, each puzzle shows a dark silhouette, and you have to fill it exactly using all seven pieces. Pieces snap to a grid as you drop them, and tapping a piece turns it by a quarter turn. The pink parallelogram is the only piece that looks different when flipped over, so tapping it also flips it every full turn. The first puzzle is the original square. The next five are new shapes made by the computer from the same seven pieces, so every game is different. Faster solutions earn more points.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag a piece</td><td>Move it</td></tr><tr><td>Tap a piece</td><td>Turn it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Place the two big triangles first: they take up half of the whole shape.</li><li>Look for corners in the shadow that only one piece can fill.</li><li>The square and the small triangles are good for filling the last small gaps.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Tangram</h3><p>Tangram is about <b>spatial thinking</b>: imagining how shapes fit together and turn. It's been played for about two hundred years, and there are thousands of known tangram pictures.</p><p>All seven pieces are related. The two small triangles together make the square, the medium triangle or the parallelogram. Two medium-sized pieces make one big triangle.</p><p>Start with the biggest pieces, because they have the fewest places they can go. Then fill in the gaps with the small ones.</p><p>If you're stuck, look at the edges of the shadow. A long straight edge often belongs to a big triangle, and a sharp point usually needs a triangle's corner.</p><p>Find out where this puzzle came from in <a href="/articles/the-story-of-tangram">the story of tangram</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SymmetryPaint/symmetrypaint">Symmetry Paint</a><a href="/BlockFit/blockfit">Block Fit</a><a href="/Mathdoku/mathdoku">Mathdoku</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

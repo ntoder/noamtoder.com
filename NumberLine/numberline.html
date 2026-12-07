@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Number Line: a free maths estimation game. Place numbers on a number line, from 0–10 up to 0–10,000, plus fractions, decimals and negative numbers. The closer you are, the more you score.">
+    <title>Number Line · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Number <span>Line</span></h1>
+        <div class="stats"><div class="stat"><b id="round">1/10</b><small>Round</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="440"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Number Line</h2>
+                <p id="startText">A number appears at the top. Tap or drag on the number line to show where it belongs, then lock it in. Exactly right scores 100 points. The lines change every round: 0 to 100, 0 to 1,000, fractions between 0 and 1, and even negative numbers!</p>
+                <button class="btn" id="startBtn">📏 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well estimated!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap or drag on the line, then press Lock it in (or Enter). The arrow keys nudge your marker.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Number Line: tap where the number belongs on the line. The closer you are, the more points you score.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "numberlineBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ROUNDS = 10, LX = 40, LW = W - 80, LY = 250;
+        let state = "ready", round = 0, total = 0, q, guess = null, fb = null, t = 0, drag = null;
+        Kit.stat("best", Kit.best(BEST));
+        function newQ() {
+            const kinds = [() => ({ a: 0, b: 10, v: 1 + Math.floor(Math.random() * 9) }), () => ({ a: 0, b: 100, v: 3 + Math.floor(Math.random() * 95) }), () => ({ a: 0, b: 1000, v: 20 + Math.floor(Math.random() * 960) }),
+                () => { const d = [2, 3, 4, 5, 8, 10][Math.floor(Math.random() * 6)], n = 1 + Math.floor(Math.random() * (d - 1)); return { a: 0, b: 1, v: n / d, label: `${n}/${d}` }; },
+                () => ({ a: -50, b: 50, v: -45 + Math.floor(Math.random() * 91) }), () => { const v = Math.round((0.05 + Math.random() * 0.9) * 100) / 100; return { a: 0, b: 1, v, label: String(v) }; },
+                () => ({ a: 200, b: 300, v: 205 + Math.floor(Math.random() * 91) }), () => ({ a: 0, b: 10000, v: 100 * (2 + Math.floor(Math.random() * 96)) })];
+            q = kinds[Math.min(kinds.length - 1, round < 2 ? round : 2 + Math.floor(Math.random() * 6))](); if (!q.label) q.label = q.v.toLocaleString("en-US");
+            guess = null; fb = null; Kit.stat("round", `${round + 1}/${ROUNDS}`);
+        }
+        function start() { round = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newQ(); }
+        const toX = (v) => LX + ((v - q.a) / (q.b - q.a)) * LW, toV = (x) => q.a + ((Math.max(LX, Math.min(LX + LW, x)) - LX) / LW) * (q.b - q.a);
+        function commit() {
+            if (fb || guess === null) return; const err = Math.abs(guess - q.v) / (q.b - q.a), pts = Math.max(0, Math.round(100 - err * 500));
+            total += pts; Kit.stat("score", total); fb = { pts, err, t: 2 };
+            if (pts >= 90) tune([523, 659, 784, 1047], 0.06, "triangle", 0.05); else if (pts >= 60) tune([523, 659], 0.06, "triangle", 0.05); else beep(220, 0.15, "triangle", 0.04);
+        }
+        function update(dt) { if (state === "play" && fb) { fb.t -= dt; if (fb.t <= 0) { round++; if (round >= ROUNDS) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Your estimating score", "ניקוד ההערכה שלכם")}: ${total} / ${ROUNDS * 100} 📏`; Kit.show("over"); return; } newQ(); } } }
+        const fmt = (v) => (q.b - q.a <= 1 ? (Math.round(v * 100) / 100).toString() : Math.round(v).toLocaleString("en-US"));
+        function draw() {
+            ctx.fillStyle = "#fdf8ee"; ctx.fillRect(0, 0, W, H);
+            if (!q) { q = { a: 0, b: 100, v: 37, label: "37" }; }
+            Kit.text(ctx, TT("Where does this number go?", "איפה המספר הזה נמצא?"), W / 2, 50, 18, "#6a5a40");
+            Kit.text(ctx, q.label, W / 2, 120, 64, "#2a2a5a");
+            ctx.strokeStyle = "#2a2a5a"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(LX, LY); ctx.lineTo(LX + LW, LY); ctx.stroke();
+            for (let i = 0; i <= 10; i++) { const x = LX + (i / 10) * LW, big = i === 0 || i === 10 || i === 5; ctx.lineWidth = big ? 3 : 1.5; ctx.beginPath(); ctx.moveTo(x, LY - (big ? 14 : 8)); ctx.lineTo(x, LY + (big ? 14 : 8)); ctx.stroke(); }
+            Kit.text(ctx, fmt(q.a), LX, LY + 36, 20, "#2a2a5a"); Kit.text(ctx, fmt(q.b), LX + LW, LY + 36, 20, "#2a2a5a"); if (round >= 3 && state === "play") {} else Kit.text(ctx, fmt((q.a + q.b) / 2), LX + LW / 2, LY + 36, 14, "#8a8aaa");
+            if (guess !== null) { const x = toX(guess); ctx.fillStyle = "#7c5cff"; ctx.beginPath(); ctx.moveTo(x, LY - 6); ctx.lineTo(x - 12, LY - 32); ctx.lineTo(x + 12, LY - 32); ctx.fill(); if (!fb) Kit.text(ctx, fmt(guess), x, LY - 48, 15, "#7c5cff"); }
+            if (fb) { const x = toX(q.v); ctx.fillStyle = "#2a9a4a"; ctx.beginPath(); ctx.moveTo(x, LY + 6); ctx.lineTo(x - 12, LY + 32); ctx.lineTo(x + 12, LY + 32); ctx.fill(); Kit.text(ctx, q.label, x, LY + 58, 16, "#2a9a4a");
+                Kit.text(ctx, `+${fb.pts} ${fb.pts >= 95 ? TT("Bullseye!", "בול!") : fb.pts >= 80 ? TT("Very close!", "קרוב מאוד!") : fb.pts >= 50 ? TT("Close", "קרוב") : TT("Keep practising", "תמשיכו להתאמן")}`, W / 2, 360, 24, fb.pts >= 80 ? "#2a9a4a" : "#b07020"); }
+            else if (state === "play") { ctx.fillStyle = guess === null ? "#cfc6e8" : "#7c5cff"; Kit.rr(ctx, W / 2 - 100, 330, 200, 54, 14); ctx.fill(); Kit.text(ctx, TT("✓ Lock it in", "✓ נעילה"), W / 2, 357, 20, "#fff"); Kit.text(ctx, TT("Tap or drag on the line", "הקישו או גררו על הקו"), W / 2, 410, 14, "#8a7a60"); }
+        }
+        const onLine = (p) => p.y > LY - 70 && p.y < LY + 60;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || fb) return; const p = Kit.point(cv, e); if (onLine(p)) { drag = true; guess = toV(p.x); cv.setPointerCapture(e.pointerId); beep(500, 0.02, "sine", 0.02); return; } if (p.y > 330 && p.y < 384 && Math.abs(p.x - W / 2) < 100) commit(); });
+        cv.addEventListener("pointermove", (e) => { if (drag && !fb) guess = toV(Kit.point(cv, e).x); });
+        addEventListener("pointerup", () => (drag = null));
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", Enter: "go", Space: "go" }, (a) => { if (state !== "play") { start(); return; } if (a === "go") return commit(); if (guess === null) guess = (q.a + q.b) / 2; guess = Math.max(q.a, Math.min(q.b, guess + (a === "l" ? -1 : 1) * (q.b - q.a) / 100)); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.nl = { get s() { return { state, round, total, q: q && `${q.a}..${q.b}:${q.label}` }; }, start, auto(off) { if (fb) return; guess = q.v + (off || 0) * (q.b - q.a); commit(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Number Line</h2><p>An estimation game that builds a feel for the size of numbers. Each round shows a number line with its two ends labelled, and a number to place on it. Drag the purple marker to where you think it goes and lock it in. Then the green marker shows the exact spot, and you score up to 100 points depending on how close you were. The lines get more varied as you go: 0 to 10, 0 to 100, 0 to 1,000 and even 0 to 10,000, fractions like 3/8 and decimals like 0.65 between 0 and 1, lines that start at 200 instead of 0, and lines from −50 to 50 with negative numbers. In later rounds the middle number isn't shown, so you need to find it yourself.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / drag on the line</td><td>Place your marker</td></tr><tr><td>← →</td><td>Nudge the marker</td></tr><tr><td>Enter</td><td>Lock it in</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Find the middle first. Is the number more or less than halfway?</li><li>Then split again into quarters: 25, 50 and 75 on a 0–100 line.</li><li>For fractions, think of pizza: 3/4 is three quarters of the way along.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Number Line</h3><p>Number Line trains <b>number sense</b>: knowing roughly how big a number is compared with others. It's one of the most useful maths skills there is.</p><p>Use <b>benchmarks</b>. Find the halfway point, then the quarter points. On a line from 0 to 1,000, halfway is 500 and a quarter is 250. Then adjust from the nearest benchmark.</p><p>Fractions and decimals live between whole numbers. 0.5 and 1/2 are the same point, halfway between 0 and 1. 0.25 and 1/4 are a quarter of the way.</p><p>Negative numbers are to the left of zero. On a line from −50 to 50, zero is exactly in the middle.</p><p>Learn tricks for estimating in <a href="/articles/how-to-estimate">how to estimate like a mathematician</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FractionPizza/fractionpizza">Fraction Pizza</a><a href="/BinaryBits/binarybits">Binary Bits</a><a href="/BalanceScale/balancescale">Balance Scale</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

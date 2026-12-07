@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Recycle Sort: a fast sorting game about recycling. Put newspapers, cans, bottles, jars and food scraps into the right bins as the conveyor belt speeds up. Free in your browser.">
+    <title>Recycle Sort · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Recycle <span>Sort</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Recycle Sort</h2>
+                <p id="startText">Rubbish is coming along the conveyor belt! Tap the right bin for the glowing item at the front: paper, plastic and metal, glass, or food waste. A wrong bin or an item that falls off the end costs a life. The belt gets faster as you go!</p>
+                <button class="btn" id="startBtn">♻️ Start sorting</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Shift over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Sort again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a bin (or press 1–4) to sort the glowing item. Bin colours are different in every country, so read the labels!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Recycle Sort: sort each item on the conveyor belt into the right bin before it falls off the end.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "recyclesortBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const BINS = [{ k: "paper", c: "#3d8bff", e: "📄", en: "Paper", he: "נייר" }, { k: "pack", c: "#ffb02e", e: "🥫", en: "Plastic & metal", he: "פלסטיק ומתכת" }, { k: "glass", c: "#2ecc71", e: "🍾", en: "Glass", he: "זכוכית" }, { k: "food", c: "#8a5a32", e: "🍌", en: "Food waste", he: "פסולת אורגנית" }];
+        const ITEMS = [["📰", "paper", "newspaper", "עיתון"], ["📦", "paper", "cardboard box", "קופסת קרטון"], ["✉️", "paper", "envelope", "מעטפה"], ["📄", "paper", "sheet of paper", "דף נייר"], ["📒", "paper", "old notebook", "מחברת ישנה"],
+            ["🥫", "pack", "tin can", "פחית"], ["🧴", "pack", "plastic bottle", "בקבוק פלסטיק"], ["🧃", "pack", "juice carton", "קרטון מיץ"], ["🥤", "pack", "plastic cup", "כוס פלסטיק"],
+            ["🍾", "glass", "glass bottle", "בקבוק זכוכית"], ["🫙", "glass", "glass jar", "צנצנת זכוכית"],
+            ["🍌", "food", "banana peel", "קליפת בננה"], ["🍎", "food", "apple core", "שארית תפוח"], ["🥚", "food", "eggshells", "קליפות ביצים"], ["🥕", "food", "carrot peel", "קליפות גזר"], ["🍂", "food", "dry leaves", "עלים יבשים"], ["🍞", "food", "stale bread", "לחם ישן"]];
+        let state = "ready", belt = [], score = 0, lives = 3, spawnT = 0, speed = 60, t = 0, pops = [], flying = [], sorted = 0, streak = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const BY = 200, ENDX = W - 30;
+        function start() { belt = []; score = 0; lives = 3; spawnT = 0; speed = 55; sorted = 0; streak = 0; flying = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        function sort(bi) {
+            if (state !== "play" || !belt.length) return; const it = belt[0]; belt.shift(); const ok = it.d[1] === BINS[bi].k, b = binR(bi);
+            flying.push({ e: it.d[0], x: it.x, y: BY, tx: b.x + b.w / 2, ty: b.y + 20, f: 0 });
+            if (ok) { sorted++; streak++; const pts = 10 + (streak >= 5 ? 5 : 0); score += pts; Kit.stat("score", score); beep(700 + Math.min(10, streak) * 40, 0.06, "triangle", 0.05); pops.push({ x: b.x + b.w / 2, y: b.y - 10, s: `+${pts}`, a: 1, c: "#2a9a4a" }); speed = Math.min(170, 55 + sorted * 3); }
+            else { streak = 0; miss(); const right = BINS.find((B) => B.k === it.d[1]); pops.push({ x: W / 2, y: BY - 70, s: `${TT(it.d[2], it.d[3])} → ${TT(right.en, right.he)}`, a: 2, c: "#c0302c" }); }
+        }
+        function miss() { lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "💔"); beep(160, 0.25, "square", 0.04); if (lives <= 0) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); setTimeout(() => { $("overText").innerHTML = `${TT("You sorted", "מיינתם")} ${sorted} ${TT("items correctly!", "פריטים נכון!")} ♻️ ${score}`; Kit.show("over"); }, 1600); } }
+        function update(dt) {
+            for (const p of pops) { p.y -= 25 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            for (const f of flying) f.f += dt * 3; flying = flying.filter((f) => f.f < 1);
+            if (state !== "play") return;
+            spawnT -= dt; const last = belt[belt.length - 1]; if (spawnT <= 0 && (!last || last.x > 90)) { belt.push({ d: ITEMS[Math.floor(Math.random() * ITEMS.length)], x: -30 }); spawnT = Math.max(0.8, 2.2 - sorted * 0.04); }
+            for (let i = 0; i < belt.length; i++) { const ahead = belt[i - 1]; let nx = belt[i].x + speed * dt; if (ahead && nx > ahead.x - 70) nx = ahead.x - 70; belt[i].x = nx; }
+            if (belt.length && belt[0].x > ENDX) { const it = belt.shift(); streak = 0; pops.push({ x: ENDX - 40, y: BY - 40, s: TT("Missed!", "פספוס!"), a: 1.2, c: "#c0302c" }); miss(); }
+        }
+        const binR = (i) => ({ x: 20 + i * ((W - 40) / 4) + 5, y: H - 190, w: (W - 40) / 4 - 10, h: 170 });
+        function draw() {
+            ctx.fillStyle = "#e8f4ec"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#3a3f4a"; ctx.fillRect(0, BY + 30, W, 26); ctx.fillStyle = "#5a606e"; for (let x = -(t * speed) % 30; x < W; x += 30) ctx.fillRect(x, BY + 34, 18, 4);
+            ctx.fillStyle = "#c0302c55"; ctx.fillRect(ENDX + 10, BY - 30, 20, 86);
+            belt.forEach((it, i) => { if (i === 0) { ctx.fillStyle = "#ffe14d66"; ctx.beginPath(); ctx.arc(it.x, BY, 34, 0, 7); ctx.fill(); } Kit.text(ctx, it.d[0], it.x, BY, i === 0 ? 46 : 38); });
+            if (belt.length) Kit.text(ctx, TT(belt[0].d[2], belt[0].d[3]), W / 2, 70, 22, "#2a3a2a");
+            for (const f of flying) { const x = f.x + (f.tx - f.x) * f.f, y = f.y + (f.ty - f.y) * f.f - Math.sin(f.f * Math.PI) * 60; Kit.text(ctx, f.e, x, y, 36 * (1 - f.f * 0.4)); }
+            BINS.forEach((b, i) => { const r = binR(i); ctx.fillStyle = b.c; Kit.rr(ctx, r.x, r.y + 16, r.w, r.h - 16, 12); ctx.fill(); ctx.fillStyle = "#00000033"; Kit.rr(ctx, r.x - 4, r.y, r.w + 8, 22, 8); ctx.fill(); Kit.text(ctx, "♻️", r.x + r.w / 2, r.y + 56, 22); Kit.text(ctx, b.e, r.x + r.w / 2, r.y + 96, 30); Kit.text(ctx, TT(b.en, b.he), r.x + r.w / 2, r.y + 140, r.w < 110 ? 11 : 14, "#fff"); Kit.text(ctx, String(i + 1), r.x + 14, r.y + 34, 12, "#ffffffaa"); });
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 18, p.c); } ctx.globalAlpha = 1;
+            if (state === "play" && sorted < 2) Kit.text(ctx, TT("Tap the right bin for the glowing item", "הקישו על הפח הנכון לפריט הזוהר"), W / 2, 30, 15, "#4a6a4a");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); for (let i = 0; i < 4; i++) { const r = binR(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return sort(i); } });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } sort(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.rs = { get s() { return { state, score, lives, sorted, n: belt.length }; }, start, auto() { if (belt.length && belt[0].x > 60) sort(BINS.findIndex((B) => B.k === belt[0].d[1])); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Recycle Sort</h2><p>A quick-thinking game about recycling. Items roll along a conveyor belt, and you sort the one at the front into one of four bins: paper and cardboard, plastic and metal packaging, glass, or food waste for compost. Every correct item scores 10 points, with a bonus for long streaks, and the belt speeds up as you sort. Putting something in the wrong bin, or letting an item fall off the end of the belt, costs one of your three lives, and the game shows you where it should have gone. The bins here are labelled by material. Real bin colours are different from country to country and even from city to city, so always check your local signs.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a bin / 1–4</td><td>Sort the front item</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look at the item's name at the top if the picture isn't clear.</li><li>Juice cartons and plastic cups go with the packaging, not with paper or glass.</li><li>Food scraps and leaves can become compost, which feeds the soil.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Recycle Sort</h3><p>Recycle Sort is about <b>sorting by material</b>. Recycling works best when each material is kept separate, because paper, plastic, metal and glass are all recycled in different factories.</p><p>Paper and cardboard are pulped and made into new paper. Metal cans can be melted and recycled again and again. Glass can be melted into new bottles and jars.</p><p>Food waste and garden leaves don't need a factory: they can rot down into <b>compost</b>, a rich soil for growing plants.</p><p>In Israel, many neighbourhoods have orange bins for packaging, blue for paper, purple for glass and brown for food waste. Other countries use different colours, so the game labels bins by what goes in them.</p><p>Find out what happens after the bin in <a href="/articles/how-recycling-works">how recycling works</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FruitCatcher/fruitcatcher">Fruit Catcher</a><a href="/BeeGarden/beegarden">Bee Garden</a><a href="/IceCreamStack/icecreamstack">Ice Cream Stack</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
