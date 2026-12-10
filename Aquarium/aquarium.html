@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Aquarium: a relaxing idle game. Feed your fish, collect pearls, and buy guppies, clownfish, octopuses, turtles and even a baby whale. Your tank is saved and keeps earning while you&#x27;re away.">
+    <title>Aquarium · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1><span>Aquarium</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Pearls</small></div><div class="stat"><b id="rate">0/s</b><small>Per sec</small></div><div class="stat"><b id="best">0</b><small>Total</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="540"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Aquarium</h2>
+                <p id="startText">Your aquarium starts with one little guppy. Fish make pearls 🫧 every few seconds: tap them to collect them before they float away. Tap the water to drop food, because hungry fish make fewer pearls. Spend pearls on new fish, from guppies to a baby whale! Your tank is saved on this device.</p>
+                <button class="btn" id="startBtn">🐟 Open my aquarium</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Aquarium</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Back to the tank</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the water to feed, tap pearls to collect them, and tap a fish in the shop to buy it. Uncollected pearls are half-collected automatically.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Aquarium: tap to drop food, collect the pearls your fish make, and buy more fish to fill your tank. Your tank is saved!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "aquariumBest", SAVE = "aquariumSave";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const KINDS = [{ k: "guppy", e: "🐟", en: "Guppy", he: "גופי", cost: 10, rate: 1, s: 26 }, { k: "puffer", e: "🐡", en: "Pufferfish", he: "אבו נפחא", cost: 60, rate: 4, s: 32 }, { k: "tropical", e: "🐠", en: "Clownfish", he: "דג ליצן", cost: 250, rate: 12, s: 30 }, { k: "octopus", e: "🐙", en: "Octopus", he: "תמנון", cost: 1200, rate: 40, s: 40 }, { k: "turtle", e: "🐢", en: "Turtle", he: "צב ים", cost: 5000, rate: 120, s: 44 }, { k: "whale", e: "🐳", en: "Baby whale", he: "גור לוויתן", cost: 25000, rate: 400, s: 58 }];
+        const TANK = 380, GOAL = 100000;
+        let submitT = 0, lastSub = 0, state = "ready", pearls = 0, earned = 0, fish = [], food = [], drops = [], t = 0, pops = [], saveT = 0, won = false, bubbles;
+        Kit.stat("best", Kit.best(BEST));
+        function load() { try { const s = JSON.parse(localStorage.getItem(SAVE) || "null"); if (s) { pearls = s.p; earned = s.e; won = s.w; fish = s.f.map((k) => mk(k)); const away = Math.min(8 * 3600, (Date.now() - s.at) / 1000); const r = rate() * 0.25 * away; if (r > 1) { pearls += Math.floor(r); earned += Math.floor(r); pops.push({ x: W / 2, y: 140, s: `${TT("While you were away", "בזמן שלא הייתם")}: +${Math.floor(r)} 🫧`, a: 3, c: "#ffe14d" }); } return true; } } catch (e) {} return false; }
+        function persist() { try { localStorage.setItem(SAVE, JSON.stringify({ p: pearls, e: earned, w: won, f: fish.map((f) => f.k), at: Date.now() })); } catch (e) {} }
+        function mk(k) { const K = KINDS.find((q) => q.k === k); return { k, K, x: 60 + Math.random() * (W - 120), y: 80 + Math.random() * (TANK - 140), vx: (Math.random() < 0.5 ? -1 : 1) * (20 + Math.random() * 20), vy: 0, hunger: 0.6, t: Math.random() * 3, ph: Math.random() * 6 }; }
+        const rate = () => fish.reduce((s, f) => s + f.K.rate * (f.hunger > 0.15 ? 1 : 0.3), 0);
+        function start() { if (!load()) { pearls = 20; earned = 0; fish = [mk("guppy")]; won = false; } state = "play"; Kit.hide("start"); Kit.hide("over"); upd(); }
+        function upd() { Kit.stat("score", Math.floor(pearls)); Kit.stat("rate", `${Math.round(rate())}/s`); }
+        function buy(i) { const K = KINDS[i], cost = price(i); if (pearls < cost || fish.length >= 30) { beep(150, 0.08, "square", 0.03); return; } pearls -= cost; fish.push(mk(K.k)); tune([523, 784], 0.06, "triangle", 0.05); upd(); persist(); }
+        const price = (i) => Math.round(KINDS[i].cost * Math.pow(1.15, fish.filter((f) => f.k === KINDS[i].k).length));
+        function update(dt) {
+            for (const b of bubbles) { b.y -= b.v * dt; if (b.y < 0) { b.y = TANK; b.x = Math.random() * W; } }
+            for (const p of pops) { p.y -= 20 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            if (state !== "play") return;
+            for (const f of food) { f.y += 40 * dt; } food = food.filter((f) => f.y < TANK - 10 && !f.eaten);
+            for (const f of fish) { f.ph += dt; f.hunger = Math.max(0, f.hunger - dt / 90);
+                let tx = null; if (f.hunger < 0.9 && food.length) { const fd = food.reduce((a, b) => (Math.hypot(b.x - f.x, b.y - f.y) < Math.hypot(a.x - f.x, a.y - f.y) ? b : a)); tx = fd; if (Math.hypot(fd.x - f.x, fd.y - f.y) < 18) { fd.eaten = true; f.hunger = Math.min(1, f.hunger + 0.35); } }
+                if (tx) { const dx = tx.x - f.x, dy = tx.y - f.y, d = Math.hypot(dx, dy) || 1; f.vx += (dx / d * 90 - f.vx) * dt * 3; f.vy += (dy / d * 90 - f.vy) * dt * 3; } else { f.vy += (Math.sin(f.ph * 0.7) * 10 - f.vy) * dt; if (Math.random() < dt * 0.2) f.vx = -f.vx; }
+                f.x += f.vx * dt; f.y += f.vy * dt; if (f.x < 30 || f.x > W - 30) { f.vx = -f.vx; f.x = Math.max(30, Math.min(W - 30, f.x)); } f.y = Math.max(40, Math.min(TANK - 40, f.y));
+                f.t -= dt; if (f.t <= 0) { f.t = 3; const v = f.K.rate * 3 * (f.hunger > 0.15 ? 1 : 0.3); drops.push({ x: f.x, y: f.y, v, a: 6 }); } }
+            for (const d of drops) { d.y = Math.max(40, d.y - 25 * dt); d.a -= dt; if (d.a <= 0) collect(d, true); } drops = drops.filter((d) => !d.got);
+            saveT += dt; if (saveT > 5) { saveT = 0; persist(); } submitT += dt; if (submitT > 60 && earned > lastSub * 1.05) { submitT = 0; lastSub = earned; Kit.save(Math.floor(earned)); Kit.setBest(BEST, Math.floor(earned)); }
+            if (!won && earned >= GOAL) { won = true; persist(); tune([523, 659, 784, 1047, 1319], 0.1, "triangle", 0.06); pops.push({ x: W / 2, y: 160, s: TT("🏆 100,000 pearls! Your aquarium is famous!", "🏆 100,000 פנינים! האקווריום שלכם מפורסם!"), a: 5, c: "#ffe14d" }); }
+            upd();
+        }
+        function collect(d, auto) { if (d.got) return; d.got = true; const v = auto ? d.v * 0.5 : d.v; pearls += v; earned += v; if (!auto) { beep(1200, 0.03, "triangle", 0.03); pops.push({ x: d.x, y: d.y, s: `+${Math.round(v)}`, a: 0.8, c: "#fff" }); } }
+        const shopR = (i) => ({ x: 8 + (i % 3) * ((W - 16) / 3) + 3, y: TANK + 10 + Math.floor(i / 3) * 70, w: (W - 16) / 3 - 6, h: 62 });
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, TANK); g.addColorStop(0, "#5cc8f0"); g.addColorStop(1, "#1a5a8a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, TANK);
+            for (let i = 0; i < 5; i++) { ctx.fillStyle = "#ffffff10"; ctx.beginPath(); ctx.moveTo(i * 140 + Math.sin(t + i) * 20, 0); ctx.lineTo(i * 140 + 60 + Math.sin(t + i) * 20, 0); ctx.lineTo(i * 140 - 40, TANK); ctx.lineTo(i * 140 - 100, TANK); ctx.fill(); }
+            ctx.fillStyle = "#e8d29a"; ctx.beginPath(); ctx.moveTo(0, TANK); for (let x = 0; x <= W; x += 30) ctx.lineTo(x, TANK - 20 - Math.sin(x * 0.04) * 6); ctx.lineTo(W, TANK); ctx.fill();
+            for (let i = 0; i < 6; i++) { const x = 40 + i * 110; ctx.strokeStyle = "#2a9a5a"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x, TANK - 15); ctx.quadraticCurveTo(x + Math.sin(t + i) * 14, TANK - 60, x + Math.sin(t * 1.3 + i) * 10, TANK - 90 - (i % 3) * 25); ctx.stroke(); }
+            Kit.text(ctx, "🪸", W - 70, TANK - 30, 40); Kit.text(ctx, "🏰", 90, TANK - 34, 40);
+            for (const b of bubbles) { ctx.strokeStyle = "#ffffff66"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.stroke(); }
+            for (const f of food) { ctx.fillStyle = "#c08a40"; ctx.beginPath(); ctx.arc(f.x, f.y, 3.5, 0, 7); ctx.fill(); }
+            for (const f of fish) { ctx.save(); ctx.translate(f.x, f.y); ctx.scale(f.vx > 0 ? -1 : 1, 1); ctx.rotate(Math.sin(f.ph * 3) * 0.08); Kit.text(ctx, f.K.e, 0, 0, f.K.s); ctx.restore(); if (f.hunger < 0.15) Kit.text(ctx, "💭🍤", f.x, f.y - f.K.s * 0.7, 12); }
+            for (const d of drops) { ctx.globalAlpha = Math.min(1, d.a); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(d.x, d.y, 9, 0, 7); ctx.fill(); ctx.fillStyle = "#cfe9ff"; ctx.beginPath(); ctx.arc(d.x - 3, d.y - 3, 3, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 16, p.c); } ctx.globalAlpha = 1;
+            ctx.fillStyle = "#16203a"; ctx.fillRect(0, TANK, W, H - TANK);
+            if (state !== "play") return;
+            KINDS.forEach((K, i) => { const r = shopR(i), c = price(i), can = pearls >= c; ctx.fillStyle = can ? "#2a4a7a" : "#222a40"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill(); ctx.globalAlpha = can ? 1 : 0.5; Kit.text(ctx, K.e, r.x + 26, r.y + r.h / 2, 28); Kit.text(ctx, TT(K.en, K.he), r.x + r.w / 2 + 16, r.y + 20, 12, "#fff"); Kit.text(ctx, `🫧 ${c}`, r.x + r.w / 2 + 16, r.y + 42, 13, "#ffe14d"); ctx.globalAlpha = 1; });
+            Kit.text(ctx, `🫧 ${Math.floor(pearls).toLocaleString()}`, 16, 22, 18, "#fff", "left"); Kit.text(ctx, `${fish.length}/30 🐟`, W - 16, 22, 14, "#fff", "right");
+            if (earned < 30) Kit.text(ctx, TT("Tap the water to drop food · tap pearls to collect them", "הקישו על המים כדי לפזר אוכל · הקישו על פנינים כדי לאסוף"), W / 2, 50, 13, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e);
+            if (p.y > TANK) { for (let i = 0; i < KINDS.length; i++) { const r = shopR(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return buy(i); } return; }
+            const d = drops.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 22); if (d) return collect(d, false);
+            for (let k = 0; k < 3; k++) food.push({ x: p.x + (Math.random() - 0.5) * 30, y: Math.max(20, p.y - 20) }); beep(700, 0.02, "sine", 0.02); });
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        addEventListener("pagehide", persist);
+        bubbles = Array.from({ length: 20 }, () => ({ x: Math.random() * W, y: Math.random() * TANK, r: 2 + Math.random() * 4, v: 20 + Math.random() * 30 }));
+        fish = [mk("guppy"), mk("tropical"), mk("puffer")];
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.aq = { get s() { return { state, pearls: Math.floor(pearls), fish: fish.length, rate: rate() }; }, start, buy, give(n) { pearls += n; }, clear() { try { localStorage.removeItem(SAVE); } catch (e) {} } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Aquarium</h2><p>A calm idle game about building an aquarium. Every fish makes pearls, and the rarer the fish, the more pearls it makes: guppies, pufferfish, clownfish, octopuses, sea turtles and, finally, a baby whale. Tap pearls as they appear to collect them in full, or leave them and they'll float up and be collected at half value. Fish get hungry over time and make far fewer pearls when they are, so drop some food in now and then by tapping the water. Each fish of the same kind costs a little more than the last. Your aquarium is saved on this device, and when you come back, it will have earned some pearls while you were away. Reach 100,000 pearls in total to make your aquarium famous!</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap the water</td><td>Drop food</td></tr><tr><td>Tap a pearl</td><td>Collect it</td></tr><tr><td>Tap a fish in the shop</td><td>Buy it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Feed your fish whenever you see a thought bubble.</li><li>Buying the next kind of fish is usually better than buying many cheap ones.</li><li>Come back later: your fish keep making pearls while you're away.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Aquarium</h3><p>Aquarium is an <b>idle game</b>: things keep happening even when you're not tapping. The skill is in deciding what to buy and when.</p><p>Compare value: a clownfish costs 25 guppies' worth but makes as many pearls as 12 guppies. As prices rise, the bigger fish become the better deal.</p><p>Hungry fish make less than a third of their normal pearls. A quick feed is the easiest way to boost your income.</p><p>Real aquariums need care too: the right food, clean water and space for every fish. Don't put too many fish in a real tank!</p><p>Learn about some amazing sea creatures in <a href="/articles/amazing-ocean-animals">amazing ocean animals</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BigFish/bigfish">Big Fish</a><a href="/IdleBakery/idlebakery">Idle Bakery</a><a href="/Fishing/fishing">Fishing</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

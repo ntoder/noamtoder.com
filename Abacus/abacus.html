@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Abacus: a free maths game with a virtual counting frame. Slide beads on the thousands, hundreds, tens and ones rods to show numbers and solve additions. Learn place value the hands-on way.">
+    <title>Abacus · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1><span>Abacus</span></h1>
+        <div class="stats"><div class="stat"><b id="q">1/12</b><small>Question</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Abacus</h2>
+                <p id="startText">Each rod of the abacus stands for a place: thousands, hundreds, tens and ones. Slide beads to the left to count them. To show 352, slide 3 beads on the hundreds rod, 5 on the tens and 2 on the ones. Some questions are sums: work out the answer and show it!</p>
+                <button class="btn" id="startBtn">🧮 Start counting</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Abacus expert!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a bead to slide it, together with all the beads before it. Tap a counted bead to slide it back.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Abacus: slide the beads to show each number, using rods for thousands, hundreds, tens and ones.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "abacusBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const RODS = 4, BEADS = 9, QN = 12, FX = 50, FW = W - 100, FY = 130, RH = 70, BR = 15;
+        const PLACE = [["thousands", "אלפים"], ["hundreds", "מאות"], ["tens", "עשרות"], ["ones", "אחדות"]], COLS = ["#a66bff", "#3d8bff", "#2ecc71", "#ff8a3d"];
+        let state = "ready", qi = 0, score = 0, vals = [0, 0, 0, 0], q, fb = null, t = 0, qt = 0, anim = [0, 0, 0, 0];
+        Kit.stat("best", Kit.best(BEST));
+        const value = () => vals.reduce((s, v, i) => s + v * 10 ** (RODS - 1 - i), 0);
+        function ask() { const max = qi < 3 ? 99 : qi < 7 ? 999 : 9999; let kind = qi >= 4 && qi % 3 === 1 ? "add" : "make"; let n, a, b; if (kind === "add") { a = 10 + Math.floor(Math.random() * (max / 2)); b = 10 + Math.floor(Math.random() * (max / 2)); n = a + b; if (n > 9999) kind = "make"; } if (kind === "make") n = 1 + Math.floor(Math.random() * max); q = { n, kind, a, b }; vals = [0, 0, 0, 0]; fb = null; qt = 0; Kit.stat("q", `${qi + 1}/${QN}`); }
+        function start() { qi = 0; score = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); ask(); }
+        function setRod(r, v) { if (fb) return; vals[r] = Math.max(0, Math.min(BEADS, v)); beep(300 + r * 80 + v * 20, 0.03, "triangle", 0.04); if (value() === q.n) { const pts = 10 + Math.max(0, Math.round(15 - qt)); score += pts; Kit.stat("score", score); fb = { pts, t: 1.3 }; tune([659, 880, 1175], 0.05, "triangle", 0.05); } }
+        function update(dt) { for (let r = 0; r < RODS; r++) anim[r] += (vals[r] - anim[r]) * Math.min(1, dt * 14); if (state !== "play") return; if (!fb) qt += dt; else { fb.t -= dt; if (fb.t <= 0) { qi++; if (qi >= QN) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); $("overText").innerHTML = `${TT("Abacus expert! Score", "מומחי חשבונייה! ניקוד")}: ${score} 🧮`; Kit.show("over"); return; } ask(); } } }
+        // a bead's x: counted beads slide to the left end, the rest stay on the right
+        const beadX = (r, i, a) => { const step = BR * 2 + 2; return i < a ? FX + 30 + i * step + (a - Math.floor(a)) * 0 : FX + FW - 30 - (BEADS - 1 - i) * step; };
+        function draw() {
+            ctx.fillStyle = "#f5ecd8"; ctx.fillRect(0, 0, W, H);
+            if (!q) { q = { n: 2026, kind: "make" }; vals = [2, 0, 2, 6]; anim = [...vals]; }
+            if (state !== "ready") { Kit.text(ctx, q.kind === "add" ? TT("Work out the sum on the abacus", "חשבו את הסכום על החשבונייה") : TT("Show this number on the abacus", "הראו את המספר הזה על החשבונייה"), W / 2, 34, 16, "#6a5030"); Kit.text(ctx, q.kind === "add" ? `${q.a} + ${q.b}` : String(q.n), W / 2, 84, 46, "#3a2a10"); }
+            ctx.fillStyle = "#8a5a30"; Kit.rr(ctx, FX - 16, FY - 26, FW + 32, RODS * RH + 30, 14); ctx.fill(); ctx.fillStyle = "#fff8e8"; ctx.fillRect(FX, FY - 10, FW, RODS * RH);
+            for (let r = 0; r < RODS; r++) { const y = FY + r * RH + RH / 2 - 10; ctx.fillStyle = "#b08a60"; ctx.fillRect(FX, y - 2, FW, 4); Kit.text(ctx, TT(PLACE[r][0], PLACE[r][1]), FX + FW / 2, y + 26, 11, "#a08060");
+                for (let i = 0; i < BEADS; i++) { const a = anim[r], counted = i < Math.round(vals[r]), step = BR * 2 + 2, x = counted ? FX + 22 + i * step : FX + FW - 22 - (BEADS - 1 - i) * step, xx = FX + 22 + i * step + (FX + FW - 22 - (BEADS - 1 - i) * step - (FX + 22 + i * step)) * Math.max(0, Math.min(1, i + 1 - a)); ctx.fillStyle = COLS[r]; ctx.beginPath(); ctx.ellipse(xx, y, BR, BR * 0.85, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#ffffff55"; ctx.beginPath(); ctx.ellipse(xx - 4, y - 4, 5, 3, 0, 0, 7); ctx.fill(); }
+                Kit.text(ctx, String(vals[r]), FX - 32, y, 18, COLS[r]); }
+            Kit.text(ctx, `= ${value().toLocaleString("en-US")}`, W / 2, FY + RODS * RH + 40, 28, fb ? "#2a9a4a" : "#3a2a10");
+            if (fb) Kit.text(ctx, `✓ +${fb.pts}`, W / 2, FY + RODS * RH + 80, 22, "#2a9a4a"); else if (state === "play" && qi === 0) Kit.text(ctx, TT("Tap a bead to slide it and the beads before it to the left", "הקישו על חרוז כדי להזיז אותו ואת החרוזים שלפניו שמאלה"), W / 2, FY + RODS * RH + 80, 13, "#8a7050");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); for (let r = 0; r < RODS; r++) { const y = FY + r * RH + RH / 2 - 10; if (Math.abs(p.y - y) > RH / 2) continue; const step = BR * 2 + 2; let best = -1, bd = 1e9; for (let i = 0; i < BEADS; i++) { const counted = i < vals[r], x = counted ? FX + 22 + i * step : FX + FW - 22 - (BEADS - 1 - i) * step, d = Math.abs(p.x - x); if (d < bd) { bd = d; best = i; } } if (bd < 30) setRod(r, best < vals[r] ? best : best + 1); return; } });
+        Kit.onKeys({ Space: "go", Enter: "go", Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }, (a) => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ab2 = { get s() { return { state, qi, score, n: q && q.n, v: value(), vals: vals.join("") }; }, start, setRod, auto() { if (!q || fb) return; const d = String(q.n).padStart(4, "0").split("").map(Number); for (let r = 0; r < 4; r++) if (vals[r] !== d[r]) { setRod(r, d[r]); return; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Abacus</h2><p>A virtual counting frame for learning place value. The abacus has four rods, for thousands, hundreds, tens and ones, and each rod has nine beads. Beads pushed to the left are counted, so the number on each rod is the number of beads on its left side, and the total is shown underneath. Each question asks you to show a number, starting with numbers below 100 and going up to four digits, or to work out a sum like 238 + 415 and show the answer. As soon as the abacus shows the right number, you score points, with a bonus for being quick. Twelve questions per game.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a bead</td><td>Slide it and the beads before it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Work from the biggest place to the smallest: thousands first, ones last.</li><li>A rod with no beads counted means a zero in that place.</li><li>For sums, add the ones first, then the tens, carrying over when you pass 9.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Abacus</h3><p>Abacus is about <b>place value</b>: the idea that a digit's value depends on where it is. In 333, the first 3 means three hundred, the second means thirty and the last means three.</p><p>Each rod on the abacus is one place. Ten beads on the ones rod would be the same as one bead on the tens rod, which is why each rod only needs nine.</p><p>To add on an abacus, add the ones beads first. If you'd need more than nine, push one extra bead on the next rod instead and take ten away from the ones. That's exactly what 'carrying' means in written addition.</p><p>People have used counting frames for thousands of years, and skilled abacus users can still calculate amazingly fast.</p><p>Find out how people calculated before computers in <a href="/articles/history-of-the-abacus">the history of the abacus</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/RomanNumerals/romannumerals">Roman Numerals</a><a href="/BinaryBits/binarybits">Binary Bits</a><a href="/TimesTables/timestables">Times Tables Race</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

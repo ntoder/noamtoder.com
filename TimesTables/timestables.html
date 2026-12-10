@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Times Tables Race: a free multiplication game. Answer times tables questions from 2×2 to 12×12 to drive your race car past three rivals to the finish line.">
+    <title>Times Tables Race · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Times Tables <span>Race</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Times Tables Race</h2>
+                <p id="startText">Answer multiplication questions to drive your red car. Every right answer moves you one step closer to the finish. The other three cars drive at their own speeds, and the green police car is fast! You need 20 right answers to finish. Can you come first?</p>
+                <button class="btn" id="startBtn">🏎️ Start your engine</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Race finished!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Race again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the number keys or type on your keyboard. Your answer is checked as soon as it has enough digits.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Times Tables Race: every right answer moves your car forward. Beat the other racers to the finish line!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "timestablesBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GOAL = 20, CARS = [{ e: "🏎️", c: "#ff4d5e", en: "You", he: "אתם" }, { e: "🚙", c: "#3d8bff", sp: 0.55 }, { e: "🚕", c: "#ffc61a", sp: 0.68 }, { e: "🚓", c: "#2ecc71", sp: 0.8 }];
+        let state = "ready", pos = [0, 0, 0, 0], q, typed = "", score = 0, t = 0, fb = null, finish = [], wrong = 0, rt = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function ask() { const a = 2 + Math.floor(Math.random() * 11), b = 2 + Math.floor(Math.random() * 11); q = { a, b, ans: a * b }; typed = ""; }
+        function start() { pos = [0, 0, 0, 0]; score = 0; finish = []; wrong = 0; rt = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); ask(); }
+        function key(k) {
+            if (state !== "play") return; if (k === "⌫") { typed = typed.slice(0, -1); return; } if (k === "✓") return submit(); if (typed.length < 3) typed += k; beep(500, 0.02, "sine", 0.02);
+            if (typed.length >= String(q.ans).length) submit();
+        }
+        function submit() { if (!typed) return; if (Number(typed) === q.ans) { pos[0]++; score += 10; Kit.stat("score", score); beep(880, 0.06, "triangle", 0.05); fb = { ok: true, t: 0.4 }; if (pos[0] >= GOAL && !finish.includes(0)) arrive(0); ask(); } else { wrong++; fb = { ok: false, t: 1.2, s: `${q.a} × ${q.b} = ${q.ans}` }; beep(160, 0.2, "square", 0.04); ask(); } }
+        function arrive(i) { finish.push(i); if (i === 0) { const place = finish.length, bonus = [100, 60, 30, 10][place - 1]; score += bonus; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); end(place); } else if (finish.length === 3 && !finish.includes(0)) end(4); }
+        function end(place) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); setTimeout(() => { $("overText").innerHTML = `${[TT("1st place!", "מקום ראשון!"), TT("2nd place!", "מקום שני!"), TT("3rd place!", "מקום שלישי!"), TT("4th place", "מקום רביעי")][place - 1]} ${["🥇", "🥈", "🥉", "🏁"][place - 1]} ${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); }, 700); }
+        function update(dt) { if (fb) { fb.t -= dt; if (fb.t <= 0) fb = null; } if (state !== "play") return; rt += dt; for (let i = 1; i < 4; i++) { if (pos[i] >= GOAL) continue; pos[i] += CARS[i].sp * dt * (0.8 + Math.sin(t * (i + 1)) * 0.25); if (pos[i] >= GOAL) arrive(i); } }
+        const keyR = (i) => { const w = (W - 40) / 6; return { x: 20 + (i % 6) * w + 3, y: H - 132 + Math.floor(i / 6) * 62, w: w - 6, h: 54 }; };
+        const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "⌫", "✓"];
+        function draw() {
+            ctx.fillStyle = "#2a2f3a"; ctx.fillRect(0, 0, W, H);
+            const LX = 84, LW = W - 134;
+            for (let i = 0; i < 4; i++) { const y = 30 + i * 46; ctx.fillStyle = "#3a404e"; ctx.fillRect(20, y, W - 40, 40); ctx.fillStyle = "#ffffff22"; for (let x = 30; x < W - 40; x += 40) ctx.fillRect(x, y + 19, 20, 2);
+                ctx.fillStyle = "#fff"; for (let k = 0; k < 4; k++) for (let j = 0; j < 2; j++) if ((k + j) % 2) ctx.fillRect(LX + LW + 10 + j * 6, y + k * 10, 6, 10);
+                ctx.save(); ctx.translate(LX + Math.min(1, pos[i] / GOAL) * LW, y + 22); ctx.scale(-1, 1); Kit.text(ctx, CARS[i].e, 0, 0, 30); ctx.restore(); if (i === 0) Kit.text(ctx, TT("YOU", "אתם"), 36, y + 20, 11, "#ff8a9a"); }
+            if (state === "ready") return;
+            ctx.fillStyle = "#1a1f2a"; Kit.rr(ctx, 40, 225, W - 80, 110, 16); ctx.fill();
+            Kit.text(ctx, `${q.a} × ${q.b} =`, W / 2 - 50, 280, 44, "#fff"); ctx.fillStyle = fb ? (fb.ok ? "#2a9a4a" : "#a03040") : "#2c3346"; Kit.rr(ctx, W / 2 + 70, 250, 120, 60, 12); ctx.fill(); Kit.text(ctx, typed || "?", W / 2 + 130, 280, 36, "#ffe14d");
+            if (fb && !fb.ok) Kit.text(ctx, fb.s, W / 2, 356, 18, "#ff9aa4"); else Kit.text(ctx, `${pos[0]}/${GOAL}`, W / 2, 356, 16, "#9aa6c8");
+            KEYS.forEach((k, i) => { const r = keyR(i); ctx.fillStyle = k === "✓" ? "#7c5cff" : k === "⌫" ? "#5a6078" : "#3d4560"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); Kit.text(ctx, k, r.x + r.w / 2, r.y + r.h / 2, 24, "#fff"); });
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); for (let i = 0; i < KEYS.length; i++) { const r = keyR(i); if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) return key(KEYS[i]); } });
+        const km = { Backspace: "⌫", Enter: "✓", Space: "go", NumpadEnter: "✓" }; for (let d = 0; d <= 9; d++) { km["Digit" + d] = String(d); km["Numpad" + d] = String(d); }
+        Kit.onKeys(km, (a) => { if (state !== "play") { if (a === "go" || a === "✓") start(); return; } if (a !== "go") key(a); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.tt = { get s() { return { state, pos: pos.map((v) => Math.round(v)), score }; }, start, auto(bad) { typed = ""; for (const c of String(bad ? q.ans + 1 : q.ans)) key(c); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Times Tables Race</h2><p>A racing game powered by multiplication. Each question is a times table from 2×2 up to 12×12. Type the answer on the keypad, and as soon as you've typed enough digits it's checked automatically. Every correct answer moves your red car one step forward, and you need 20 to cross the finish line. Wrong answers don't move you back, but the correct answer is shown and you lose valuable time. Three computer cars race alongside you at different speeds: the blue car is steady, the taxi is quicker and the police car is fast. Finishing first gives a 100-point bonus.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Number keys / keypad</td><td>Type your answer</td></tr><tr><td>⌫ / Backspace</td><td>Delete a digit</td></tr><tr><td>✓ / Enter</td><td>Submit</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Learn the tricky ones by heart: 6×7=42, 7×8=56, 6×8=48.</li><li>Any number times 5 ends in 0 or 5. Times 9: the digits add up to 9.</li><li>Speed matters more than perfection: keep your eyes on the question.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Times Tables Race</h3><p>Times Tables Race is about <b>fluency</b>: knowing multiplication facts so well that you don't have to work them out.</p><p>Use the facts you know to work out the ones you don't. 7×8 is double 7×4 (28), which is 56. 9×6 is 10×6 minus 6, which is 54.</p><p>Multiplication works both ways: 4×9 is the same as 9×4. That halves the number of facts to learn.</p><p>To beat the police car you need about one right answer every one and a quarter seconds. Practise a few races a day and you'll get there.</p><p>Learn quick tricks for every table in <a href="/articles/times-tables-tricks">times tables tricks</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/MakeTen/maketen">Make Ten</a><a href="/NumberLine/numberline">Number Line</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

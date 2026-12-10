@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Drag Race: a timing game. Wait for the green light, then tap to shift through five gears when the rev needle hits the green zone. Perfect shifts give a boost. Beat your rival over 400 metres.">
+    <title>Drag Race · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Drag <span>Race</span></h1>
+        <div class="stats"><div class="stat"><b id="time">0.00s</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="600" height="460"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Drag Race</h2>
+                <p id="startText">Watch the lights on the right. When the last one turns green, you're off! Then watch the rev counter: tap to shift up a gear when the needle is in the green zone. Perfect shifts give you a speed boost, but shift too early or too late and you'll lose time. Leave before the green light and you're disqualified!</p>
+                <button class="btn" id="startBtn">🏁 To the start line</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Race over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Race again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap anywhere (or Space) to shift gears. Aim for the green part of the dial.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Drag Race: launch on green, then shift gears when the needle hits the green zone. Fastest time over 400 metres wins!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "dragraceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const DIST = 400, GEARS = [0, 9, 6.2, 4.5, 3.4, 2.6];
+        let state = "ready", phase = "lights", lightT = 0, lights = 0, me, rival, t = 0, msg = null, fault = false, best = 0, eng = null, ac;
+        Kit.stat("best", Kit.best(BEST));
+        function car() { return { gear: 1, rpm: 1000, v: 0, x: 0, time: 0, shifts: [] }; }
+        function start() { me = car(); rival = car(); phase = "lights"; lightT = 0; lights = 0; fault = false; msg = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("time", "0.00s"); engine(true); }
+        function engine(on) { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (on && !eng && !Kit.muted) { const o = ac.createOscillator(), g = ac.createGain(); o.type = "sawtooth"; g.gain.value = 0.025; o.connect(g).connect(ac.destination); o.start(); eng = { o, g }; } if (!on && eng) { eng.o.stop(); eng = null; } } catch (e) {} }
+        function shift() {
+            if (state !== "play") return;
+            if (phase === "lights") { if (lights < 4) { fault = true; msg = { s: TT("Jump start! Too early!", "זינוק מוקדם מדי!"), t: 2 }; beep(150, 0.3, "square", 0.05); end(); } return; }
+            if (phase !== "race" || me.gear >= 5) return;
+            const r = me.rpm, q = r > 6400 && r < 7400 ? "perfect" : r > 5600 && r < 7900 ? "good" : "bad";
+            me.shifts.push(q); me.gear++; me.rpm *= GEARS[me.gear] / GEARS[me.gear - 1]; if (q === "perfect") me.v += 2.2; if (q === "bad") me.v *= 0.94;
+            msg = { s: q === "perfect" ? TT("PERFECT SHIFT!", "העברה מושלמת!") : q === "good" ? TT("Good shift", "העברה טובה") : r <= 5600 ? TT("Too early", "מוקדם מדי") : TT("Too late", "מאוחר מדי"), t: 0.9, c: q === "perfect" ? "#7cff9a" : q === "good" ? "#ffe14d" : "#ff8a8a" };
+            beep(q === "perfect" ? 880 : 500, 0.05, "square", 0.04);
+        }
+        function phys(c, dt, auto) {
+            if (auto && c.gear < 5 && c.rpm > 6600 + Math.sin(c.x) * 500) { c.gear++; c.rpm *= GEARS[c.gear] / GEARS[c.gear - 1]; }
+            const torque = c.rpm < 7600 ? 1 - Math.abs(c.rpm - 6200) / 9000 : 0.25; const acc = GEARS[c.gear] * 2.0 * torque - c.v * c.v * 0.0016;
+            c.v = Math.max(0, c.v + acc * dt); c.rpm = Math.min(8200, Math.max(1500, c.v * GEARS[c.gear] * 59 + 1000)); c.x += c.v * dt; c.time += dt;
+        }
+        function update(dt) {
+            if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+            if (state !== "play") return;
+            if (phase === "lights") { lightT += dt; lights = Math.min(4, Math.floor(lightT / 0.8)); me.rpm = 2500 + Math.sin(t * 20) * 800; if (lights >= 4) { phase = "race"; beep(1200, 0.15, "square", 0.05); } return; }
+            if (me.x < DIST) phys(me, dt, false); if (rival.x < DIST) phys(rival, dt, true);
+            if (eng) eng.o.frequency.value = 40 + me.rpm / 40;
+            Kit.stat("time", me.time.toFixed(2) + "s");
+            if (me.x >= DIST && rival.x >= DIST) end(); else if (me.x >= DIST && !me.fin) { me.fin = true; } }
+        function end() { state = "over"; engine(false); const tm = me.time, win = !fault && me.time <= rival.time; const sc = fault ? 0 : Math.max(0, Math.round(2000 - tm * 100) + (win ? 100 : 0)); if (!fault) { Kit.save(sc); Kit.setBest(BEST, sc); }
+            setTimeout(() => { $("overText").innerHTML = fault ? TT("Jump start! You left before the green light.", "זינקתם לפני האור הירוק.") : `${win ? TT("You win! 🏁", "ניצחתם! 🏁") : TT("The rival wins.", "היריב ניצח.")} ${TT("Your time", "הזמן שלכם")}: ${tm.toFixed(2)}s · ${TT("rival", "יריב")}: ${rival.time.toFixed(2)}s · ${TT("perfect shifts", "העברות מושלמות")}: ${me.shifts.filter((s) => s === "perfect").length}/4 · ${sc}`; Kit.show("over"); }, 900); }
+        function drawCar(x, y, col) { ctx.fillStyle = col; Kit.rr(ctx, x - 40, y - 12, 80, 22, 8); ctx.fill(); Kit.rr(ctx, x - 22, y - 24, 40, 16, 6); ctx.fill(); ctx.fillStyle = "#9ad8ff"; ctx.fillRect(x - 16, y - 21, 28, 10); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(x - 24, y + 11, 9, 0, 7); ctx.arc(x + 26, y + 11, 9, 0, 7); ctx.fill(); }
+        function draw() {
+            ctx.fillStyle = "#1a1f2e"; ctx.fillRect(0, 0, W, H);
+            const view = me ? me.x : 0, sx = (x) => 120 + (x - view) * 8;
+            ctx.fillStyle = "#3a3f4e"; ctx.fillRect(0, 60, W, 170); ctx.fillStyle = "#ffffff44"; for (let m = Math.floor(view / 5) * 5 - 20; m < view + 80; m += 5) { const x = sx(m); ctx.fillRect(x, 143, 20, 4); }
+            for (const m of [0, 100, 200, 300, DIST]) { const x = sx(m); if (x < -20 || x > W + 20) continue; ctx.fillStyle = m === DIST ? "#fff" : "#ffffff55"; if (m === DIST) for (let k = 0; k < 17; k++) { ctx.fillStyle = k % 2 ? "#fff" : "#111"; ctx.fillRect(x, 60 + k * 10, 10, 10); } else ctx.fillRect(x, 60, 3, 170); Kit.text(ctx, `${m}m`, x, 50, 12, "#cfd6ff"); }
+            if (me) { drawCar(sx(rival.x), 110, "#3d8bff"); drawCar(sx(me.x), 190, "#ff4d5e"); }
+            // tree lights
+            for (let i = 0; i < 4; i++) { ctx.fillStyle = phase === "lights" && lights > i ? (i === 3 ? "#3bff6a" : "#ffc61a") : phase === "race" && i === 3 ? "#3bff6a" : "#333"; ctx.beginPath(); ctx.arc(W - 40, 80 + i * 34, 12, 0, 7); ctx.fill(); }
+            // tachometer
+            const cx = W / 2, cy = H - 70, R = 110, rpm = me ? me.rpm : 1000, ang = (r) => Math.PI * (0.8 + 1.4 * (r / 8500));
+            ctx.fillStyle = "#0b0e18"; ctx.beginPath(); ctx.arc(cx, cy, R + 12, Math.PI * 0.75, Math.PI * 2.25); ctx.fill();
+            ctx.lineWidth = 14; ctx.strokeStyle = "#2a3048"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(0), ang(8500)); ctx.stroke(); ctx.strokeStyle = "#ffc61a"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(5600), ang(6400)); ctx.stroke(); ctx.strokeStyle = "#3bff6a"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(6400), ang(7400)); ctx.stroke(); ctx.strokeStyle = "#ffc61a"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(7400), ang(7900)); ctx.stroke(); ctx.strokeStyle = "#ff4d5e"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(7900), ang(8500)); ctx.stroke();
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang(rpm)) * (R - 6), cy + Math.sin(ang(rpm)) * (R - 6)); ctx.stroke();
+            Kit.text(ctx, me ? `${TT("Gear", "הילוך")} ${me.gear}` : "", cx, cy + 30, 18, "#fff"); Kit.text(ctx, me ? `${Math.round(me.v * 3.6)} km/h` : "", cx, cy - 30, 16, "#9aa6c8");
+            if (msg) Kit.text(ctx, msg.s, W / 2, 255, 22, msg.c || "#ff8a8a");
+            else if (state === "play" && phase === "lights") Kit.text(ctx, TT("Wait for green, then tap!", "חכו לירוק, ואז הקישו!"), W / 2, 255, 18, "#ffe14d");
+            else if (state === "play" && me.gear === 1 && me.time < 2) Kit.text(ctx, TT("Tap to shift when the needle is in the green", "הקישו כדי להעביר הילוך כשהמחוג בירוק"), W / 2, 255, 16, "#cfd6ff");
+        }
+        let launched = false;
+        cv.addEventListener("pointerdown", () => tap());
+        function tap() { if (state !== "play") return; if (phase === "race" && me.time < 0.05 && !launched) { launched = true; return; } shift(); }
+        Kit.onKeys({ Space: "s", ArrowUp: "s", Enter: "go" }, (a) => { if (state !== "play") { if (a === "go" || a === "s") start(); return; } tap(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.dr = { get s() { return { state, phase, gear: me && me.gear, rpm: me && Math.round(me.rpm), x: me && Math.round(me.x), time: me && +me.time.toFixed(2), rival: rival && +rival.time.toFixed(2) }; }, start, shift, auto() { if (phase === "race" && me.gear < 5 && me.rpm > 6700) shift(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Drag Race</h2><p>A drag race is a straight sprint between two cars, usually over a quarter of a mile, about 400 metres. It's all about two things: a good start and good gear changes. In this game, the four lights count down to the start, and leaving before the green light is a jump start that ends your race. Once you're moving, the engine revs rise in each gear until you shift up. The rev counter has a green zone where the engine is strongest: shift there for a perfect change and a little burst of speed. Shift too early and the engine bogs down, too late and it hits the red line and stops pulling. Your rival in the blue car shifts well but not perfectly. The faster your time, the higher your score.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Shift up a gear</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Don't tap until the bottom light is green.</li><li>Watch the needle, not the cars: the green zone is all that matters.</li><li>Each gear takes longer to rev up than the one before, so the timing changes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Drag Race</h3><p>Drag Race is about <b>timing</b>. Every gear has a range of engine speed where it pushes hardest. Real drivers shift just before the engine passes that peak.</p><p>Lower gears multiply the engine's force more, so the car speeds up quickly but runs out of revs fast. Higher gears are gentler but let the car go faster. That's why the needle rises quickly in first gear and slowly in fifth.</p><p>Four perfect shifts and a clean start will beat the rival almost every time.</p><p>Remember: real racing only happens on closed race tracks, never on roads!</p><p>Find out how a car turns fuel into speed in <a href="/articles/how-car-engines-and-gears-work">how car engines and gears work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TimesTables/timestables">Times Tables Race</a><a href="/ParkingPro/parkingpro">Parking Pro</a><a href="/Crossroads/crossroads">Crossroads</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

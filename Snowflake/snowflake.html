@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Snowflake Maker: the classic paper snowflake craft in your browser. Cut circles, triangles and diamonds out of folded paper, then unfold to see a symmetrical six-pointed snowflake. Free and no mess.">
+    <title>Snowflake Maker · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Snowflake <span>Maker</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Made</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Snowflake Maker</h2>
+                <p id="startText">Your paper has been folded into a thin wedge, just like the real craft. Tap the paper to snip out circles, triangles, diamonds and squares. Cuts on the edges make the most interesting holes! When you're ready, press Unfold and watch your snowflake open up.</p>
+                <button class="btn" id="startBtn">✂️ Start cutting</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Beautiful!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the folded paper to cut. Pick a shape and size on the right, then press Unfold (or Enter).</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Snowflake Maker: paper is folded into a thin wedge. Tap to cut shapes out of it, then unfold to see your 6-pointed snowflake.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "snowflakeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const R = 250, OX = 60, OY = 470, ANG = Math.PI / 6, SHAPES = ["●", "▲", "◆", "■"], FCX = W / 2, FCY = 270, FR = 230;
+        let state = "ready", shape = 0, size = 22, wedge, wctx, unfolded = false, done = 0, cuts = 0, anim = 0, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function fresh() { wedge = document.createElement("canvas"); wedge.width = R + 4; wedge.height = R + 4; wctx = wedge.getContext("2d"); wctx.fillStyle = "#eaf6ff"; wctx.beginPath(); wctx.moveTo(0, R + 2); wctx.arc(0, R + 2, R, -Math.PI / 2, -Math.PI / 2 + ANG); wctx.closePath(); wctx.fill(); cuts = 0; unfolded = false; anim = 0; }
+        function start() { state = "play"; Kit.hide("start"); Kit.hide("over"); fresh(); }
+        // wedge local coords: origin at fold point (0, R+2) on the offscreen canvas; screen origin (OX, OY), wedge points up and slightly right
+        function toLocal(x, y) { return { x: x - OX, y: y - OY + R + 2 }; }
+        function cut(lx, ly) {
+            wctx.save(); wctx.globalCompositeOperation = "destination-out"; wctx.translate(lx, ly); wctx.beginPath(); const s = size;
+            if (shape === 0) wctx.arc(0, 0, s, 0, 7);
+            else if (shape === 1) { wctx.moveTo(0, -s); wctx.lineTo(s * 0.9, s * 0.7); wctx.lineTo(-s * 0.9, s * 0.7); }
+            else if (shape === 2) { wctx.moveTo(0, -s); wctx.lineTo(s * 0.7, 0); wctx.lineTo(0, s); wctx.lineTo(-s * 0.7, 0); }
+            else wctx.rect(-s * 0.8, -s * 0.8, s * 1.6, s * 1.6);
+            wctx.fill(); wctx.restore(); cuts++; beep(900 + Math.random() * 300, 0.03, "square", 0.02);
+        }
+        function unfold() { if (state !== "play" || unfolded) return; if (cuts === 0) { beep(200, 0.08, "square", 0.03); return; } unfolded = true; anim = 0; done++; Kit.stat("score", done); Kit.save(done); Kit.setBest(BEST, done); tune([784, 988, 1175, 1568], 0.07, "triangle", 0.04); }
+        const UI = { shapes: (i) => ({ x: 400 + i * 54, y: 80, w: 46, h: 46 }), sM: { x: 400, y: 170, w: 46, h: 46 }, sP: { x: 562, y: 170, w: 46, h: 46 }, unfold: { x: 400, y: 260, w: 208, h: 58 }, again: { x: 400, y: 340, w: 208, h: 48 } };
+        function btn(b, s, c = "#2c3160", fs = 20) { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 1, fs, "#fff"); }
+        const hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+        function drawFlake(k) {
+            ctx.save(); ctx.translate(FCX, FCY); const sc = FR / R;
+            for (let i = 0; i < 6; i++) for (const m of [1, -1]) { ctx.save(); ctx.rotate(i * Math.PI / 3 * k); ctx.scale(m * sc, sc); ctx.drawImage(wedge, 0, -R - 2); ctx.restore(); }
+            ctx.restore();
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#14204a"); g.addColorStop(1, "#2b4a8a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            for (let i = 0; i < 40; i++) { const x = (i * 97) % W, y = ((i * 53 + t * (10 + (i % 5) * 6)) % H); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3), 0, 7); ctx.fill(); }
+            if (!wedge) fresh();
+            if (unfolded) {
+                anim = Math.min(1, anim + 0.02); drawFlake(anim < 1 ? anim : 1); ctx.save(); ctx.translate(FCX, FCY); ctx.rotate(t * 0.15); ctx.restore();
+                Kit.text(ctx, TT(`Snowflake #${done}!`, `פתית מספר ${done}!`), FCX, 26, 22, "#fff");
+                btn({ x: W / 2 - 110, y: H - 66, w: 220, h: 50 }, TT("❄ Make another", "❄ עוד פתית"), "#3d8bff");
+                return;
+            }
+            ctx.drawImage(wedge, OX, OY - R - 2);
+            ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(OX, OY); ctx.lineTo(OX, OY - R); ctx.moveTo(OX, OY); ctx.lineTo(OX + R * Math.sin(ANG), OY - R * Math.cos(ANG)); ctx.stroke(); ctx.setLineDash([]);
+            Kit.text(ctx, TT("Tap the paper to cut", "הקישו על הנייר כדי לגזור"), 180, 26, 18, "#fff");
+            Kit.text(ctx, TT("Shape", "צורה"), 505, 64, 15, "#bcd");
+            SHAPES.forEach((s, i) => btn(UI.shapes(i), s, i === shape ? "#3d8bff" : "#2c3160", 22));
+            Kit.text(ctx, TT("Size", "גודל"), 505, 158, 15, "#bcd"); btn(UI.sM, "−"); btn(UI.sP, "+"); Kit.text(ctx, size, 505, 194, 22, "#fff");
+            btn(UI.unfold, TT("❄ Unfold!", "❄ לפתוח!"), cuts ? "#2ecc71" : "#3a4070", 24); btn(UI.again, TT("↺ New paper", "↺ נייר חדש"));
+            Kit.text(ctx, TT(`${cuts} cuts`, `${cuts} גזירות`), 505, 420, 16, "#bcd");
+        }
+        cv.addEventListener("pointerdown", (e) => {
+            if (state !== "play") return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
+            if (unfolded) { if (y > H - 80) fresh(); return; }
+            for (let i = 0; i < 4; i++) if (hit(UI.shapes(i), x, y)) { shape = i; beep(600, 0.03); return; }
+            if (hit(UI.sM, x, y)) { size = Math.max(8, size - 4); return; } if (hit(UI.sP, x, y)) { size = Math.min(50, size + 4); return; }
+            if (hit(UI.unfold, x, y)) return unfold(); if (hit(UI.again, x, y)) return fresh();
+            if (x < 380) { const l = toLocal(x, y); cut(l.x, l.y); }
+        });
+        Kit.onKeys({ Enter: "u", Space: "u", KeyN: "n" }, (a) => { if (state !== "play") return start(); if (a === "u") unfolded ? fresh() : unfold(); else fresh(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.sf = { get s() { return { state, cuts, unfolded, done }; }, start, unfold, fresh, cutAt(x, y) { const l = toLocal(x, y); cut(l.x, l.y); }, setShape(i) { shape = i; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Snowflake Maker</h2><p>Snowflake Maker turns the classic paper-folding craft into a no-mess digital version. The paper starts folded into a narrow wedge, one twelfth of a circle. Every cut you make is copied twelve times when you unfold it: six times around the centre, and each one is mirrored. That is why every paper snowflake comes out perfectly symmetrical, just like a real one made of ice. Choose a shape and size, tap to cut, and press Unfold to reveal the result. Each finished snowflake counts towards your total.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap</td><td>Cut a shape</td></tr><tr><td>Enter / Space</td><td>Unfold</td></tr><tr><td>N</td><td>New paper</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Cut along the folded edges: the hole is mirrored and becomes a bigger shape.</li><li>Small cuts near the tip make a lacy centre.</li><li>Cutting off the outer corner gives your snowflake pointy arms.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Snowflake Maker</h3><p>Your paper is a thin slice of a circle, like a slice of pizza cut into twelve. When it opens, that slice is repeated six times, and every other copy is flipped like a mirror image.</p><p>This is called <b>symmetry</b>. Your snowflake has six-fold rotational symmetry, which means you can turn it a sixth of a full turn and it looks exactly the same.</p><p>Real snowflakes have six sides because of the way water molecules join together when they freeze into ice crystals.</p><p>Try making a snowflake using only one shape, then another with all four, and compare them.</p><p>Find out the real science in <a href="/articles/why-every-snowflake-is-different">why every snowflake is different</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SymmetryPaint/symmetrypaint">Symmetry Paint</a><a href="/Spirograph/spirograph">Spirograph</a><a href="/Tangram/tangram">Tangram</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

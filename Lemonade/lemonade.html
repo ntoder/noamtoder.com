@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Lemonade Stand: a free business game. Check the weather forecast, decide how many cups to make and what to charge, and grow your money over 14 days. Learn about supply, demand and profit.">
+    <title>Lemonade Stand · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Lemonade <span>Stand</span></h1>
+        <div class="stats"><div class="stat"><b id="day">1/14</b><small>Day</small></div><div class="stat"><b id="score">30</b><small>Coins</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Lemonade Stand</h2>
+                <p id="startText">You have 30 coins and a lemonade stand! Each morning, look at the weather, then choose how many cups to make (each costs 1 coin) and what price to charge. Hot days bring more customers, but if your price is too high, they'll walk past. Make as much money as you can in 14 days!</p>
+                <button class="btn" id="startBtn">🍋 Open for business</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Business report</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Start again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Use − and + to set cups and price, then open the stand. Arrow keys: ↑ ↓ for cups, ← → for price, Enter to open.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Lemonade Stand: check the weather, decide how many cups to make and what to charge, and grow your coins over 14 days.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "lemonadeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const DAYS = 14, WX = [{ k: "rain", e: "🌧️", en: "Rainy", he: "גשום", base: 8, temp: [12, 17] }, { k: "cloud", e: "☁️", en: "Cloudy", he: "מעונן", base: 20, temp: [17, 23] }, { k: "sun", e: "☀️", en: "Sunny", he: "שמשי", base: 34, temp: [24, 30] }, { k: "hot", e: "🔥", en: "Heatwave", he: "שרב", base: 52, temp: [31, 38] }];
+        let state = "ready", day = 0, coins = 30, wx, temp, cups = 20, price = 2, phase = "plan", simT = 0, demand = 0, sold = 0, made = 0, people = [], log = null, t = 0, history = [];
+        Kit.stat("best", Kit.best(BEST));
+        function newDay() { day++; const r = Math.random(); wx = WX[r < 0.15 ? 0 : r < 0.4 ? 1 : r < 0.8 ? 2 : 3]; temp = wx.temp[0] + Math.floor(Math.random() * (wx.temp[1] - wx.temp[0] + 1)); cups = Math.min(cups, coins); phase = "plan"; log = null; Kit.stat("day", `${day}/${DAYS}`); }
+        function start() { day = 0; coins = 30; cups = 20; price = 2; history = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", coins); newDay(); }
+        function open() {
+            if (phase !== "plan") return; made = Math.min(cups, coins); coins -= made; Kit.stat("score", coins);
+            const pf = Math.max(0, (7 - price) / 5) ** 1.5; demand = Math.round(wx.base * (1 + (temp - wx.temp[0]) * 0.03) * pf * (0.8 + Math.random() * 0.4)); sold = 0; people = []; simT = 0; phase = "sim"; beep(600, 0.05, "triangle", 0.04);
+            const total = Math.max(demand + 3, 6); for (let i = 0; i < total; i++) people.push({ x: -30 - i * (W / Math.max(total, 1)) * 0.9, buy: i < demand, e: ["🧒", "👩", "👨", "👵", "🧑", "👦", "👧", "👴"][Math.floor(Math.random() * 8)], done: false });
+        }
+        function update(dt) {
+            if (state !== "play" || phase !== "sim") return; simT += dt;
+            for (const p of people) { p.x += 150 * dt; if (!p.done && p.x > W / 2 - 10) { p.done = true; if (p.buy && sold < made) { sold++; coins += price; Kit.stat("score", coins); beep(1100 + (sold % 5) * 60, 0.03, "triangle", 0.03); p.got = true; } else if (p.buy) p.sad = true; } }
+            if (people.every((p) => p.x > W + 30)) { phase = "report"; history.push({ wx, sold, made, price, profit: sold * price - made }); log = { sold, made, demand, profit: sold * price - made }; if (log.profit > 0) tune([523, 659, 784], 0.06, "triangle", 0.05); else beep(220, 0.15, "triangle", 0.04); }
+        }
+        function next() { if (day >= DAYS) { state = "over"; Kit.save(coins); Kit.setBest(BEST, coins); const best = history.reduce((a, b) => (b.profit > a.profit ? b : a), history[0]); $("overText").innerHTML = `${TT("After 14 days you have", "אחרי 14 ימים יש לכם")} ${coins} 🪙 (${TT("started with 30", "התחלתם עם 30")}). ${TT("Best day", "היום הטוב ביותר")}: +${best.profit} ${best.wx.e}`; Kit.show("over"); return; } newDay(); }
+        const BTN = { cm: { x: 40, y: 330, w: 60, h: 54 }, cp: { x: 200, y: 330, w: 60, h: 54 }, pm: { x: W - 260, y: 330, w: 60, h: 54 }, pp: { x: W - 100, y: 330, w: 60, h: 54 }, go: { x: W / 2 - 120, y: H - 80, w: 240, h: 60 } };
+        function btn(b, s, col = "#ffb02e") { ctx.fillStyle = col; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2, b.h > 55 ? 22 : 28, "#3a2a00"); }
+        function draw() {
+            const sky = wx && wx.k === "rain" ? "#8aa0b8" : wx && wx.k === "cloud" ? "#b8c8d8" : wx && wx.k === "hot" ? "#ffd8a0" : "#9ad8ff"; ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#7fc06a"; ctx.fillRect(0, 230, W, H);
+            ctx.fillStyle = "#d8b47a"; ctx.fillRect(0, 210, W, 26);
+            // stand
+            ctx.fillStyle = "#ffe14d"; ctx.fillRect(W / 2 - 70, 120, 140, 18); for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? "#fff" : "#ff8a2e"; ctx.fillRect(W / 2 - 70 + i * 20, 104, 20, 18); } ctx.fillStyle = "#a0703a"; ctx.fillRect(W / 2 - 64, 138, 128, 70); Kit.text(ctx, "🍋", W / 2, 170, 34); ctx.fillStyle = "#fff"; Kit.rr(ctx, W / 2 + 40, 150, 40, 26, 4); ctx.fill(); Kit.text(ctx, `${price}🪙`, W / 2 + 60, 163, 12, "#3a2a00");
+            if (state === "ready" || !wx) return;
+            if (phase === "sim" || phase === "report") for (const p of people) { if (p.x < -20 || p.x > W + 20) continue; Kit.text(ctx, p.e, p.x, 200, 30); if (p.got && p.x < W / 2 + 120) Kit.text(ctx, "🥤", p.x + 14, 188, 16); if (p.sad && p.x < W / 2 + 120) Kit.text(ctx, "😢", p.x, 168, 16); }
+            ctx.fillStyle = "#ffffffcc"; Kit.rr(ctx, 16, 14, 170, 70, 12); ctx.fill(); Kit.text(ctx, `${wx.e} ${TT(wx.en, wx.he)}`, 101, 38, 18, "#1a2a3a"); Kit.text(ctx, `${temp}°C`, 101, 64, 18, "#c0302c");
+            ctx.fillStyle = "#ffffffcc"; Kit.rr(ctx, W - 186, 14, 170, 70, 12); ctx.fill(); Kit.text(ctx, `🪙 ${coins}`, W - 101, 38, 22, "#7a5a00"); Kit.text(ctx, `${TT("Day", "יום")} ${day}/${DAYS}`, W - 101, 64, 14, "#1a2a3a");
+            if (phase === "plan") {
+                ctx.fillStyle = "#ffffffdd"; Kit.rr(ctx, 20, 250, W - 40, 150, 16); ctx.fill();
+                Kit.text(ctx, TT("Cups to make (1 🪙 each)", "כוסות להכין (1 🪙 לכוס)"), 150, 300, 14, "#5a4a2a"); Kit.text(ctx, String(Math.min(cups, coins)), 150, 357, 30, "#1a2a3a"); btn(BTN.cm, "−"); btn(BTN.cp, "+");
+                Kit.text(ctx, TT("Price per cup", "מחיר לכוס"), W - 150, 300, 14, "#5a4a2a"); Kit.text(ctx, `${price} 🪙`, W - 150, 357, 30, "#1a2a3a"); btn(BTN.pm, "−"); btn(BTN.pp, "+");
+                Kit.text(ctx, `${TT("Cost today", "עלות היום")}: ${Math.min(cups, coins)} 🪙 · ${TT("If all sell", "אם הכול יימכר")}: ${Math.min(cups, coins) * price} 🪙`, W / 2, 420, 15, "#1a3a1a");
+                btn(BTN.go, TT("🍋 Open the stand!", "🍋 פותחים את הדוכן!"), "#2ecc71");
+            } else if (phase === "report") {
+                ctx.fillStyle = "#ffffffee"; Kit.rr(ctx, 40, 260, W - 80, 150, 16); ctx.fill();
+                Kit.text(ctx, `${TT("Sold", "נמכרו")} ${log.sold}/${log.made} ${TT("cups", "כוסות")}`, W / 2, 292, 20, "#1a2a3a");
+                Kit.text(ctx, log.demand > log.made ? TT(`${log.demand - log.made} thirsty people left without lemonade!`, `${log.demand - log.made} אנשים צמאים הלכו בלי לימונדה!`) : log.made > log.sold ? TT(`${log.made - log.sold} cups were left over.`, `${log.made - log.sold} כוסות נשארו.`) : TT("Sold out exactly!", "נמכר בדיוק הכול!"), W / 2, 324, 15, "#5a4a2a");
+                Kit.text(ctx, `${TT("Profit", "רווח")}: ${log.profit >= 0 ? "+" : ""}${log.profit} 🪙`, W / 2, 365, 26, log.profit >= 0 ? "#2a9a4a" : "#c0302c");
+                btn(BTN.go, day >= DAYS ? TT("See results ▶", "לתוצאות ▶") : TT("Next day ▶", "היום הבא ▶"), "#2ecc71");
+            }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), hit = (b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h;
+            if (phase === "plan") { if (hit(BTN.cm)) cups = Math.max(0, Math.min(cups, coins) - 5); else if (hit(BTN.cp)) cups = Math.min(coins, cups + 5); else if (hit(BTN.pm)) price = Math.max(1, price - 1); else if (hit(BTN.pp)) price = Math.min(8, price + 1); else if (hit(BTN.go)) return open(); beep(500, 0.03, "triangle", 0.03); }
+            else if (phase === "report" && hit(BTN.go)) next(); });
+        Kit.onKeys({ ArrowUp: "c+", ArrowDown: "c-", ArrowRight: "p+", ArrowLeft: "p-", Enter: "go", Space: "go" }, (a) => { if (state !== "play") { start(); return; } if (a === "go") { if (phase === "plan") open(); else if (phase === "report") next(); return; } if (phase !== "plan") return; if (a === "c+") cups = Math.min(coins, cups + 5); if (a === "c-") cups = Math.max(0, cups - 5); if (a === "p+") price = Math.min(8, price + 1); if (a === "p-") price = Math.max(1, price - 1); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt * (phase === "sim" ? 2 : 1)); draw(); }).start();
+        if (window.__test) window.__test.lm = { get s() { return { state, day, coins, phase }; }, start, auto() { if (phase === "plan") { price = wx.k === "rain" ? 2 : 3; cups = Math.min(coins, Math.round(wx.base * 0.75)); open(); } else if (phase === "report") next(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Lemonade Stand</h2><p>A small business game about supply, demand and profit. Each day starts with a weather forecast: rainy, cloudy, sunny or a heatwave, with a temperature. You decide how many cups of lemonade to make, which costs 1 coin each, and how much to charge. Then the customers come. Hot weather brings lots of thirsty people, and a lower price makes more of them buy, but every cup you sell for less earns you less. Make too few and thirsty people leave without lemonade. Make too many and the leftovers are wasted. After each day you see what sold and your profit. Your score is the coins you have after 14 days.</p></section>
+        <section><h3>How to play</h3><table><tr><td>− / + buttons</td><td>Set cups and price</td></tr><tr><td>↑ ↓</td><td>Cups</td></tr><tr><td>← →</td><td>Price</td></tr><tr><td>Enter</td><td>Open the stand / next day</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Make more cups on hot days and fewer on rainy days.</li><li>A very high price scares customers away. Try different prices and watch what happens.</li><li>Leftover cups are wasted coins. Try to sell out with just a few people left thirsty.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Lemonade Stand</h3><p>Lemonade Stand teaches <b>supply and demand</b>. Supply is how much you make. Demand is how much people want to buy, and it changes with the weather and the price.</p><p><b>Profit</b> is the money you take in minus what you spent. Selling 30 cups at 3 coins is 90 coins, but if you made 40 cups, you spent 40, so your profit is 50.</p><p>There's a sweet spot for price. Too cheap and you earn little per cup. Too expensive and few people buy. Experiment over the first few days to find it.</p><p>Real businesses face the same choices every day: how much stock to buy, what to charge, and how to plan for things they can't control, like the weather.</p><p>Learn the basics behind the game in <a href="/articles/supply-and-demand">supply and demand explained</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MakeChange/makechange">Make Change</a><a href="/IdleBakery/idlebakery">Idle Bakery</a><a href="/BurgerChef/burgerchef">Burger Chef</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

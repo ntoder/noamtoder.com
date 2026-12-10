@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Catapult: a physics aiming game. Drag back to aim, launch stones in an arc, and knock over towers of wooden and stone blocks to topple every robot. Eight levels, free in your browser.">
+    <title>Catapult · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Cata<span>pult</span></h1>
+        <div class="stats"><div class="stat"><b id="level">1/8</b><small>Level</small></div><div class="stat"><b id="stones">🪨🪨🪨</b><small>Stones</small></div><div class="stat"><b id="score">0</b><small>Score</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="720" height="460"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Catapult</h2>
+                <p id="startText">Robots have built towers on the hill! Drag back from the catapult to aim. The dotted line shows where your stone will fly. Let go to launch it. Knock the robots down by hitting them or by knocking out the blocks underneath them. Stones you don't need give bonus points.</p>
+                <button class="btn" id="startBtn">🏰 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Battle over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag back from the catapult and let go. Pull further for a stronger throw. Stone blocks are heavier than wood.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Catapult: pull back, aim and fling stones to knock the robots off their towers.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "catapultBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GY = H - 50, S = 28, SX = 110, SY = GY - 110, G = 700, LEVELS = 8;
+        let state = "ready", lv = 0, score = 0, stones = 0, blocks = [], stone = null, aim = null, settle = 0, t = 0, pops = [], dust = Kit.particles();
+        Kit.stat("best", Kit.best(BEST));
+        function build() {
+            blocks = []; const towers = 1 + Math.min(3, Math.floor(lv / 2) + 1), x0 = 380;
+            for (let k = 0; k < towers; k++) { const cx = x0 + k * ((W - x0 - 40) / towers), wCols = 2 + Math.floor(Math.random() * 2), hRows = 2 + Math.floor(Math.random() * Math.min(5, 2 + lv));
+                for (let r = 0; r < hRows; r++) for (let c = 0; c < wCols; c++) blocks.push({ k: r % 2 && c % 2 ? "stone" : "wood", x: cx + c * S, y: GY - (r + 1) * S, w: S, h: S, vx: 0, vy: 0, loose: false, hp: 1 });
+                blocks.push({ k: "bot", x: cx + ((wCols - 1) * S) / 2, y: GY - (hRows + 1) * S, w: S, h: S, vx: 0, vy: 0, loose: false, y0: GY - (hRows + 1) * S }); }
+            if (lv >= 3) { blocks.push({ k: "bot", x: x0 - 70, y: GY - S, w: S, h: S, vx: 0, vy: 0, loose: false, y0: GY - S }); }
+            stones = 3 + Math.min(2, Math.floor(lv / 3)); Kit.stat("level", `${lv + 1}/${LEVELS}`); Kit.stat("stones", "🪨".repeat(stones)); stone = null;
+        }
+        function start() { lv = 0; score = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); build(); }
+        const bots = () => blocks.filter((b) => b.k === "bot" && !b.dead);
+        function kill(b) { if (b.dead) return; b.dead = true; score += 100; Kit.stat("score", score); pops.push({ x: b.x + S / 2, y: b.y, s: "+100", a: 1 }); dust.burst(b.x + S / 2, b.y + S / 2, "#9ad8ff", 14, 3); beep(880, 0.08, "triangle", 0.05); }
+        const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        function update(dt) {
+            dust.update(dt); for (const p of pops) { p.y -= 30 * dt; p.a -= dt; } pops = pops.filter((p) => p.a > 0);
+            if (state !== "play") return; const steps = 3, h = dt / steps;
+            for (let s = 0; s < steps; s++) {
+                if (stone) { stone.vy += G * h; stone.x += stone.vx * h; stone.y += stone.vy * h; const sb = { x: stone.x - 9, y: stone.y - 9, w: 18, h: 18 };
+                    for (const b of blocks) if (!b.gone && overlap(sb, b) && !(b.hitBy === stone.id)) { b.hitBy = stone.id; const sp = Math.hypot(stone.vx, stone.vy); if (b.k === "bot") kill(b); b.loose = true; b.vx = stone.vx * (b.k === "stone" ? 0.35 : 0.6); b.vy = stone.vy * 0.4 - 80; stone.vx *= b.k === "stone" ? 0.4 : 0.7; stone.vy *= 0.7; beep(b.k === "stone" ? 160 : 260, 0.05, "square", 0.04); dust.burst(b.x + S / 2, b.y + S / 2, b.k === "stone" ? "#aaa" : "#c08a50", 6, 2); }
+                    if (stone.y > GY - 9) { stone.y = GY - 9; stone.vy *= -0.3; stone.vx *= 0.6; } if (stone.x > W + 40 || stone.x < -40 || (Math.abs(stone.vx) < 15 && stone.y >= GY - 10)) stone = null; }
+                for (const b of blocks) { if (b.gone) continue;
+                    if (b.loose) { b.vy += G * h; b.x += b.vx * h; b.y += b.vy * h; b.rot = (b.rot || 0) + b.vx * h * 0.02; if (b.y + b.h > GY) { b.y = GY - b.h; b.vy *= -0.25; b.vx *= 0.7; } if (b.k === "bot") kill(b);
+                        for (const o of blocks) if (o !== b && !o.loose && !o.gone && overlap(b, o) && Math.hypot(b.vx, b.vy) > 120) { o.loose = true; o.vx = b.vx * 0.5; o.vy = -40; b.vx *= 0.6; } if (b.x > W + 60) b.gone = true; continue; }
+                    // unsupported static blocks fall
+                    const below = b.y + b.h >= GY - 0.5 || blocks.some((o) => o !== b && !o.gone && !o.loose && o.y >= b.y + b.h - 1 && o.y <= b.y + b.h + 1 && o.x < b.x + b.w - 6 && o.x + o.w > b.x + 6);
+                    if (!below) { b.vy += G * h; b.y += b.vy * h; const land = blocks.find((o) => o !== b && !o.gone && !o.loose && o.x < b.x + b.w - 6 && o.x + o.w > b.x + 6 && b.y + b.h > o.y && b.y < o.y); if (land) { b.y = land.y - b.h; b.vy = 0; } if (b.y + b.h > GY) { b.y = GY - b.h; b.vy = 0; } if (b.k === "bot" && b.y - b.y0 > S * 0.8) kill(b); } else b.vy = 0; }
+            }
+            const moving = stone || blocks.some((b) => !b.gone && (Math.abs(b.vy) > 5 || (b.loose && Math.abs(b.vx) > 8)));
+            if (!moving && !aim) { settle += dt; if (settle > 0.6) { settle = 0; if (!bots().length) { const bonus = stones * 50; score += bonus; Kit.stat("score", score); if (bonus) pops.push({ x: W / 2, y: 140, s: `${TT("Stones left", "אבנים שנשארו")} +${bonus}`, a: 1.6 }); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); lv++; if (lv >= LEVELS) return over(true); build(); } else if (stones <= 0 && !stone) over(false); } } else settle = 0;
+        }
+        function over(won) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); setTimeout(() => { $("overText").innerHTML = won ? `${TT("Every robot is down! Score", "כל הרובוטים הופלו! ניקוד")}: ${score} 🏰` : `${TT("Out of stones on level", "נגמרו האבנים בשלב")} ${lv + 1}. ${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); }, 500); }
+        function fire() { if (!aim) return; const dx = SX - aim.x, dy = SY - aim.y, pull = Math.min(110, Math.hypot(dx, dy)); if (pull < 15) { aim = null; return; } const a = Math.atan2(dy, dx), pw = pull * 8.2; stone = { x: SX, y: SY, vx: Math.cos(a) * pw, vy: Math.sin(a) * pw, id: Math.random() }; stones--; Kit.stat("stones", "🪨".repeat(Math.max(0, stones)) || "—"); aim = null; beep(300, 0.12, "sawtooth", 0.04, 200); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#8ad0ff"); g.addColorStop(1, "#d8f0ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#a8d8a0"; ctx.beginPath(); ctx.ellipse(200, GY, 260, 80, 0, Math.PI, 0); ctx.ellipse(620, GY, 300, 110, 0, Math.PI, 0); ctx.fill();
+            ctx.fillStyle = "#6fb05a"; ctx.fillRect(0, GY, W, H - GY);
+            if (!blocks.length) build();
+            // catapult
+            ctx.strokeStyle = "#6a4020"; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(SX, GY); ctx.lineTo(SX, SY + 20); ctx.moveTo(SX, SY + 20); ctx.lineTo(SX - 18, SY - 10); ctx.moveTo(SX, SY + 20); ctx.lineTo(SX + 18, SY - 10); ctx.stroke();
+            const hold = aim ? (() => { const dx = aim.x - SX, dy = aim.y - SY, d = Math.hypot(dx, dy), k = Math.min(1, 110 / Math.max(d, 1)); return { x: SX + dx * k, y: SY + dy * k }; })() : { x: SX, y: SY };
+            ctx.strokeStyle = "#3a2010"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(SX - 18, SY - 10); ctx.lineTo(hold.x, hold.y); ctx.lineTo(SX + 18, SY - 10); ctx.stroke();
+            if (aim) { const dx = SX - hold.x, dy = SY - hold.y, a = Math.atan2(dy, dx), pw = Math.min(110, Math.hypot(dx, dy)) * 8.2; let x = SX, y = SY, vx = Math.cos(a) * pw, vy = Math.sin(a) * pw; ctx.fillStyle = "#ffffffcc"; for (let i = 0; i < 26; i++) { for (let k = 0; k < 4; k++) { vy += G * 0.01; x += vx * 0.01; y += vy * 0.01; } if (i % 2 === 0) { ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); } } }
+            if ((stones > 0 && !stone) || aim) { ctx.fillStyle = "#777"; ctx.beginPath(); ctx.arc(hold.x, hold.y, 10, 0, 7); ctx.fill(); }
+            for (const b of blocks) { if (b.gone || (b.k === "bot" && b.dead && !b.loose)) continue; ctx.save(); ctx.translate(b.x + S / 2, b.y + S / 2); if (b.rot) ctx.rotate(b.rot);
+                if (b.k === "bot") Kit.text(ctx, b.dead ? "💫" : "🤖", 0, 0, 26); else { ctx.fillStyle = b.k === "stone" ? "#9aa0ac" : "#c89a5a"; ctx.fillRect(-S / 2, -S / 2, S, S); ctx.strokeStyle = b.k === "stone" ? "#6a707c" : "#8a5a30"; ctx.lineWidth = 2; ctx.strokeRect(-S / 2 + 1, -S / 2 + 1, S - 2, S - 2); if (b.k === "wood") { ctx.beginPath(); ctx.moveTo(-S / 2 + 4, -4); ctx.lineTo(S / 2 - 4, -4); ctx.moveTo(-S / 2 + 4, 6); ctx.lineTo(S / 2 - 4, 6); ctx.stroke(); } }
+                ctx.restore(); }
+            if (stone) { ctx.fillStyle = "#666"; ctx.beginPath(); ctx.arc(stone.x, stone.y, 9, 0, 7); ctx.fill(); }
+            dust.draw(ctx); for (const p of pops) { ctx.globalAlpha = Math.max(0, Math.min(1, p.a)); Kit.text(ctx, p.s, p.x, p.y, 18, "#1a3a6a"); } ctx.globalAlpha = 1;
+            if (state === "play" && lv === 0 && stones === 3 && !stone) Kit.text(ctx, TT("Drag back from the catapult, aim, and let go!", "גררו אחורה מהקטפולטה, כוונו ושחררו!"), W / 2, 30, 16, "#1a3a6a");
+            Kit.text(ctx, `🤖 ${bots().length}`, W - 20, 26, 18, "#1a3a6a", "right");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || stone || stones <= 0) return; const p = Kit.point(cv, e); if (Math.hypot(p.x - SX, p.y - SY) < 150) { aim = p; cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (aim) aim = Kit.point(cv, e); });
+        addEventListener("pointerup", fire);
+        Kit.onKeys({ Space: "go", Enter: "go" }, () => { if (state !== "play") start(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.ct = { get s() { return { state, lv, score, stones, bots: bots().length, blocks: blocks.length }; }, start, shoot(dx, dy) { aim = { x: SX - dx, y: SY - dy }; fire(); }, killAll() { bots().forEach(kill); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Catapult</h2><p>A physics aiming game. Each level has towers built from wooden and stone blocks with robots standing on top. You have a few stones to throw with your catapult. Drag backwards from the catapult to choose the angle and power, and a dotted line shows the path your stone will follow, curving down because of gravity. Your stone can smash straight through a robot, or knock out blocks so the robot falls. Wooden blocks fly away easily, while stone blocks are heavy and slow your stone down a lot. Clear every robot to move on, with 50 bonus points for every stone you didn't need. There are eight levels, and the towers get taller and more numerous each time.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag back and let go</td><td>Aim and launch</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Aim for the bottom of a tower: everything above it falls too.</li><li>A high, lobbing shot can drop onto robots hiding behind tall walls.</li><li>Wood breaks easily. Try to hit wooden blocks rather than stone ones.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Catapult</h3><p>Catapult is about <b>projectile motion</b>. As soon as the stone leaves the catapult, gravity pulls it down, so it flies in a curved path called a parabola.</p><p>The angle and the power work together. A 45° angle throws furthest for the same power. A lower, flatter angle hits harder at the bottom of towers. A steep angle lobs over walls.</p><p>Knocking out supports is often better than hitting the robot directly, because one stone can bring down several things at once.</p><p>Real catapults and trebuchets were used for hundreds of years. Engineers had to understand the same physics you're using here.</p><p>Find out how ancient engineers threw things so far in <a href="/articles/how-catapults-work">how catapults and trebuchets work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Archery/archery">Archery</a><a href="/SnowballDuel/snowballduel">Snowball Duel</a><a href="/TowerDefense/towerdefense">Tower Defense</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -200,6 +200,18 @@ export const GAMES = {
     patternfinder: { name: "Pattern Finder", path: "/PatternFinder/patternfinder", img: "/thumbs/patternfinder.png", tags: ["brain", "kids"], desc: "Spot the rule and pick what comes next: shape patterns, number sequences, squares and even Fibonacci!", isNew: true },
     recyclesort: { name: "Recycle Sort", path: "/RecycleSort/recyclesort", img: "/thumbs/recyclesort.png", tags: ["kids", "arcade"], desc: "Sort each item on the conveyor belt into the right recycling bin before it reaches the end!", isNew: true },
     angleguess: { name: "Angle Guess", path: "/AngleGuess/angleguess", img: "/thumbs/angleguess.png", tags: ["brain", "kids"], desc: "How big is that angle? Estimate it in degrees, then see the protractor reveal!", isNew: true },
+    pong: { name: "Pong", path: "/Pong/pong", img: "/thumbs/pong.png", tags: ["arcade", "2p"], desc: "The classic paddle game! Beat the computer or a friend in a race to 7 points.", isNew: true },
+    timestables: { name: "Times Tables Race", path: "/TimesTables/timestables", img: "/thumbs/timestables.png", tags: ["brain", "kids"], desc: "Every right answer moves your race car forward. Beat three rival cars to the finish line!", isNew: true },
+    safecracker: { name: "Safe Cracker", path: "/SafeCracker/safecracker", img: "/thumbs/safecracker.png", tags: ["brain", "arcade"], desc: "Turn the dial slowly, watch the light and listen for the click to crack five safes!", isNew: true },
+    lemonade: { name: "Lemonade Stand", path: "/Lemonade/lemonade", img: "/thumbs/lemonade.png", tags: ["brain", "kids"], desc: "Run your own lemonade stand for 14 days. Read the weather, set your price, and make a profit!", isNew: true },
+    aquarium: { name: "Aquarium", path: "/Aquarium/aquarium", img: "/thumbs/aquarium.png", tags: ["kids", "creative"], desc: "Feed your fish, collect the pearls they make and grow the most amazing tank. It keeps growing while you're away!", isNew: true },
+    pianoplay: { name: "Piano Play", path: "/PianoPlay/pianoplay", img: "/thumbs/pianoplay.png", tags: ["creative", "kids"], desc: "A real piano in your browser! Follow the glowing keys to learn five famous tunes, or play freely.", isNew: true },
+    dragrace: { name: "Drag Race", path: "/DragRace/dragrace", img: "/thumbs/dragrace.png", tags: ["arcade"], desc: "Launch on green and shift gears at the perfect moment to win the 400-metre sprint!", isNew: true },
+    spirograph: { name: "Spirograph", path: "/Spirograph/spirograph", img: "/thumbs/spirograph.png", tags: ["creative", "kids"], desc: "Roll a gear inside a ring to draw amazing looping patterns. Every setting makes a different design!", isNew: true },
+    catapult: { name: "Catapult", path: "/Catapult/catapult", img: "/thumbs/catapult.png", tags: ["arcade", "brain"], desc: "Pull back, aim and fling stones to knock the robots off their towers of wood and stone!", isNew: true },
+    abacus: { name: "Abacus", path: "/Abacus/abacus", img: "/thumbs/abacus.png", tags: ["brain", "kids"], desc: "Slide the beads to show numbers and work out sums on a counting frame, the world's oldest calculator!", isNew: true },
+    ropeswing: { name: "Rope Swing", path: "/RopeSwing/ropeswing", img: "/thumbs/ropeswing.png", tags: ["arcade"], desc: "Hold to grab a hook, swing, and let go to fly! How far can you swing without falling?", isNew: true },
+    snowflake: { name: "Snowflake Maker", path: "/Snowflake/snowflake", img: "/thumbs/snowflake.png", tags: ["creative"], desc: "Fold the paper, cut out shapes, and unfold a one-of-a-kind six-pointed paper snowflake.", isNew: true },
 };
 
 // Games that only count plays (no score)

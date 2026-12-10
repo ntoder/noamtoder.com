@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Safe Cracker: a game of patience and fine control. Turn a combination dial, follow the warning light and the clicks, and find every number to open five safes. Free in your browser.">
+    <title>Safe Cracker · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Safe <span>Cracker</span></h1>
+        <div class="stats"><div class="stat"><b id="safe">1/5</b><small>Level</small></div><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Safe Cracker</h2>
+                <p id="startText">Each safe has a secret combination. Turn the dial slowly by dragging around it. The light gets brighter as you get close to the next number, and the dial makes a louder click on the right one. Hold the dial still on that number to lock it in. Find them all to open the safe!</p>
+                <button class="btn" id="startBtn">🔐 Start cracking</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Master safecracker!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag in a circle around the dial (or use ← →). Hold still on the right number until it locks in. Sound on helps!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Safe Cracker: turn the dial slowly and listen. When the light glows and the dial clicks, hold it there to lock in that number.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "safecrackerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SAFES = 5, CX = W / 2, CY = 250, R = 150;
+        let state = "ready", si = 0, total = 0, combo, found, dial = 0, lastTick = 0, hold = 0, drag = null, st = 0, t = 0, opened = 0, keys = { l: 0, r: 0 };
+        Kit.stat("best", Kit.best(BEST));
+        function newSafe() { const n = si < 2 ? 3 : 4; combo = []; while (combo.length < n) { const v = Math.floor(Math.random() * 100); if (!combo.some((c) => Math.abs(c - v) < 8)) combo.push(v); } found = []; hold = 0; st = 0; opened = 0; Kit.stat("safe", `${si + 1}/${SAFES}`); }
+        function start() { si = 0; total = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); dial = 0; newSafe(); }
+        const num = () => ((Math.round(dial) % 100) + 100) % 100;
+        const dist = () => { const tgt = combo[found.length], d = Math.abs(num() - tgt); return Math.min(d, 100 - d); };
+        function update(dt) {
+            if (state !== "play") return;
+            if (opened > 0) { opened -= dt; if (opened <= 0) { si++; if (si >= SAFES) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); $("overText").innerHTML = `${TT("Every safe is open! Score", "כל הכספות פתוחות! ניקוד")}: ${total} 🔓`; Kit.show("over"); return; } newSafe(); } return; }
+            st += dt; dial += (keys.r - keys.l) * 14 * dt;
+            const n = num(); if (n !== lastTick) { lastTick = n; const d = dist(); beep(d === 0 ? 1600 : 900 + Math.max(0, 20 - d) * 15, 0.012, "square", d === 0 ? 0.06 : 0.015); }
+            if (dist() === 0) { hold += dt; if (hold > 0.7) { found.push(combo[found.length]); hold = 0; tune([784, 1047], 0.05, "triangle", 0.05); if (found.length === combo.length) { const pts = 100 + Math.max(0, Math.round(90 - st * 2)); total += pts; Kit.stat("score", total); opened = 2; tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.05); } } } else hold = 0;
+        }
+        function draw() {
+            ctx.fillStyle = "#2a2d36"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#5a606e"; Kit.rr(ctx, 40, 40, W - 80, 420, 24); ctx.fill(); ctx.fillStyle = "#4a4f5c"; Kit.rr(ctx, 56, 56, W - 112, 388, 18); ctx.fill();
+            if (!combo) combo = [10, 50, 80], found = [];
+            // dial
+            ctx.fillStyle = "#1a1d24"; ctx.beginPath(); ctx.arc(CX, CY, R + 14, 0, 7); ctx.fill();
+            ctx.save(); ctx.translate(CX, CY); ctx.rotate(-(dial / 100) * Math.PI * 2);
+            const g = ctx.createRadialGradient(-30, -30, 10, 0, 0, R); g.addColorStop(0, "#d8dce6"); g.addColorStop(1, "#8a90a0"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
+            for (let i = 0; i < 100; i++) { const a = (i / 100) * Math.PI * 2 - Math.PI / 2, L = i % 10 === 0 ? 18 : i % 5 === 0 ? 12 : 6; ctx.strokeStyle = "#2a2d36"; ctx.lineWidth = i % 10 === 0 ? 3 : 1.5; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (R - 4), Math.sin(a) * (R - 4)); ctx.lineTo(Math.cos(a) * (R - 4 - L), Math.sin(a) * (R - 4 - L)); ctx.stroke(); if (i % 10 === 0) { ctx.save(); ctx.translate(Math.cos(a) * (R - 38), Math.sin(a) * (R - 38)); ctx.rotate(a + Math.PI / 2); Kit.text(ctx, String(i), 0, 0, 16, "#2a2d36"); ctx.restore(); } }
+            ctx.fillStyle = "#6a7080"; ctx.beginPath(); ctx.arc(0, 0, 40, 0, 7); ctx.fill(); ctx.fillStyle = "#3a3f4c"; ctx.fillRect(-8, -40, 16, 80); ctx.restore();
+            ctx.fillStyle = "#ff4d5e"; ctx.beginPath(); ctx.moveTo(CX, CY - R - 4); ctx.lineTo(CX - 10, CY - R - 22); ctx.lineTo(CX + 10, CY - R - 22); ctx.fill();
+            if (state !== "play") return;
+            Kit.text(ctx, String(num()).padStart(2, "0"), CX, CY + R + 40, 22, "#fff");
+            const d = dist(), heat = si < 3 ? Math.max(0, 1 - d / 25) : Math.max(0, 1 - d / 8);
+            ctx.fillStyle = `rgb(${Math.round(60 + 195 * heat)},${Math.round(60 + 40 * heat)},60)`; ctx.beginPath(); ctx.arc(W - 90, 90, 18, 0, 7); ctx.fill(); if (d === 0) { ctx.strokeStyle = "#7cff9a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(W - 90, 90, 24 + hold * 10, 0, 7); ctx.stroke(); }
+            combo.forEach((c, i) => { ctx.fillStyle = i < found.length ? "#2a9a4a" : i === found.length ? "#3a3f4c" : "#2a2d36"; Kit.rr(ctx, 76 + i * 60, 70, 52, 40, 8); ctx.fill(); Kit.text(ctx, i < found.length ? String(c).padStart(2, "0") : "??", 102 + i * 60, 90, 18, "#fff"); });
+            if (opened > 0) { ctx.fillStyle = "#0b0d1acc"; Kit.rr(ctx, CX - 150, CY - 30, 300, 60, 14); ctx.fill(); Kit.text(ctx, TT("🔓 Safe open!", "🔓 הכספת נפתחה!"), CX, CY, 28, "#ffe14d"); }
+            else if (si === 0 && found.length === 0) Kit.text(ctx, TT("Drag around the dial slowly. Hold still when it clicks!", "גררו לאט מסביב לחוגה. עצרו כשהיא מקליקה!"), CX, H - 24, 14, "#cfd3e0");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); drag = Math.atan2(p.y - CY, p.x - CX); cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (drag === null) return; const p = Kit.point(cv, e), a = Math.atan2(p.y - CY, p.x - CX); let da = a - drag; da = Math.atan2(Math.sin(da), Math.cos(da)); dial -= (da / (Math.PI * 2)) * 100 * 0.5; drag = a; });
+        addEventListener("pointerup", () => (drag = null));
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", KeyA: "l", KeyD: "r", Space: "go", Enter: "go" }, (a) => { if (a === "go") { if (state !== "play") start(); return; } keys[a] = 1; }, (a) => { if (a !== "go") keys[a] = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.sc = { get s() { return { state, si, total, found: found.length, n: combo.length, num: num() }; }, start, set(v) { dial = v; }, combo: () => combo, found: () => found };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Safe Cracker</h2><p>A puzzle game about patience and a steady hand. Each safe's combination has three or four numbers between 00 and 99, and you find them one at a time. As you turn the dial, the light in the corner glows brighter the closer you get to the next number, and the dial gives a sharper, louder click when you land exactly on it. Hold the dial still there for a moment and the number locks in. In the first safes the light warms up from far away. In the last safes it only reacts when you're very close, so you need to turn slowly and listen carefully. Open each safe quickly for bonus points.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag around the dial</td><td>Turn it</td></tr><tr><td>← → / A D</td><td>Turn it slowly</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Turn fast to find where the light starts glowing, then slow right down.</li><li>With sound on, the clicks get higher as you get closer.</li><li>If you pass the number, come back gently from the other side.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Safe Cracker</h3><p>Safe Cracker is about <b>fine control</b>. Big, fast turns help you search, and tiny, slow turns help you land exactly.</p><p>Use the light like a 'hotter and colder' game. Sweep around the dial, notice where the light is brightest, then search carefully around that spot.</p><p>The click is your best clue. Every number makes a tick, but the right one is much higher and louder.</p><p>Real combination locks have dials like this, and they're designed to give away no clues at all. That's what makes them secure!</p><p>Find out how real locks keep things safe in <a href="/articles/how-locks-work">how locks work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/CodeBreaker/codebreaker">Code Breaker</a><a href="/MorseCode/morsecode">Morse Code</a><a href="/DarkMaze/darkmaze">Dark Maze</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

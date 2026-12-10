@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Rope Swing: a one-touch physics game. Hold to fire a rope at the nearest hook, swing like a pendulum, and let go at the right moment to fly as far as you can. Free in your browser.">
+    <title>Rope Swing · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Rope <span>Swing</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="440"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Rope Swing</h2>
+                <p id="startText">Your little red ball is swinging on a rope! Let go to fly through the air, then hold to shoot a new rope at the nearest glowing hook. Swing, let go, grab, swing… Let go at the top of the forward swing to fly furthest. Fall to the bottom and it's over!</p>
+                <button class="btn" id="startBtn">🪢 Start swinging</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Splat!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Swing again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Hold anywhere (or Space) to grab the nearest glowing hook. Let go to release. Stars are worth 20 points.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Rope Swing: hold to shoot a rope to the nearest hook, swing, and let go to fly forward. Don't fall!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ropeswingBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const G = 900, RANGE = 260;
+        let state = "ready", p, pp, hooks = [], rope = null, cam = 0, best = 0, t = 0, stars = [], got = 0, trail = [], hold = false;
+        Kit.stat("best", Kit.best(BEST));
+        function gen(fromX) { let x = fromX; while (x < cam + W * 2) { const last = hooks[hooks.length - 1]; x = (last ? last.x : 0) + 150 + Math.random() * (90 + Math.min(120, cam / 60)); hooks.push({ x, y: 70 + Math.random() * 120 }); if (Math.random() < 0.5) stars.push({ x: x + 60 + Math.random() * 60, y: 180 + Math.random() * 160, got: false }); } }
+        function start() { hooks = [{ x: 120, y: 90 }]; stars = []; gen(120); p = { x: 120, y: 260 }; pp = { x: 116, y: 260 }; rope = { h: hooks[0], L: 170 }; cam = 0; best = 0; got = 0; trail = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function grab() { if (state !== "play" || rope) return; let bh = null, bd = RANGE; for (const h of hooks) { if (h.x < p.x - 40) continue; const d = Math.hypot(h.x - p.x, h.y - p.y); if (d < bd) { bd = d; bh = h; } } if (bh) { rope = { h: bh, L: Math.max(60, bd) }; beep(700, 0.04, "triangle", 0.04); } else beep(200, 0.05, "square", 0.02); }
+        function release() { if (rope) { rope = null; beep(420, 0.04, "triangle", 0.03); } }
+        function update(dt) {
+            if (state !== "play") return; const h = Math.min(dt, 0.02), steps = Math.ceil(dt / h);
+            for (let s = 0; s < steps; s++) { const vx = (p.x - pp.x) * 0.999, vy = (p.y - pp.y) * 0.999; pp = { ...p }; p.x += vx; p.y += vy + G * h * h;
+                if (rope) { const dx = p.x - rope.h.x, dy = p.y - rope.h.y, d = Math.hypot(dx, dy); if (d > rope.L) { p.x = rope.h.x + (dx / d) * rope.L; p.y = rope.h.y + (dy / d) * rope.L; } }
+                if (p.y < 10) { p.y = 10; pp.y = p.y; } }
+            trail.push({ x: p.x, y: p.y }); if (trail.length > 18) trail.shift();
+            cam += (p.x - W * 0.35 - cam) * Math.min(1, dt * 4); cam = Math.max(0, cam); gen(cam);
+            hooks = hooks.filter((k) => k.x > cam - 200); stars = stars.filter((s) => s.x > cam - 60);
+            for (const s of stars) if (!s.got && Math.hypot(s.x - p.x, s.y - p.y) < 24) { s.got = true; got++; beep(1200, 0.05, "triangle", 0.04); }
+            best = Math.max(best, p.x); const sc = Math.floor((best - 120) / 10) + got * 20; Kit.stat("score", sc);
+            if (p.y > H + 40) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); beep(150, 0.4, "sine", 0.05, -100); setTimeout(() => { $("overText").innerHTML = `${TT("You swung", "התנדנדתם")} ${Math.floor((best - 120) / 10)} ${TT("metres and grabbed", "מטרים ואספתם")} ${got} ⭐ · ${sc}`; Kit.show("over"); }, 500); }
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ffb88a"); g.addColorStop(1, "#7a5ab0"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#ffe9a8"; ctx.beginPath(); ctx.arc(W - 120, 120, 50, 0, 7); ctx.fill();
+            for (let i = 0; i < 6; i++) { const x = ((i * 220 - cam * 0.3) % (W + 300) + W + 300) % (W + 300) - 150; ctx.fillStyle = "#4a3a7a"; ctx.beginPath(); ctx.moveTo(x - 140, H); ctx.lineTo(x, H - 180 - (i % 3) * 40); ctx.lineTo(x + 140, H); ctx.fill(); }
+            ctx.fillStyle = "#2a1a4a"; for (let x = -((cam * 0.6) % 60); x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + 30, H - 40 - Math.abs(Math.sin(x + cam * 0.01)) * 30); ctx.lineTo(x + 60, H); ctx.fill(); }
+            if (!p) { hooks = [{ x: 120, y: 90 }]; stars = []; gen(120); p = { x: 220, y: 200 }; pp = { ...p }; rope = { h: hooks[0], L: 140 }; }
+            ctx.save(); ctx.translate(-cam, 0);
+            for (const k of hooks) { const inR = Math.hypot(k.x - p.x, k.y - p.y) < RANGE && k.x > p.x - 40 && !rope; ctx.fillStyle = inR ? "#ffe14d" : "#3a2a5a"; ctx.beginPath(); ctx.arc(k.x, k.y, inR ? 10 : 8, 0, 7); ctx.fill(); ctx.strokeStyle = "#1a1030"; ctx.lineWidth = 2; ctx.stroke(); }
+            for (const s of stars) if (!s.got) Kit.text(ctx, "⭐", s.x, s.y, 20);
+            trail.forEach((q, i) => { ctx.fillStyle = `rgba(255,255,255,${i / 40})`; ctx.beginPath(); ctx.arc(q.x, q.y, 6, 0, 7); ctx.fill(); });
+            if (rope) { ctx.strokeStyle = "#f4e6c4"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(rope.h.x, rope.h.y); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+            ctx.fillStyle = "#ff4d5e"; ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x + 4, p.y - 3, 3, 0, 7); ctx.fill(); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(p.x + 5, p.y - 3, 1.5, 0, 7); ctx.fill();
+            ctx.restore();
+            Kit.text(ctx, `${Math.floor((best - 120) / 10)} m`, W - 20, 24, 18, "#fff", "right");
+            if (state === "play" && best < 400) Kit.text(ctx, TT("Let go to fly · hold to grab a glowing hook", "שחררו כדי לעוף · החזיקו כדי לתפוס וו זוהר"), W / 2, H - 20, 15, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; hold = true; grab(); cv.setPointerCapture(e.pointerId); });
+        addEventListener("pointerup", () => { hold = false; release(); });
+        Kit.onKeys({ Space: "g", ArrowUp: "g", Enter: "go" }, (a) => { if (state !== "play") { start(); return; } grab(); }, () => release());
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.rs2 = { get s() { return { state, x: Math.round(p.x), y: Math.round(p.y), rope: !!rope, best: Math.round(best) }; }, start, grab, release, auto() { const vx = p.x - pp.x, vy = p.y - pp.y; if (rope) { if (vx > 0 && vy < 0 && p.x > rope.h.x + 30) release(); } else if (vy > 0) grab(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Rope Swing</h2><p>A one-touch swinging game based on real pendulum physics. While you hold, your ball hangs from a rope attached to a hook and swings back and forth. Let go and it flies off in whatever direction it was moving, then gravity pulls it down. Hold again to fire a new rope at the nearest hook in range: hooks glow yellow when you can reach them. The trick is timing. Let go as you swing forwards and upwards to fly far, and grab the next hook while you still have height. Your score is the distance you travel plus 20 points for every star you collect. The gaps between hooks slowly get bigger the further you go.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold / Space</td><td>Grab a hook</td></tr><tr><td>Let go</td><td>Release the rope</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Let go just after the lowest point, while you're moving up and forwards.</li><li>Grab hooks that are ahead of you and above you, to keep your speed.</li><li>A long rope gives a big, slow swing. A short rope gives a quick, tight one.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Rope Swing</h3><p>Rope Swing is about <b>pendulums</b>. A swinging ball trades height for speed: it's slowest at the top of each swing and fastest at the bottom.</p><p>When you let go, the ball keeps moving in the direction it was going at that moment. Release while moving up and forwards and it sails through the air. Release while moving backwards and you'll fly the wrong way!</p><p>Momentum carries over: a fast flight into a new rope gives a bigger swing. Keep your speed up and the swings get easier.</p><p>Pendulums keep such regular time that they were used to make clocks accurate for hundreds of years.</p><p>Learn about the physics of swinging in <a href="/articles/how-pendulums-work">how pendulums work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HeliCave/helicave">Heli Cave</a><a href="/WallJump/walljump">Wall Jump</a><a href="/Catapult/catapult">Catapult</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
