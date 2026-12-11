@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Prime Hunter: a free 60-second maths game. Tap only the prime numbers, build streaks for bonus points, and learn the factors of every number you get wrong.">
+    <title>Prime Hunter · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Prime <span>Hunter</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="time">60</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Prime Hunter</h2>
+                <p id="startText">A prime number can only be divided evenly by 1 and itself, like 2, 3, 5, 7, 11 and 13. Tap every prime number you see! Numbers that aren't prime, like 9 (3 × 3) or 15 (3 × 5), cost you points and two seconds. Build a streak for bonus points. The numbers get bigger as you find more primes.</p>
+                <button class="btn" id="startBtn">🔢 Start hunting</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Hunt again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap primes only. A wrong tap shows you the number's factors so you can learn from it.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Prime Hunter: tap only the prime numbers! Numbers with factors are traps. 60 seconds.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "primehunterBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 4, S = Math.floor((W - 40) / N), OX = (W - N * S) / 2, OY = 70;
+        let state = "ready", grid = [], sc = 0, time = 60, streak = 0, msg = null, t = 0, pops = [], found = 0, maxN = 30;
+        Kit.stat("best", Kit.best(BEST));
+        const isPrime = (n) => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+        const factor = (n) => { const f = []; let m = n; for (let i = 2; i * i <= m; i++) while (m % i === 0) { f.push(i); m /= i; } if (m > 1) f.push(m); return f.join(" × "); };
+        function rnd() { const prime = Math.random() < 0.4; for (let k = 0; k < 200; k++) { const n = 2 + Math.floor(Math.random() * (maxN - 1)); if (isPrime(n) === prime) return n; } return 7; }
+        function fill() { grid = Array.from({ length: N * N }, () => ({ n: rnd(), a: 0, hit: 0 })); }
+        function start() { sc = 0; time = 60; streak = 0; found = 0; maxN = 30; fill(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("time", 60); }
+        function tap(i) { const g = grid[i]; if (!g || g.hit) return; const x = OX + (i % N) * S + S / 2, y = OY + Math.floor(i / N) * S + S / 2;
+            if (isPrime(g.n)) { streak++; found++; const pts = 10 + Math.min(20, streak * 2); sc += pts; g.hit = 1; pops.push({ x, y, s: `+${pts}`, c: "#7cff9a", a: 1 }); beep(500 + Math.min(600, streak * 30), 0.05, "triangle", 0.04); if (found % 8 === 0) maxN = Math.min(200, maxN + 25); }
+            else { streak = 0; sc = Math.max(0, sc - 15); g.hit = -1; msg = { s: `${g.n} = ${factor(g.n)}`, a: 1.6 }; pops.push({ x, y, s: "-15", c: "#ff7a7a", a: 1 }); beep(150, 0.15, "square", 0.03); time = Math.max(0, time - 2); }
+            Kit.stat("score", sc); setTimeout(() => { grid[i] = { n: rnd(), a: 0, hit: 0 }; if (!grid.some((x) => isPrime(x.n) && !x.hit)) grid[Math.floor(Math.random() * grid.length)].n = [2, 3, 5, 7, 11, 13][Math.floor(Math.random() * 6)]; }, 300); }
+        function update(dt) { for (const p of pops) { p.a -= dt; p.y -= 30 * dt; } pops = pops.filter((p) => p.a > 0); if (msg) msg.a -= dt * 0.7; for (const g of grid) g.a = Math.min(1, g.a + dt * 4); if (state !== "play") return; time -= dt; Kit.stat("time", Math.max(0, Math.ceil(time))); if (time <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); tune([784, 659, 523], 0.1, "triangle", 0.04); $("overText").innerHTML = `${TT("Primes found", "ראשוניים שנמצאו")}: ${found} · ${sc}`; Kit.show("over"); } }
+        function draw() {
+            ctx.fillStyle = "#101a2e"; ctx.fillRect(0, 0, W, H); if (!grid.length) fill();
+            Kit.text(ctx, TT("Tap the PRIME numbers", "הקישו על המספרים הראשוניים"), W / 2, 30, 20, "#ffe14d"); Kit.text(ctx, `${TT("Numbers up to", "מספרים עד")} ${maxN} · ${TT("streak", "רצף")} ${streak}`, W / 2, 54, 13, "#8ab");
+            grid.forEach((g, i) => { const x = OX + (i % N) * S, y = OY + Math.floor(i / N) * S, k = g.a; ctx.save(); ctx.translate(x + S / 2, y + S / 2); ctx.scale(k, k); ctx.fillStyle = g.hit === 1 ? "#2ecc71" : g.hit === -1 ? "#c2361e" : "#1e2c4c"; Kit.rr(ctx, -S / 2 + 5, -S / 2 + 5, S - 10, S - 10, 14); ctx.fill(); Kit.text(ctx, g.n, 0, 3, S * 0.36, "#fff"); ctx.restore(); });
+            for (const p of pops) { ctx.globalAlpha = Math.max(0, p.a); Kit.text(ctx, p.s, p.x, p.y - 30, 20, p.c); ctx.globalAlpha = 1; }
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, `${TT("Not prime", "לא ראשוני")}: ${msg.s}`, W / 2, OY + N * S + 30, 20, "#ffb0a0"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e), c = Math.floor((q.x - OX) / S), r = Math.floor((q.y - OY) / S); if (c >= 0 && r >= 0 && c < N && r < N) tap(r * N + c); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ph = { get s() { return { state, sc, found }; }, auto() { const i = grid.findIndex((g) => isPrime(g.n) && !g.hit); if (i >= 0) tap(i); }, isPrime };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Prime Hunter</h2><p>Prime Hunter is a fast maths game about prime numbers. A prime is a whole number bigger than 1 that can only be divided evenly by 1 and by itself. The first few are 2, 3, 5, 7, 11, 13, 17, 19, 23 and 29. Numbers that can be divided by something else are called composite numbers, for example 21 = 3 × 7. In this game, a grid of numbers appears and you tap the primes before the 60 seconds run out. Each correct tap adds to your streak and your points. A wrong tap costs points and time, but shows you how the number breaks into factors.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a number</td><td>Hunt it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Every even number except 2 is not prime.</li><li>Numbers ending in 5 (except 5) can be divided by 5.</li><li>If the digits add up to a multiple of 3, the number can be divided by 3.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Prime Hunter</h3><p>Quick tests save time. Even numbers (except 2) divide by 2. Numbers ending in 0 or 5 (except 5) divide by 5. If the digits add up to a multiple of 3, like 51 (5 + 1 = 6), it divides by 3.</p><p>The trickiest non-primes are those made from two bigger primes, like 49 (7 × 7), 77 (7 × 11), 91 (7 × 13) and 119 (7 × 17). Watch out for 7s!</p><p>Mathematicians proved more than 2,000 years ago, in ancient Greece, that there are infinitely many primes. The largest known primes today have millions of digits.</p><p>Find out why primes matter in <a href="/articles/the-mystery-of-prime-numbers">the mystery of prime numbers</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/TimesTables/timestables">Times Tables Race</a><a href="/MakeTen/maketen">Make Ten</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

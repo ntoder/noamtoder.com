@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Skeleton: a free science quiz about the human body. Name the highlighted bone, from the skull and ribs to the femur and kneecap, and learn a fact about each one.">
+    <title>Skeleton · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Skele<span>ton</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="q">1/15</b><small>Question</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Skeleton</h2>
+                <p id="startText">Your skeleton holds you up, protects your organs and lets you move. One bone at a time will be circled on the skeleton: choose its name from the four answers. After each answer, you'll see a fact about that bone. Answer quickly for more points!</p>
+                <button class="btn" id="startBtn">🦴 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Quiz complete!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a name or press 1–4. Read the fact before the next question appears.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Skeleton: name the bones of the human body. Skull, ribs, femur and more: 15 questions.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "skeletonBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const B = [["Skull", "גולגולת", 140, 60, "It protects your brain and is made of 22 bones joined together.", "היא מגינה על המוח ועשויה מ-22 עצמות מחוברות."], ["Jawbone", "עצם הלסת", 140, 102, "The only bone in your skull that can move.", "העצם היחידה בגולגולת שיכולה לזוז."], ["Collarbone", "עצם הבריח", 108, 134, "One of the most commonly broken bones.", "אחת העצמות שנשברות הכי הרבה."], ["Breastbone", "עצם החזה", 140, 165, "Your ribs join onto it at the front.", "הצלעות מתחברות אליה מקדימה."], ["Ribs", "צלעות", 178, 190, "Most people have 12 pairs. They protect your heart and lungs.", "לרוב האנשים יש 12 זוגות. הן מגינות על הלב והריאות."], ["Spine", "עמוד השדרה", 140, 268, "It's made of 33 small bones called vertebrae.", "הוא עשוי מ-33 עצמות קטנות שנקראות חוליות."], ["Pelvis", "אגן", 140, 318, "It holds up your body and connects your legs to your spine.", "הוא תומך בגוף ומחבר את הרגליים לעמוד השדרה."], ["Upper arm bone", "עצם הזרוע", 86, 185, "Its scientific name is the humerus.", "השם המדעי שלה הוא הומרוס."], ["Forearm bones", "עצמות האמה", 76, 272, "Two bones, the radius and the ulna, let your wrist twist.", "שתי עצמות, החישור והגומד, מאפשרות לשורש כף היד להסתובב."], ["Hand bones", "עצמות כף היד", 68, 335, "Each hand has 27 bones.", "בכל כף יד יש 27 עצמות."], ["Thigh bone", "עצם הירך", 115, 392, "The femur is the longest and strongest bone in your body.", "עצם הירך היא העצם הארוכה והחזקה ביותר בגוף."], ["Kneecap", "פיקת הברך", 112, 448, "Babies' kneecaps are mostly soft cartilage at first.", "פיקות הברך של תינוקות עשויות בהתחלה בעיקר מסחוס רך."], ["Shin bone", "עצם השוק", 110, 500, "Its scientific name is the tibia.", "השם המדעי שלה הוא טיביה."], ["Foot bones", "עצמות כף הרגל", 104, 566, "Each foot has 26 bones.", "בכל כף רגל יש 26 עצמות."]];
+        const Q = 15;
+        let state = "ready", qn = 0, cur, opts = [], ansI = -1, sc = 0, streak = 0, right = 0, wait = 0, timer = 0, t = 0, order = [];
+        Kit.stat("best", Kit.best(BEST));
+        const he = () => document.documentElement.lang === "he", nm = (b) => (he() ? b[1] : b[0]);
+        function next() { qn++; if (qn > Q) return end(); cur = order[(qn - 1) % order.length]; const o = [cur]; while (o.length < 4) { const x = B[Math.floor(Math.random() * B.length)]; if (!o.includes(x)) o.push(x); } opts = o.sort(() => Math.random() - 0.5); ansI = -1; timer = 10; Kit.stat("q", `${qn}/${Q}`); }
+        function start() { order = [...B].sort(() => Math.random() - 0.5); qn = 0; sc = 0; streak = 0; right = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); next(); }
+        function choose(i) { if (state !== "play" || ansI >= 0) return; ansI = i; const ok = opts[i] === cur; if (ok) { right++; streak++; sc += 50 + Math.round(timer * 5) + streak * 5; beep(600 + streak * 25, 0.06, "triangle", 0.04); } else { streak = 0; beep(160, 0.2, "square", 0.03); } Kit.stat("score", sc); wait = 2.4; }
+        function end() { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); $("overText").innerHTML = `${right}/${Q} ${TT("correct", "נכונות")} · ${sc}`; Kit.show("over"); }
+        function update(dt) { if (state !== "play") return; if (ansI >= 0) { wait -= dt; if (wait <= 0) next(); return; } timer -= dt; if (timer <= 0) { ansI = 99; streak = 0; wait = 2.4; beep(160, 0.2, "square", 0.03); } }
+        function bone(x1, y1, x2, y2, w) { ctx.strokeStyle = "#f2ead8"; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.fillStyle = "#f2ead8"; for (const [x, y] of [[x1, y1], [x2, y2]]) { ctx.beginPath(); ctx.arc(x, y, w * 0.75, 0, 7); ctx.fill(); } }
+        function skeleton() {
+            const side = (f) => { f(1); ctx.save(); ctx.translate(280, 0); ctx.scale(-1, 1); f(-1); ctx.restore(); };
+            ctx.fillStyle = "#f2ead8"; ctx.beginPath(); ctx.ellipse(140, 62, 32, 38, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#1a2a3a"; ctx.beginPath(); ctx.ellipse(128, 60, 8, 9, 0, 0, 7); ctx.ellipse(152, 60, 8, 9, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(140, 70); ctx.lineTo(135, 80); ctx.lineTo(145, 80); ctx.fill();
+            ctx.strokeStyle = "#f2ead8"; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(140, 88, 20, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); ctx.fillStyle = "#1a2a3a"; for (let i = -3; i <= 3; i++) ctx.fillRect(140 + i * 5 - 1, 95, 2, 6);
+            for (let y = 112; y < 300; y += 11) { ctx.fillStyle = "#e8dcc4"; Kit.rr(ctx, 133, y, 14, 8, 3); ctx.fill(); }
+            ctx.fillStyle = "#f2ead8"; Kit.rr(ctx, 134, 140, 12, 62, 4); ctx.fill();
+            for (let i = 0; i < 7; i++) { const y = 146 + i * 10, w = 40 - Math.abs(i - 2) * 3; ctx.strokeStyle = "#e8dcc4"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(140, y + 8, w, 14, 0, Math.PI * 1.05, Math.PI * 1.95, true); ctx.stroke(); }
+            ctx.fillStyle = "#f2ead8"; ctx.beginPath(); ctx.moveTo(108, 300); ctx.quadraticCurveTo(140, 290, 172, 300); ctx.quadraticCurveTo(182, 330, 160, 340); ctx.lineTo(140, 330); ctx.lineTo(120, 340); ctx.quadraticCurveTo(98, 330, 108, 300); ctx.fill(); ctx.fillStyle = "#1a2a3a"; ctx.beginPath(); ctx.ellipse(124, 322, 6, 8, 0, 0, 7); ctx.ellipse(156, 322, 6, 8, 0, 0, 7); ctx.fill();
+            side(() => { bone(136, 130, 100, 138, 6); bone(96, 140, 82, 228, 10); bone(82, 232, 72, 312, 6); bone(86, 232, 78, 312, 5); for (let k = 0; k < 5; k++) bone(72, 318, 60 + k * 5, 350, 3); bone(122, 336, 114, 440, 12); ctx.fillStyle = "#e8dcc4"; ctx.beginPath(); ctx.arc(112, 448, 8, 0, 7); ctx.fill(); bone(112, 460, 110, 548, 9); bone(118, 462, 116, 546, 4); bone(110, 556, 90, 574, 8); for (let k = 0; k < 4; k++) bone(92, 572, 76 - k, 572 + k * 2, 3); });
+        }
+        function draw() {
+            ctx.fillStyle = "#14243a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "rgba(255,255,255,.04)"; ctx.fillRect(10, 10, 260, H - 20);
+            if (!cur) { cur = B[10]; opts = []; }
+            skeleton();
+            const p = 12 + Math.sin(t * 6) * 3; ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cur[2], cur[3], p, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(cur[2], cur[3], p + 8, 0, 7); ctx.strokeStyle = "rgba(255,176,46,.4)"; ctx.stroke();
+            ctx.strokeStyle = "rgba(255,176,46,.5)"; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(cur[2] + p + 8, cur[3]); ctx.lineTo(286, 120); ctx.stroke(); ctx.setLineDash([]);
+            Kit.text(ctx, TT("What is this bone called?", "איך נקראת העצם הזאת?"), 380, 40, 17, "#ffe14d");
+            ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(290, 62, 180, 6); ctx.fillStyle = timer > 3 ? "#7cff9a" : "#ff6a6a"; ctx.fillRect(290, 62, 180 * Math.max(0, timer / 10), 6);
+            opts.forEach((o, i) => { const y = 90 + i * 74; const ok = o === cur; ctx.fillStyle = ansI >= 0 && ok ? "#2ecc71" : ansI === i ? "#c2361e" : "#26385a"; Kit.rr(ctx, 286, y, 186, 62, 12); ctx.fill(); Kit.text(ctx, nm(o), 379, y + 32, nm(o).length > 13 ? 15 : 17, "#fff"); });
+            if (ansI >= 0) { ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, 286, 400, 186, 150, 12); ctx.fill(); const words = (he() ? cur[5] : cur[4]).split(" "); let line = "", y = 424; Kit.text(ctx, `💡 ${nm(cur)}`, 379, y, 15, "#ffe14d"); y += 24; for (const w of words) { if ((line + " " + w).length > 22) { Kit.text(ctx, line.trim(), 379, y, 13, "#dfe"); y += 18; line = ""; } line += " " + w; } Kit.text(ctx, line.trim(), 379, y, 13, "#dfe"); }
+            Kit.text(ctx, `${TT("Question", "שאלה")} ${Math.min(qn, Q)}/${Q} · ${TT("streak", "רצף")} ${streak}`, 379, H - 16, 12, "#8ab");
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); opts.forEach((_, i) => { const y = 90 + i * 74; if (q.x >= 286 && q.x <= 472 && q.y >= y && q.y <= y + 62) choose(i); }); });
+        addEventListener("keydown", (e) => { const n = parseInt(e.key); if (n >= 1 && n <= 4) choose(n - 1); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.sk3 = { get s() { return { state, qn, sc, right }; }, auto() { if (state === "play" && ansI < 0) choose(opts.indexOf(cur)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Skeleton</h2><p>An adult human skeleton has 206 bones, and a newborn baby has around 300, many of which join together as the baby grows. Bones do three big jobs: they hold your body up, they protect soft organs like your brain, heart and lungs, and they work with your muscles so you can move. Some bones even make your blood cells, deep inside in the bone marrow. This quiz covers 14 of the most important bones and groups of bones, with their everyday names and a fact about each one.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / 1–4</td><td>Choose a name</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Bones in your arms and legs come in similar patterns: one bone near your body, two bones further out.</li><li>Your skull, ribs and spine are all about protection.</li><li>Read the facts: some of them come up again later!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Skeleton</h3><p>A neat pattern: your upper arm has one bone (the humerus) and your forearm has two (the radius and ulna). Your leg is the same, with the femur in your thigh and the tibia and fibula in your lower leg.</p><p>More than half of all your bones are in your hands and feet: 27 in each hand and 26 in each foot.</p><p>The smallest bone in your body is the stirrup (stapes) in your ear. It's only about 3 millimetres long, smaller than a grain of rice.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/AtomBuilder/atombuilder">Atom Builder</a><a href="/Elements/elements">Element Quiz</a><a href="/FoodChain/foodchain">Food Chain</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Aleph-Bet: a free Hebrew alphabet game. Learn the names of all 22 Hebrew letters, their order from Alef to Tav, and the five final forms, with quick quiz questions.">
+    <title>Aleph-Bet · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Aleph-<span>Bet</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="q">1/20</b><small>Question</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Aleph-Bet</h2>
+                <p id="startText">The Hebrew alphabet has 22 letters, from Alef (א) to Tav (ת), and it's read from right to left. First you'll match letters to their names, then work out which letter comes before or after another, and finally find the special 'final' forms that five letters take at the end of a word. Answer quickly for more points!</p>
+                <button class="btn" id="startBtn">א Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Quiz complete!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap an answer or press 1–4. The first questions use the first half of the alphabet.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Aleph-Bet: learn the 22 letters of the Hebrew alphabet: their names, their order and their final forms.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "alephbetBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const L = [["א", "Alef", "אלף", "silent"], ["ב", "Bet", "בית", "b / v"], ["ג", "Gimel", "גימל", "g"], ["ד", "Dalet", "דלת", "d"], ["ה", "He", "הא", "h"], ["ו", "Vav", "וו", "v"], ["ז", "Zayin", "זין", "z"], ["ח", "Het", "חית", "ch"], ["ט", "Tet", "טית", "t"], ["י", "Yod", "יוד", "y"], ["כ", "Kaf", "כף", "k / ch"], ["ל", "Lamed", "למד", "l"], ["מ", "Mem", "מם", "m"], ["נ", "Nun", "נון", "n"], ["ס", "Samekh", "סמך", "s"], ["ע", "Ayin", "עין", "silent"], ["פ", "Pe", "פא", "p / f"], ["צ", "Tsadi", "צדי", "ts"], ["ק", "Qof", "קוף", "k"], ["ר", "Resh", "ריש", "r"], ["ש", "Shin", "שין", "sh / s"], ["ת", "Tav", "תו", "t"]];
+        const FIN = { כ: "ך", מ: "ם", נ: "ן", פ: "ף", צ: "ץ" };
+        const Q = 20;
+        let state = "ready", qn = 0, q = null, sc = 0, streak = 0, right = 0, ansI = -1, wait = 0, timer = 0, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const he = () => document.documentElement.lang === "he", nm = (l) => (he() ? l[2] : l[1]);
+        const pick = (arr, n, must) => { const o = [must]; while (o.length < n) { const x = arr[Math.floor(Math.random() * arr.length)]; if (!o.includes(x)) o.push(x); } return o.sort(() => Math.random() - 0.5); };
+        function next() { qn++; if (qn > Q) return end(); const lvl = qn <= 8 ? 0 : qn <= 14 ? 1 : 2; const pool = qn <= 4 ? L.slice(0, 11) : L; const l = pool[Math.floor(Math.random() * pool.length)]; const k = lvl === 0 ? Math.floor(Math.random() * 2) : lvl === 1 ? 2 + Math.floor(Math.random() * 2) : Math.floor(Math.random() * 5);
+            if (k === 0) q = { big: l[0], ask: TT("What is this letter called?", "איך קוראים לאות הזאת?"), opts: pick(L.map(nm), 4, nm(l)), ans: nm(l), heb: false };
+            else if (k === 1) q = { big: nm(l), ask: TT("Which letter is this?", "איזו אות זו?"), opts: pick(L.map((x) => x[0]), 4, l[0]), ans: l[0], heb: true, small: true };
+            else if (k === 2) { const i = Math.min(L.length - 2, L.indexOf(l)); q = { big: "", seq: [L[i][0], "?"], ask: TT("Which letter comes next?", "איזו אות באה אחרי?"), opts: pick(L.map((x) => x[0]), 4, L[i + 1][0]), ans: L[i + 1][0], heb: true }; }
+            else if (k === 3) { const i = Math.max(1, L.indexOf(l)); q = { big: "", seq: ["?", L[i][0]], ask: TT("Which letter comes before?", "איזו אות באה לפני?"), opts: pick(L.map((x) => x[0]), 4, L[i - 1][0]), ans: L[i - 1][0], heb: true }; }
+            else { const b = Object.keys(FIN)[Math.floor(Math.random() * 5)]; q = { big: b, ask: TT("Which is its final form (at the end of a word)?", "מהי האות הסופית שלה (בסוף מילה)?"), opts: pick([...Object.values(FIN), "ו", "ר", "ז"], 4, FIN[b]), ans: FIN[b], heb: true }; }
+            ansI = -1; timer = 10; Kit.stat("q", `${qn}/${Q}`); }
+        function start() { qn = 0; sc = 0; streak = 0; right = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); next(); }
+        function choose(i) { if (state !== "play" || ansI >= 0) return; ansI = i; const ok = q.opts[i] === q.ans; if (ok) { right++; streak++; sc += 50 + Math.round(timer * 5) + streak * 5; beep(600 + streak * 25, 0.06, "triangle", 0.04); } else { streak = 0; beep(160, 0.2, "square", 0.03); } Kit.stat("score", sc); wait = ok ? 0.8 : 2; }
+        function end() { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); $("overText").innerHTML = `${right}/${Q} ${TT("correct", "נכונות")} · ${sc}`; Kit.show("over"); }
+        function update(dt) { if (state !== "play") return; if (ansI >= 0) { wait -= dt; if (wait <= 0) next(); return; } timer -= dt; if (timer <= 0) { ansI = 99; streak = 0; wait = 2; beep(160, 0.2, "square", 0.03); } }
+        function draw() {
+            ctx.fillStyle = "#1a2a4a"; ctx.fillRect(0, 0, W, H); if (!q) q = { big: "א", ask: "", opts: [], ans: "" };
+            ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(30, 18, W - 60, 6); ctx.fillStyle = timer > 3 ? "#7cff9a" : "#ff6a6a"; ctx.fillRect(30, 18, (W - 60) * Math.max(0, timer / 10), 6);
+            ctx.fillStyle = "#fdf6e3"; Kit.rr(ctx, W / 2 - 110, 44, 220, 170, 20); ctx.fill(); ctx.strokeStyle = "#c8a85a"; ctx.lineWidth = 4; Kit.rr(ctx, W / 2 - 110, 44, 220, 170, 20); ctx.stroke();
+            if (q.seq) { const F = "'Frank Ruhl Libre', 'David', 'Noto Serif Hebrew', serif"; Kit.text(ctx, q.seq[0], W / 2 + 60, 132, 80, q.seq[0] === "?" ? "#c2361e" : "#1a2a4a", "center", F, 700); Kit.text(ctx, "←", W / 2, 132, 40, "#8a6a2a"); Kit.text(ctx, q.seq[1], W / 2 - 60, 132, 80, q.seq[1] === "?" ? "#c2361e" : "#1a2a4a", "center", F, 700); } else Kit.text(ctx, q.big, W / 2, 132, q.small ? 48 : q.big.length > 2 ? 70 : 110, "#1a2a4a", "center", "'Frank Ruhl Libre', 'David', 'Noto Serif Hebrew', serif", 700);
+            Kit.text(ctx, q.ask, W / 2, 246, 18, "#cde");
+            q.opts.forEach((o, i) => { const x = i % 2 ? W / 2 + 6 : 24, y = 270 + Math.floor(i / 2) * 84, w = W / 2 - 30; const ok = o === q.ans; ctx.fillStyle = ansI >= 0 && ok ? "#2ecc71" : ansI === i ? "#c2361e" : "#2c3a6a"; Kit.rr(ctx, x, y, w, 72, 14); ctx.fill(); Kit.text(ctx, o, x + w / 2, y + 38, q.heb ? 44 : 22, "#fff", "center", q.heb ? "'Frank Ruhl Libre', 'David', 'Noto Serif Hebrew', serif" : undefined, 700); });
+            if (ansI >= 0 && q.opts[ansI] !== q.ans) Kit.text(ctx, `${TT("Answer", "תשובה")}: ${q.ans}`, W / 2, H - 36, 20, "#ffe14d");
+            Kit.text(ctx, `${TT("Question", "שאלה")} ${Math.min(qn, Q)}/${Q} · ${TT("streak", "רצף")} ${streak}`, W / 2, H - 12, 13, "#8ab");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); q.opts.forEach((_, i) => { const x = i % 2 ? W / 2 + 6 : 24, y = 270 + Math.floor(i / 2) * 84; if (p.x >= x && p.x <= x + W / 2 - 30 && p.y >= y && p.y <= y + 72) choose(i); }); });
+        addEventListener("keydown", (e) => { const n = parseInt(e.key); if (n >= 1 && n <= 4) choose(n - 1); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ab = { get s() { return { state, qn, sc, right }; }, auto() { if (state === "play" && ansI < 0) choose(q.opts.indexOf(q.ans)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Aleph-Bet</h2><p>The Hebrew alphabet, called the Alef-Bet after its first two letters, has 22 letters, all consonants. Hebrew is written from right to left, and vowels are usually shown with small dots and lines called nikud, or left out completely. Five letters change shape when they come at the end of a word: Kaf (כ → ך), Mem (מ → ם), Nun (נ → ן), Pe (פ → ף) and Tsadi (צ → ץ). This game teaches the letters in three steps: names, alphabetical order, and final forms.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / 1–4</td><td>Choose an answer</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Some letters look alike: ב and כ, ד and ר, ה and ח, ו and ז. Look carefully at the corners and gaps.</li><li>The word 'alphabet' itself comes from Alef and Bet, through the Greek alpha and beta.</li><li>The final letters are easy to spot: most of them have a long tail going down.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Aleph-Bet</h3><p>The English word 'alphabet' comes from alpha and beta, the first two Greek letters, which in turn came from the Phoenician letters that are also the ancestors of Alef and Bet.</p><p>Each Hebrew letter also has a number value: Alef is 1, Bet is 2, Yod is 10, Kaf is 20, Qof is 100 and Tav is 400. This system, called gematria, was used for writing numbers.</p><p>A good way to learn the order is to say the letters in groups: Alef-Bet-Gimel-Dalet, He-Vav-Zayin-Het-Tet, Yod-Kaf-Lamed, Mem-Nun-Samekh, Ayin-Pe-Tsadi, Qof-Resh-Shin-Tav.</p><p>See how writing and numbers developed in <a href="/articles/history-of-numbers">the history of numbers</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/WordGuess/wordguess">Word Guess</a><a href="/MorseCode/morsecode">Morse Code</a><a href="/TypingRain/typingrain">Typing Rain</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Element Quiz: a free chemistry game. Match chemical element names to their symbols, from H and O to Fe, Ag and Au, and learn the periodic table one question at a time.">
+    <title>Element Quiz · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Element <span>Quiz</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="q">1/15</b><small>Question</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Element Quiz</h2>
+                <p id="startText">Every element has a short symbol: H for hydrogen, O for oxygen, C for carbon. Some are tricky because they come from Latin names, like Fe for iron and Au for gold! Answer 15 questions: sometimes you see a symbol and pick the name, sometimes the other way round. Answer quickly for more points. Later questions include more unusual elements.</p>
+                <button class="btn" id="startBtn">🧪 Start the quiz</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Quiz complete!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Try again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap an answer or press 1–4. Faster answers and streaks score more.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Elements: match chemical elements to their symbols. H is hydrogen, but what is Fe? 15 questions, beat the clock.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "elementsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const E = [[1,"H","Hydrogen","מימן"],[2,"He","Helium","הליום"],[3,"Li","Lithium","ליתיום"],[4,"Be","Beryllium","בריליום"],[5,"B","Boron","בור"],[6,"C","Carbon","פחמן"],[7,"N","Nitrogen","חנקן"],[8,"O","Oxygen","חמצן"],[9,"F","Fluorine","פלואור"],[10,"Ne","Neon","ניאון"],[11,"Na","Sodium","נתרן"],[12,"Mg","Magnesium","מגנזיום"],[13,"Al","Aluminium","אלומיניום"],[14,"Si","Silicon","צורן"],[15,"P","Phosphorus","זרחן"],[16,"S","Sulfur","גופרית"],[17,"Cl","Chlorine","כלור"],[18,"Ar","Argon","ארגון"],[19,"K","Potassium","אשלגן"],[20,"Ca","Calcium","סידן"],[22,"Ti","Titanium","טיטניום"],[24,"Cr","Chromium","כרום"],[25,"Mn","Manganese","מנגן"],[26,"Fe","Iron","ברזל"],[27,"Co","Cobalt","קובלט"],[28,"Ni","Nickel","ניקל"],[29,"Cu","Copper","נחושת"],[30,"Zn","Zinc","אבץ"],[35,"Br","Bromine","ברום"],[36,"Kr","Krypton","קריפטון"],[47,"Ag","Silver","כסף"],[50,"Sn","Tin","בדיל"],[53,"I","Iodine","יוד"],[54,"Xe","Xenon","קסנון"],[74,"W","Tungsten","טונגסטן"],[78,"Pt","Platinum","פלטינה"],[79,"Au","Gold","זהב"],[80,"Hg","Mercury","כספית"],[82,"Pb","Lead","עופרת"],[92,"U","Uranium","אורניום"]];
+        const Q = 15;
+        let state = "ready", qn = 0, cur, opts = [], mode, sc = 0, streak = 0, ans = -1, wait = 0, timer = 0, t = 0, right = 0, pool;
+        Kit.stat("best", Kit.best(BEST));
+        const name = (e) => (document.documentElement.lang === "he" ? e[3] : e[2]);
+        function next() { qn++; if (qn > Q) return end(); const lvl = qn < 6 ? 20 : qn < 11 ? 30 : E.length; pool = E.slice(0, lvl); cur = pool[Math.floor(Math.random() * pool.length)]; mode = Math.random() < 0.5 ? 0 : 1; const o = new Set([cur]); while (o.size < 4) o.add(E[Math.floor(Math.random() * Math.min(E.length, lvl + 8))]); opts = [...o].sort(() => Math.random() - 0.5); ans = -1; timer = 10; Kit.stat("q", `${qn}/${Q}`); }
+        function start() { qn = 0; sc = 0; streak = 0; right = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); next(); }
+        function choose(i) { if (state !== "play" || ans >= 0) return; ans = i; const ok = opts[i] === cur; if (ok) { right++; streak++; const pts = 50 + Math.round(timer * 5) + streak * 5; sc += pts; beep(600 + streak * 30, 0.06, "triangle", 0.04); } else { streak = 0; beep(160, 0.2, "square", 0.03); } Kit.stat("score", sc); wait = ok ? 0.9 : 1.8; }
+        function end() { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); $("overText").innerHTML = `${right}/${Q} ${TT("correct", "נכונות")} · ${sc}`; Kit.show("over"); }
+        function update(dt) { if (state !== "play") return; if (ans >= 0) { wait -= dt; if (wait <= 0) next(); return; } timer -= dt; if (timer <= 0) { timer = 0; ans = 99; streak = 0; wait = 1.8; beep(160, 0.2, "square", 0.03); } }
+        function tile(x, y, s, e, big) { ctx.fillStyle = e[0] <= 2 || [6, 7, 8, 9, 10, 15, 16, 17, 18, 35, 36, 53, 54].includes(e[0]) ? "#2a6a9a" : "#7a4a9a"; Kit.rr(ctx, x - s / 2, y - s / 2, s, s, 12); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.lineWidth = 2; Kit.rr(ctx, x - s / 2, y - s / 2, s, s, 12); ctx.stroke(); Kit.text(ctx, e[0], x - s / 2 + 10, y - s / 2 + 16, s * 0.13, "#dfe", "left"); Kit.text(ctx, e[1], x, y + (big ? 2 : 0), s * 0.42, "#fff"); if (big) Kit.text(ctx, "?", x, y + s * 0.36, s * 0.12, "#dfe"); }
+        function draw() {
+            ctx.fillStyle = "#141a2c"; ctx.fillRect(0, 0, W, H); if (!cur) { cur = E[25]; mode = 0; opts = [E[25], E[28], E[8], E[36]]; }
+            ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(30, 20, W - 60, 10); ctx.fillStyle = timer > 3 ? "#7cff9a" : "#ff6a6a"; ctx.fillRect(30, 20, (W - 60) * (timer / 10), 10);
+            if (mode === 0) { tile(W / 2, 150, 150, cur, true); Kit.text(ctx, TT("Which element has this symbol?", "לאיזה יסוד הסמל הזה?"), W / 2, 262, 18, "#cde"); }
+            else { Kit.text(ctx, name(cur), W / 2, 140, 44, "#fff"); Kit.text(ctx, `${TT("atomic number", "מספר אטומי")} ${cur[0]}`, W / 2, 186, 15, "#9ab"); Kit.text(ctx, TT("What is its symbol?", "מה הסמל שלו?"), W / 2, 262, 18, "#cde"); }
+            opts.forEach((e, i) => { const x = i % 2 ? W / 2 + 6 : 24, y = 290 + Math.floor(i / 2) * 92, w = W / 2 - 30, h = 80; const ok = e === cur, sel = ans === i; ctx.fillStyle = ans >= 0 && ok ? "#2ecc71" : sel ? "#c2361e" : "#26304e"; Kit.rr(ctx, x, y, w, h, 14); ctx.fill(); Kit.text(ctx, mode === 0 ? name(e) : e[1], x + w / 2, y + h / 2 + 2, mode === 0 ? 22 : 34, "#fff"); });
+            if (ans >= 0 && opts[ans] !== cur) Kit.text(ctx, `${cur[1]} = ${name(cur)}`, W / 2, H - 26, 20, "#ffe14d");
+            Kit.text(ctx, `${TT("Question", "שאלה")} ${Math.min(qn, Q)}/${Q} · ${TT("streak", "רצף")} ${streak}`, W / 2, 52, 13, "#8ab");
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); opts.forEach((_, i) => { const x = i % 2 ? W / 2 + 6 : 24, y = 290 + Math.floor(i / 2) * 92; if (q.x >= x && q.x <= x + W / 2 - 30 && q.y >= y && q.y <= y + 80) choose(i); }); });
+        addEventListener("keydown", (e) => { const n = parseInt(e.key); if (n >= 1 && n <= 4) choose(n - 1); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.el = { get s() { return { state, qn, sc, right }; }, auto() { if (state === "play" && ans < 0) choose(opts.indexOf(cur)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Element Quiz</h2><p>Everything around you is made of chemical elements: pure substances that can't be broken down into simpler ones by chemistry. Scientists have found 118 elements, arranged in a chart called the periodic table, and each has a one- or two-letter symbol. This quiz starts with the first 20 elements, the lightest ones, then adds well-known metals like iron, copper, silver and gold. Each tile also shows the element's atomic number: the number of protons in each of its atoms. Correct answers score more when they're fast, and a streak of right answers adds a bonus.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / 1–4</td><td>Choose an answer</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Symbols from Latin: Fe (ferrum, iron), Cu (cuprum, copper), Ag (argentum, silver), Au (aurum, gold), Pb (plumbum, lead).</li><li>Na (sodium) comes from 'natrium', and K (potassium) from 'kalium'.</li><li>Hg (mercury) comes from 'hydrargyrum', meaning 'water silver'.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Element Quiz</h3><p>Most symbols are just the first letter or two of the English name: H, He, C, O, Ne, Al. The tricky ones come from Latin or German names, so learning those few by heart gets you most of the way.</p><p>The atomic number tells you the order of the elements in the periodic table. Hydrogen is 1, helium is 2, and gold is 79, which means every gold atom has 79 protons.</p><p>The plumber got their name from lead (plumbum), because water pipes used to be made of it. Lead pipes are no longer used for drinking water because lead is harmful.</p><p>Find out what elements are made of in <a href="/articles/what-are-atoms">what are atoms</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/AtomBuilder/atombuilder">Atom Builder</a><a href="/WorldCapitals/worldcapitals">World Capitals</a><a href="/FlagQuiz/flagquiz">Flag Quiz</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

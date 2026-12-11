@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Water Jugs: the classic water pouring puzzle, free online. Fill, empty and pour between jugs to measure an exact amount, and try to match the fewest possible moves.">
+    <title>Water Jugs · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Water <span>Jugs</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="level">1/8</b><small>Puzzle</small></div><div class="stat"><b id="moves">0</b><small>Moves</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Water Jugs</h2>
+                <p id="startText">You have some jugs with no markings except their size, and a tap. Your goal is to get exactly the right amount of water into one jug. You can fill a jug to the top, empty it, or pour one jug into another until the first is empty or the second is full. Tap a jug to choose it, then tap another jug to pour. Try to use as few moves as possible!</p>
+                <button class="btn" id="startBtn">🚰 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Fill and Empty buttons are under each jug. Tap one jug, then another, to pour.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Water Jugs: with only these jugs and a tap, measure exactly the right amount of water. Fill, empty and pour!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "waterjugsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LV = [[[3, 5], 4], [[3, 7], 5], [[4, 9], 6], [[5, 7], 6], [[2, 9], 5], [[6, 11], 8], [[3, 5, 8], 7], [[4, 7, 10], 9]];
+        const BASE = 400, UNIT = 26;
+        let state = "ready", lv = 0, cap, amt, target, sel = null, moves = 0, minMoves = 0, sc = 0, t = 0, msg = null, pour = null, done = false;
+        Kit.stat("best", Kit.best(BEST));
+        function bfs(c, tg) { const key = (a) => a.join(","), start = c.map(() => 0), seen = new Map([[key(start), 0]]), q = [start]; while (q.length) { const s = q.shift(), d = seen.get(key(s)); if (s.includes(tg)) return d; const nx = []; for (let i = 0; i < c.length; i++) { const f = [...s]; f[i] = c[i]; nx.push(f); const e = [...s]; e[i] = 0; nx.push(e); for (let j = 0; j < c.length; j++) if (i !== j) { const p = [...s], m = Math.min(p[i], c[j] - p[j]); p[i] -= m; p[j] += m; nx.push(p); } } for (const n of nx) if (!seen.has(key(n))) { seen.set(key(n), d + 1); q.push(n); } } return 99; }
+        function load() { [cap, target] = LV[lv]; amt = cap.map(() => 0); sel = null; moves = 0; minMoves = bfs(cap, target); done = false; Kit.stat("level", `${lv + 1}/${LV.length}`); Kit.stat("moves", 0); }
+        function start() { lv = 0; sc = 0; load(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        const jx = (i) => W / 2 + (i - (cap.length - 1) / 2) * (cap.length === 3 ? 140 : 170), jw = () => (cap.length === 3 ? 84 : 100);
+        function act() { moves++; Kit.stat("moves", moves); if (amt.includes(target)) { done = true; const pts = 100 + Math.max(0, minMoves * 2 - moves) * 15 + (moves === minMoves ? 50 : 0); sc += pts; Kit.stat("score", sc); msg = { s: `${moves === minMoves ? TT("Perfect! ", "מושלם! ") : ""}${TT("You measured", "מדדתם")} ${target} ${TT("litres", "ליטר")} · +${pts}`, a: 2 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state !== "play") return; lv++; if (lv >= LV.length) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")} · ${sc}`; Kit.show("over"); } else load(); }, 2000); } }
+        function fill(i) { if (done || amt[i] === cap[i]) return; amt[i] = cap[i]; beep(300, 0.25, "sine", 0.03, 200); act(); }
+        function empty(i) { if (done || !amt[i]) return; amt[i] = 0; beep(400, 0.25, "sine", 0.03, -250); act(); }
+        function pourIt(i, j) { const m = Math.min(amt[i], cap[j] - amt[j]); if (!m) { beep(150, 0.05, "square", 0.02); return; } amt[i] -= m; amt[j] += m; pour = { i, j, a: 0.5 }; beep(500, 0.2, "sine", 0.03, -100); act(); }
+        function draw() {
+            ctx.fillStyle = "#e8f4ff"; ctx.fillRect(0, 0, W, H); if (!cap) { [cap, target] = LV[0]; amt = [0, 0]; }
+            ctx.fillStyle = "#c8a878"; ctx.fillRect(0, BASE + 4, W, H - BASE); ctx.fillStyle = "#a8885a"; ctx.fillRect(0, BASE + 4, W, 6);
+            Kit.text(ctx, `${TT("Measure exactly", "מדדו בדיוק")} ${target} ${TT("litres", "ליטר")}`, W / 2, 34, 24, "#1a3a6a"); Kit.text(ctx, `${TT("Best possible", "הכי טוב אפשרי")}: ${minMoves || bfs(cap, target)} ${TT("moves", "מהלכים")} · ${TT("yours", "שלכם")}: ${moves}`, W / 2, 62, 14, "#4a6a8a");
+            Kit.text(ctx, "🚰", 36, 120, 40);
+            cap.forEach((c, i) => { const x = jx(i), w = jw(), h = c * UNIT, top = BASE - h; ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillRect(x - w / 2, top, w, h); const wh = amt[i] * UNIT; const wg = ctx.createLinearGradient(0, BASE - wh, 0, BASE); wg.addColorStop(0, "#5ab4ff"); wg.addColorStop(1, "#2a7ad8"); ctx.fillStyle = wg; ctx.fillRect(x - w / 2, BASE - wh, w, wh); if (wh) { ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(x - w / 2, BASE - wh, w, 3); }
+                ctx.strokeStyle = sel === i ? "#ffb02e" : amt[i] === target ? "#2ecc71" : "#4a6a8a"; ctx.lineWidth = sel === i ? 5 : 3; ctx.beginPath(); ctx.moveTo(x - w / 2, top - 6); ctx.lineTo(x - w / 2, BASE); ctx.lineTo(x + w / 2, BASE); ctx.lineTo(x + w / 2, top - 6); ctx.stroke();
+                ctx.strokeStyle = "rgba(74,106,138,.35)"; ctx.lineWidth = 1; for (let k = 1; k < c; k++) { ctx.beginPath(); ctx.moveTo(x - w / 2, BASE - k * UNIT); ctx.lineTo(x - w / 2 + 10, BASE - k * UNIT); ctx.stroke(); }
+                Kit.text(ctx, `${amt[i]} / ${c} L`, x, top - 22, 18, "#1a3a6a");
+                for (const [k, s, col] of [[0, TT("Fill", "מלא"), "#2a7ad8"], [1, TT("Empty", "רוקן"), "#8a5a3a"]]) { const bx = x - w / 2 + k * (w / 2 + 2), by = BASE + 18; ctx.fillStyle = col; Kit.rr(ctx, bx, by, w / 2 - 2, 40, 8); ctx.fill(); Kit.text(ctx, s, bx + (w / 2 - 2) / 2, by + 21, 14, "#fff"); } });
+            if (pour && pour.a > 0) { pour.a -= 0.02; const x1 = jx(pour.i), x2 = jx(pour.j); ctx.strokeStyle = `rgba(90,180,255,${pour.a * 2})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x1, BASE - cap[pour.i] * UNIT - 10); ctx.quadraticCurveTo((x1 + x2) / 2, BASE - Math.max(...cap) * UNIT - 60, x2, BASE - cap[pour.j] * UNIT); ctx.stroke(); }
+            Kit.text(ctx, sel !== null ? TT("Now tap the jug to pour into", "עכשיו הקישו על הכד שאליו יוצקים") : TT("Tap a jug to pour from it", "הקישו על כד כדי לצקת ממנו"), W / 2, H - 20, 15, "#5a4a2a");
+            if (msg && msg.a > 0) { msg.a -= 0.015; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(20,40,80,.85)"; ctx.fillRect(0, 84, W, 44); Kit.text(ctx, msg.s, W / 2, 106, 18, "#ffe14d"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || done) return; const q = Kit.point(cv, e); for (let i = 0; i < cap.length; i++) { const x = jx(i), w = jw(); if (q.y >= BASE + 18 && q.y <= BASE + 58 && Math.abs(q.x - x) < w / 2) { sel = null; return q.x < x ? fill(i) : empty(i); } if (Math.abs(q.x - x) < w / 2 + 10 && q.y < BASE + 10 && q.y > BASE - cap[i] * UNIT - 40) { if (sel === null) { if (amt[i]) sel = i; else beep(150, 0.04, "square", 0.02); } else if (sel === i) sel = null; else { pourIt(sel, i); sel = null; } return; } } sel = null; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.wj = { get s() { return { state, lv, sc, amt, minMoves }; }, solve() { const key = (a) => a.join(","), c = cap, prev = new Map([[key(amt), null]]), q = [amt.slice()]; let end = null; while (q.length) { const s = q.shift(); if (s.includes(target)) { end = s; break; } const nx = []; for (let i = 0; i < c.length; i++) { const f = [...s]; f[i] = c[i]; nx.push([f, ["f", i]]); const e = [...s]; e[i] = 0; nx.push([e, ["e", i]]); for (let j = 0; j < c.length; j++) if (i !== j) { const p = [...s], m = Math.min(p[i], c[j] - p[j]); p[i] -= m; p[j] += m; nx.push([p, ["p", i, j]]); } } for (const [n, a] of nx) if (!prev.has(key(n))) { prev.set(key(n), [key(s), a]); q.push(n); } } const path = []; let k = key(end); while (prev.get(k)) { const [pk, a] = prev.get(k); path.unshift(a); k = pk; } for (const a of path) { if (a[0] === "f") fill(a[1]); else if (a[0] === "e") empty(a[1]); else pourIt(a[1], a[2]); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Water Jugs</h2><p>The water jug puzzle is hundreds of years old and famously appears in the film Die Hard with a Vengeance, where the heroes must measure 4 gallons using a 3-gallon and a 5-gallon jug. The trick is that pouring from one jug into another stops exactly when the first is empty or the second is full, which lets you measure amounts that neither jug can hold on its own. This game has eight puzzles, including two with three jugs. For each one, the game works out the smallest possible number of moves, and you score bonus points for matching it.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Fill / Empty</td><td>Fill a jug from the tap or pour it away</td></tr><tr><td>Tap jug, then jug</td><td>Pour from one into the other</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Pouring a full big jug into a small one leaves 'big minus small' in the big jug.</li><li>Try filling the small jug and pouring it into the big one again and again.</li><li>If you get stuck, empty everything and try starting with the other jug.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Water Jugs</h3><p>The solution for 4 litres from 3 and 5: fill the 5, pour into the 3 (leaving 2), empty the 3, pour the 2 across, fill the 5 again, and top up the 3. That leaves exactly 4 in the 5-litre jug!</p><p>A puzzle like this can only be solved if the target is a multiple of the 'greatest common divisor' of the jug sizes. With 4 and 6-litre jugs (both even), you could never measure an odd amount like 5.</p><p>Computers solve puzzles like this with a method called breadth-first search: trying every possible move, then every move after that, until they find the shortest path. That's how this game knows the best possible score.</p><p>Learn how computers search for answers in <a href="/articles/what-is-graph-theory">what is graph theory</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Hanoi/hanoi">Tower of Hanoi</a><a href="/BalanceScale/balancescale">Balance Scale</a><a href="/WaterSort/watersort">Water Sort</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
