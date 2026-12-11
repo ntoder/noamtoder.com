@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Space Dock: a free space docking game. Fire four thrusters to line up with a space station&#x27;s docking port and touch it slowly, while saving fuel. The station starts moving in later levels.">
+    <title>Space Dock · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Space <span>Dock</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="level">1</b><small>Docking</small></div><div class="stat"><b id="fuel">100%</b><small>Fuel</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Space Dock</h2>
+                <p id="startText">Fly your capsule up to the space station's docking port. Hold the ▲ ▼ ◀ ▶ buttons (or arrow keys) to fire thrusters. In space there's no air to slow you down, so every push keeps you drifting until you push the other way! Line up under the port and touch it at a speed below 14. From level 3, the station starts moving, so you'll need to match its speed.</p>
+                <button class="btn" id="startBtn">🚀 Launch</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Mission over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Fly again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Hold the arrow buttons to fire thrusters. Watch the speed (green = safe) and the offset (0 = lined up).</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Space Dock: fire your thrusters to line up with the space station's docking port and touch it gently. There's no friction in space!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "spacedockBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ACC = 26, PAD = 120;
+        let state = "ready", lv = 0, ship, port, fuel, sc = 0, t = 0, msg = null, thr = { u: 0, d: 0, l: 0, r: 0 }, stars = [], ph = "fly", lives = 3, rot = 0;
+        Kit.stat("best", Kit.best(BEST));
+        for (let i = 0; i < 90; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, s: Math.random() * 1.6 });
+        function load() { ship = { x: 80 + Math.random() * (W - 160), y: H - 170, vx: (Math.random() - 0.5) * 10 * Math.min(3, lv), vy: -5 - Math.random() * 5 }; fuel = 100; ph = "fly"; rot = 0; Kit.stat("level", lv + 1); }
+        function start() { lv = 0; sc = 0; lives = 3; load(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        function portPos() { const sway = lv >= 2 ? Math.sin(t * (0.25 + lv * 0.05)) * Math.min(120, 40 + lv * 15) : 0; return { x: W / 2 + sway, y: 130 }; }
+        function update(dt) {
+            if (msg) msg.a -= dt * 0.6; if (state !== "play" || ph !== "fly") return;
+            const ax = (thr.r - thr.l) * ACC, ay = (thr.d - thr.u) * ACC, burn = (thr.r + thr.l + thr.u + thr.d) * dt * 4.5; if (fuel > 0 && burn) { ship.vx += ax * dt; ship.vy += ay * dt; fuel = Math.max(0, fuel - burn); } ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+            if (ship.x < 20 || ship.x > W - 20 || ship.y > H - 20 || ship.y < 10) return crash(TT("Drifted off course!", "סטיתם מהמסלול!"));
+            const p = portPos(), dx = ship.x - p.x, dy = ship.y - 22 - (p.y + 34); if (dy < 0 && Math.abs(dx) < 70 && dy > -20) { const speed = Math.hypot(ship.vx, ship.vy), aligned = Math.abs(dx) < 12; if (speed < 14 && aligned) dock(speed, Math.abs(dx)); else crash(speed >= 14 ? TT("Too fast! Bump!", "מהר מדי! התנגשות!") : TT("Missed the port!", "פספסתם את הפתח!")); }
+            Kit.stat("fuel", Math.round(fuel) + "%");
+        }
+        function dock(speed, off) { ph = "docked"; const pts = 100 + Math.round(fuel * 2) + Math.round((14 - speed) * 5) + Math.round((12 - off) * 3); sc += pts; Kit.stat("score", sc); msg = { s: `${TT("Docked!", "עגנתם!")} +${pts}`, c: "#7cff9a", a: 2 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state !== "play") return; lv++; load(); }, 1800); }
+        function crash(why) { ph = "crash"; lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "—"); msg = { s: why, c: "#ff8a8a", a: 2 }; beep(120, 0.4, "sawtooth", 0.04, -60); setTimeout(() => { if (state !== "play") return; if (lives <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Docked", "עגינות")}: ${lv} · ${sc}`; Kit.show("over"); } else load(); }, 1600); }
+        function draw() {
+            ctx.fillStyle = "#04040e"; ctx.fillRect(0, 0, W, H); for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${0.4 + s.s / 3})`; ctx.fillRect(s.x, s.y, s.s, s.s); }
+            ctx.fillStyle = "#1a3a8a"; ctx.beginPath(); ctx.arc(W * 0.85, H * 0.9, 120, 0, 7); ctx.fill(); ctx.fillStyle = "#2a7a3a"; ctx.beginPath(); ctx.ellipse(W * 0.8, H * 0.86, 40, 22, 0.4, 0, 7); ctx.fill();
+            if (!ship) { lv = 0; load(); }
+            const p = portPos(); ctx.fillStyle = "#8a9ab0"; ctx.fillRect(p.x - 160, p.y - 20, 320, 30); ctx.fillStyle = "#3a5aa0"; for (let i = 0; i < 6; i++) { ctx.fillRect(p.x - 230 + (i < 3 ? 0 : 340), p.y - 50 + (i % 3) * 30, 60, 22); } ctx.fillStyle = "#c8d0e0"; ctx.fillRect(p.x - 30, p.y + 10, 60, 24); ctx.fillStyle = "#222"; ctx.fillRect(p.x - 18, p.y + 26, 36, 8); ctx.fillStyle = Math.sin(t * 6) > 0 ? "#2ecc71" : "#0a5a2a"; ctx.beginPath(); ctx.arc(p.x - 40, p.y + 22, 4, 0, 7); ctx.arc(p.x + 40, p.y + 22, 4, 0, 7); ctx.fill();
+            ctx.strokeStyle = "rgba(46,204,113,.35)"; ctx.setLineDash([4, 8]); ctx.beginPath(); ctx.moveTo(p.x, p.y + 36); ctx.lineTo(p.x, H); ctx.stroke(); ctx.setLineDash([]);
+            const s = ship; ctx.save(); ctx.translate(s.x, s.y); ctx.fillStyle = "#e8e8f0"; ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(16, 10); ctx.lineTo(-16, 10); ctx.fill(); ctx.fillStyle = "#3d8bff"; ctx.beginPath(); ctx.arc(0, -6, 5, 0, 7); ctx.fill(); ctx.fillStyle = "#888"; ctx.fillRect(-10, 10, 20, 6);
+            if (fuel > 0 && ph === "fly") { ctx.fillStyle = "#ffb02e"; if (thr.u) { ctx.beginPath(); ctx.moveTo(-6, 16); ctx.lineTo(0, 16 + 10 + Math.random() * 8); ctx.lineTo(6, 16); ctx.fill(); } if (thr.d) { ctx.beginPath(); ctx.moveTo(-3, -26); ctx.lineTo(0, -36 - Math.random() * 6); ctx.lineTo(3, -26); ctx.fill(); } if (thr.r) { ctx.beginPath(); ctx.moveTo(-16, 4); ctx.lineTo(-26 - Math.random() * 6, 6); ctx.lineTo(-16, 8); ctx.fill(); } if (thr.l) { ctx.beginPath(); ctx.moveTo(16, 4); ctx.lineTo(26 + Math.random() * 6, 6); ctx.lineTo(16, 8); ctx.fill(); } }
+            ctx.restore(); if (ph === "crash") Kit.text(ctx, "💥", s.x, s.y, 40);
+            const sp = Math.hypot(s.vx, s.vy); Kit.text(ctx, `${TT("speed", "מהירות")} ${sp.toFixed(1)} ${sp < 14 ? "✅" : "⚠️"}`, 16, 24, 14, sp < 14 ? "#7cff9a" : "#ff8a8a", "left"); Kit.text(ctx, `${TT("offset", "סטייה")} ${Math.round(s.x - p.x)}`, 16, 44, 14, Math.abs(s.x - p.x) < 12 ? "#7cff9a" : "#cde", "left");
+            ctx.fillStyle = "#222"; ctx.fillRect(W - 30, 20, 12, 100); ctx.fillStyle = fuel > 25 ? "#ffb02e" : "#ff4d5e"; ctx.fillRect(W - 30, 20 + 100 * (1 - fuel / 100), 12, 100 * (fuel / 100)); Kit.text(ctx, "⛽", W - 24, 134, 14);
+            for (const [k, x, y, s2] of [["u", W - 110, H - 130, "▲"], ["d", W - 110, H - 50, "▼"], ["l", W - 160, H - 90, "◀"], ["r", W - 60, H - 90, "▶"]]) { ctx.fillStyle = thr[k] ? "rgba(255,176,46,.6)" : "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.arc(x, y, 28, 0, 7); ctx.fill(); Kit.text(ctx, s2, x, y + 1, 22, "#fff"); }
+            if (state === "play" && lv === 0 && t < 99 && ph === "fly") Kit.text(ctx, TT("Line up below the port and rise up slowly", "התיישרו מתחת לפתח ועלו לאט"), W / 2, H - 24, 14, "#cde");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, H / 2, 28, msg.c); ctx.globalAlpha = 1; }
+        }
+        const pads = [["u", W - 110, H - 130], ["d", W - 110, H - 50], ["l", W - 160, H - 90], ["r", W - 60, H - 90]], active = new Map();
+        const padAt = (q) => { for (const [k, x, y] of pads) if (Math.hypot(q.x - x, q.y - y) < 36) return k; return null; };
+        const sync = () => { thr = { u: 0, d: 0, l: 0, r: 0 }; for (const k of active.values()) if (k) thr[k] = 1; for (const k of keysDown) thr[k] = 1; };
+        const keysDown = new Set();
+        cv.addEventListener("pointerdown", (e) => { const k = padAt(Kit.point(cv, e)); active.set(e.pointerId, k); sync(); });
+        cv.addEventListener("pointermove", (e) => { if (!active.has(e.pointerId)) return; active.set(e.pointerId, padAt(Kit.point(cv, e))); sync(); });
+        const up = (e) => { active.delete(e.pointerId); sync(); }; cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }, (k) => { keysDown.add(k); sync(); }, (k) => { keysDown.delete(k); sync(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.sd = { get s() { return { state, lv, sc, ph, fuel: Math.round(fuel) }; }, auto() { if (ph !== "fly") { thr = { u: 0, d: 0, l: 0, r: 0 }; return; } const p = portPos(), dx = p.x - ship.x, wantVx = Math.max(-25, Math.min(25, dx * 0.6)), wantVy = Math.abs(dx) < 8 ? (ship.y - portPos().y > 120 ? -30 : -10) : 0; thr = { l: ship.vx > wantVx + 2 ? 1 : 0, r: ship.vx < wantVx - 2 ? 1 : 0, u: ship.vy > wantVy + 1 ? 1 : 0, d: ship.vy < wantVy - 3 ? 1 : 0 }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Space Dock</h2><p>Docking a spacecraft with a space station is one of the trickiest jobs in spaceflight. In this game, you control a small capsule with four thrusters. Pushing in one direction makes you speed up that way, and you keep moving at that speed until you push the other way, because there's no friction or air resistance in space. That's Newton's first law of motion. To dock, line up directly below the port and move up slowly: arriving faster than 14 bumps you off. Fuel is limited, and leftover fuel adds to your score.</p></section>
+        <section><h3>How to play</h3><table><tr><td>▲ ▼ ◀ ▶ / arrows / WASD</td><td>Fire thrusters</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Use short taps, not long burns.</li><li>To stop moving, push the opposite way for the same amount of time.</li><li>Get lined up first, then rise slowly.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Space Dock</h3><p>Real astronauts dock very slowly, often moving at only a few centimetres per second at the moment of contact. Going slowly saves fuel and keeps everyone safe.</p><p>Every push needs an equal push to stop. If you fire the right thruster for one second, you'll need to fire the left one for one second to stop sideways drift.</p><p>Today, many spacecraft dock with the International Space Station automatically using cameras, lasers and computers, but astronauts are trained to fly them by hand in case something goes wrong.</p><p>Learn how real spacecraft meet up in orbit in <a href="/articles/how-spacecraft-dock">how spacecraft dock in space</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MoonLander/moonlander">Moon Lander</a><a href="/RocketBuilder/rocketbuilder">Rocket Builder</a><a href="/GravitySlingshot/gravityslingshot">Gravity Slingshot</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

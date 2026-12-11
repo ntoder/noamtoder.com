@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Snow Plow: a free winter driving game. Steer a snow plough down a snowy road, clear as much snow as you can, avoid parked cars and snowmen, and grab hot cocoa for bonus points.">
+    <title>Snow Plow · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Snow <span>Plow</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Snow</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Snow Plow</h2>
+                <p id="startText">It snowed all night and the road is covered! Drag left and right to steer your plow. Every patch of snow you scrape up scores a point. Avoid parked cars and snowmen, or you'll lose a life. Patches of ice make you slide, so steer gently. Grab ☕ hot cocoa for 50 bonus points. The plow speeds up the further you go!</p>
+                <button class="btn" id="startBtn">🚜 Start plowing</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Out of action!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Plow again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag left/right (or ← →) to steer. Cars and snowmen cost a life. Ice makes you slide for two seconds.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Snow Plow: steer the plow to clear the snowy road. Dodge parked cars and snowmen, and watch out for slippery ice!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "snowplowBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const RL = 60, RR = W - 60, C = 20, COLS = (RR - RL) / C, PY = H - 110, PW = 64;
+        let state = "ready", rows = new Map(), obs = [], dist = 0, speed = 120, px = W / 2, vx = 0, target = W / 2, sc = 0, lives = 3, t = 0, ice = 0, hurt = 0, nextObs = 300, keys = { l: 0, r: 0 }, flakes = [];
+        Kit.stat("best", Kit.best(BEST));
+        for (let i = 0; i < 60; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, s: 1 + Math.random() * 2 });
+        const row = (r) => { if (!rows.has(r)) rows.set(r, Array.from({ length: COLS }, () => (Math.random() < 0.85 ? 1 : 0))); return rows.get(r); };
+        function start() { rows = new Map(); obs = []; dist = 0; speed = 120; px = W / 2; vx = 0; target = W / 2; sc = 0; lives = 3; ice = 0; hurt = 0; nextObs = 300; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        const wy = (y) => dist + (PY - y); // world distance of a screen y
+        function update(dt) {
+            for (const f of flakes) { f.y += (30 + f.s * 20) * dt; f.x += Math.sin(t + f.y * 0.02) * 10 * dt; if (f.y > H) { f.y = -4; f.x = Math.random() * W; } }
+            if (state !== "play") return;
+            speed = Math.min(300, 120 + dist / 60); dist += speed * dt; hurt = Math.max(0, hurt - dt); ice = Math.max(0, ice - dt);
+            if (keys.l || keys.r) target = px + (keys.r - keys.l) * 400 * dt * 2;
+            const want = Math.max(RL + PW / 2, Math.min(RR - PW / 2, target)), k = ice > 0 ? 1.2 : 9; vx += ((want - px) * k - vx) * Math.min(1, dt * (ice > 0 ? 1.5 : 10)); px += vx * dt; px = Math.max(RL + PW / 2, Math.min(RR - PW / 2, px));
+            const r0 = Math.floor(wy(PY - 10) / C), r1 = Math.floor(wy(PY + 10) / C); for (let r = r1; r <= r0; r++) { const rw = row(r); for (let c = 0; c < COLS; c++) { const cx = RL + c * C + C / 2; if (Math.abs(cx - px) < PW / 2 && rw[c]) { rw[c] = 0; sc++; } } } Kit.stat("score", sc);
+            if (dist > nextObs) { nextObs = dist + 160 + Math.random() * 220 - Math.min(100, dist / 80); const r = Math.random(), kind = r < 0.5 ? "car" : r < 0.72 ? "snowman" : r < 0.88 ? "ice" : "cocoa"; obs.push({ kind, x: RL + 40 + Math.random() * (RR - RL - 80), d: dist + PY + 60, hit: false }); }
+            for (const o of obs) { const y = PY - (o.d - dist); if (o.hit || Math.abs(y - PY) > 26) continue; const w = o.kind === "car" ? 34 : o.kind === "ice" ? 44 : 22; if (Math.abs(o.x - px) < PW / 2 + w / 2 - 6) { o.hit = true; if (o.kind === "ice") { ice = 2; beep(1200, 0.2, "sine", 0.02, -600); } else if (o.kind === "cocoa") { sc += 50; tune([784, 1047], 0.05, "triangle", 0.04); } else if (hurt <= 0) { lives--; hurt = 1.2; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "—"); beep(110, 0.4, "sawtooth", 0.05, -40); if (lives <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("Snow cleared", "שלג שפונה")}: ${sc} · ${Math.round(dist / 10)} m`; Kit.show("over"); }, 500); } } } }
+            obs = obs.filter((o) => o.d > dist - 200); if (rows.size > 400) for (const k of [...rows.keys()]) if (k < dist / C - 30) rows.delete(k);
+        }
+        function draw() {
+            ctx.fillStyle = "#eef4fa"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#3a4a5a"; ctx.fillRect(RL, 0, RR - RL, H);
+            for (let y = -C; y < H + C; y += C) { const r = Math.floor(wy(y) / C), sy = PY - (r * C - dist) - C; const rw = row(r); for (let c = 0; c < COLS; c++) if (rw[c]) { ctx.fillStyle = (c + r) % 3 ? "#f8fbff" : "#eef3fa"; ctx.fillRect(RL + c * C, sy, C + 0.5, C + 0.5); } }
+            ctx.fillStyle = "#ffd23e"; for (let y = -(dist % 60); y < H; y += 60) if (!row(Math.floor(wy(y) / C))[Math.floor(COLS / 2)]) ctx.fillRect(W / 2 - 3, y, 6, 30);
+            for (let y = -(dist % 80); y < H; y += 80) { Kit.text(ctx, "🌲", 28, y, 30); Kit.text(ctx, "🌲", W - 28, y + 40, 30); }
+            for (const o of obs) { const y = PY - (o.d - dist); if (y < -40 || y > H + 40) continue; if (o.kind === "car") { ctx.fillStyle = "#c2361e"; Kit.rr(ctx, o.x - 17, y - 28, 34, 56, 8); ctx.fill(); ctx.fillStyle = "#9ad0ff"; ctx.fillRect(o.x - 12, y - 18, 24, 12); ctx.fillStyle = "#fff"; Kit.rr(ctx, o.x - 15, y - 30, 30, 12, 5); ctx.fill(); } else if (o.kind === "ice") { ctx.fillStyle = o.hit ? "rgba(160,220,255,.3)" : "rgba(160,220,255,.75)"; ctx.beginPath(); ctx.ellipse(o.x, y, 26, 14, 0, 0, 7); ctx.fill(); } else if (!o.hit) Kit.text(ctx, o.kind === "snowman" ? "⛄" : "☕", o.x, y, 30); }
+            const flash = hurt > 0 && Math.sin(t * 30) > 0; if (!flash) { ctx.save(); ctx.translate(px, PY); ctx.rotate(Math.max(-0.3, Math.min(0.3, vx * 0.002))); ctx.fillStyle = "#ffb02e"; Kit.rr(ctx, -20, -6, 40, 44, 6); ctx.fill(); ctx.fillStyle = "#2a3a4a"; ctx.fillRect(-14, 4, 28, 14); ctx.fillStyle = "#e8e8e8"; ctx.beginPath(); ctx.moveTo(-PW / 2, -10); ctx.lineTo(PW / 2, -10); ctx.lineTo(PW / 2 - 6, -22); ctx.lineTo(-PW / 2 + 6, -22); ctx.fill(); ctx.fillStyle = Math.sin(t * 8) > 0 ? "#ff8a1a" : "#ffd23e"; ctx.beginPath(); ctx.arc(0, 0, 4, 0, 7); ctx.fill(); ctx.restore(); }
+            for (const f of flakes) { ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.beginPath(); ctx.arc(f.x, f.y, f.s, 0, 7); ctx.fill(); }
+            if (ice > 0) Kit.text(ctx, TT("🧊 Slippery!", "🧊 חלקלק!"), W / 2, 40, 22, "#2a7ad8");
+            Kit.text(ctx, `${Math.round(dist / 10)} m`, W - 70, H - 16, 14, "#556", "right");
+            if (state === "play" && dist < 300) Kit.text(ctx, TT("Drag left/right to steer", "גררו ימינה/שמאלה כדי לנווט"), W / 2, H - 40, 16, "#fff");
+        }
+        let drag = false; cv.addEventListener("pointerdown", (e) => { drag = true; target = Kit.point(cv, e).x; cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => { if (drag) target = Kit.point(cv, e).x; }); addEventListener("pointerup", () => (drag = false));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }, (k) => (keys[k] = 1), (k) => (keys[k] = 0));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.sp2 = { get s() { return { state, sc, lives, dist: Math.round(dist) }; }, auto() { let tx = target; for (const o of obs) { const y = PY - (o.d - dist); if (y > PY - 160 && y < PY + 10 && (o.kind === "car" || o.kind === "snowman" || o.kind === "ice") && !o.hit && Math.abs(o.x - px) < 60) tx = o.x < W / 2 ? o.x + 90 : o.x - 90; } target = Math.max(RL + 40, Math.min(RR - 40, tx + Math.sin(t) * 3)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Snow Plow</h2><p>Snow ploughs (spelled 'plows' in American English) clear roads after snowstorms so cars and buses can drive safely. In this game, you drive one down an endless snowy road. The plough's wide blade scrapes up snow wherever it goes, and the more you clear, the higher your score. Parked cars and snowmen block your way, and icy patches make your plough slide sideways for a moment. The road gets faster the further you drive.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag / ← →</td><td>Steer</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Zig-zag across the road to clear more snow.</li><li>Look ahead: obstacles appear at the top of the screen.</li><li>On ice, steer early and gently.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Snow Plow</h3><p>Real snow ploughs often work through the night so roads are clear by morning. Many also spread salt or grit, which helps melt ice and gives tyres more grip.</p><p>Salt melts ice because salty water freezes at a lower temperature than pure water, so even when it's below 0°C, the ice turns into slush.</p><p>Driving on ice is dangerous because tyres have very little friction, so cars slide instead of turning. That's why the plough in this game drifts when it hits ice.</p><p>Find out why ice is slippery in <a href="/articles/friction-and-momentum">friction and momentum</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SkiSlope/skislope">Ski Slope</a><a href="/SnowballDuel/snowballduel">Snowball Duel</a><a href="/LawnMower/lawnmower">Lawn Mower</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

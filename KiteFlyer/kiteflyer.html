@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Kite Flyer: a free one-touch kite game. Hold to pull your kite up into the wind, release to let it sink, dodge birds and planes, catch stars and keep it flying.">
+    <title>Kite Flyer · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Kite <span>Flyer</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Kite Flyer</h2>
+                <p id="startText">It's a windy day, perfect for flying a kite! Hold anywhere to pull the string, which makes your kite climb. Let go and it slowly drifts down. Keep it in the air, steer it away from birds and planes, and fly through ⭐ stars for 25 points each. Don't let it crash into the trees! Gusts of wind make the kite wobble, so stay alert.</p>
+                <button class="btn" id="startBtn">🪁 Start flying</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Kite down!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Fly again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Hold to pull up, release to drift down. Hitting birds, planes or the trees costs a life.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Kite Flyer: hold to pull the string and lift your kite, let go to let it drift down. Ride the gusts, dodge the birds, catch the stars!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "kiteflyerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const KID = { x: 60, y: H - 60 }, GROUND = H - 70;
+        let state = "ready", k, hold = false, items = [], clouds = [], sc = 0, lives = 3, t = 0, spawn = 0, gust = 0, gustT = 2, hurt = 0, tailT = [], aloft = 0, fx = Kit.particles();
+        Kit.stat("best", Kit.best(BEST));
+        for (let i = 0; i < 6; i++) clouds.push({ x: Math.random() * W, y: 40 + Math.random() * 200, s: 30 + Math.random() * 30 });
+        function start() { k = { x: W * 0.62, y: H * 0.45, vx: 0, vy: 0 }; items = []; sc = 0; lives = 3; spawn = 1; hurt = 0; aloft = 0; tailT = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        function update(dt) {
+            fx.update(dt); const wind = 1 + Math.sin(t * 0.3) * 0.3 + gust; for (const c of clouds) { c.x -= (20 + c.s * 0.5) * wind * dt; if (c.x < -80) { c.x = W + 80; c.y = 40 + Math.random() * 200; } }
+            if (state !== "play") return; gustT -= dt; if (gustT <= 0) { gust = (Math.random() - 0.3) * 1.2; gustT = 1.5 + Math.random() * 3; } hurt = Math.max(0, hurt - dt); aloft += dt;
+            k.vy += (hold ? -420 : 260) * dt + (Math.random() - 0.5) * 300 * Math.abs(gust) * dt; k.vy *= Math.pow(0.35, dt); k.y += k.vy * dt; k.vx += ((W * 0.6 + gust * 90 - k.x) * 1.5 - k.vx) * dt; k.x += k.vx * dt;
+            const maxLen = 520, len = Math.hypot(k.x - KID.x, k.y - KID.y); if (len > maxLen) { const a = Math.atan2(k.y - KID.y, k.x - KID.x); k.x = KID.x + Math.cos(a) * maxLen; k.y = KID.y + Math.sin(a) * maxLen; k.vy *= 0.5; }
+            if (k.y < 30) { k.y = 30; k.vy = Math.abs(k.vy) * 0.3; }
+            tailT.push({ x: k.x, y: k.y + 26 }); if (tailT.length > 14) tailT.shift(); tailT.forEach((p) => (p.x -= 60 * wind * dt));
+            spawn -= dt; if (spawn <= 0) { const r = Math.random(); items.push({ kind: r < 0.55 ? "bird" : r < 0.9 ? "star" : "plane", x: W + 30, y: 50 + Math.random() * (GROUND - 160), sp: (r < 0.55 ? 120 : r < 0.9 ? 80 : 200) + Math.min(120, aloft * 2), ph: Math.random() * 7 }); spawn = Math.max(0.5, 1.4 - aloft * 0.01); }
+            for (const it of items) { it.x -= it.sp * dt; if (it.kind === "bird") it.y += Math.sin(t * 3 + it.ph) * 30 * dt; if (it.done) continue; if (Math.abs(it.x - k.x) < (it.kind === "plane" ? 36 : 22) && Math.abs(it.y - k.y) < 24) { it.done = true; if (it.kind === "star") { sc += 25; fx.burst(it.x, it.y, "#ffe14d", 10, 2.5); tune([880, 1175], 0.05, "triangle", 0.04); } else if (hurt <= 0) { lives--; hurt = 1.5; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "—"); beep(160, 0.3, "sawtooth", 0.04, -60); if (lives <= 0) return end(); } } }
+            items = items.filter((it) => it.x > -60);
+            if (k.y > GROUND - 40) { if (hurt <= 0) { lives--; hurt = 1.5; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "—"); beep(160, 0.3, "sawtooth", 0.04, -60); if (lives <= 0) return end(); } k.y = GROUND - 40; k.vy = -200; }
+            sc += dt * 5; Kit.stat("score", Math.floor(sc));
+        }
+        function end() { state = "over"; const s = Math.floor(sc); Kit.save(s); Kit.setBest(BEST, s); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("Time in the air", "זמן באוויר")}: ${Math.floor(aloft)} s · ${s}`; Kit.show("over"); }, 500); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#5ab4ff"); g.addColorStop(1, "#d6f0ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            for (const c of clouds) { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(c.x, c.y, c.s * 0.6, 0, 7); ctx.arc(c.x + c.s * 0.6, c.y - c.s * 0.2, c.s * 0.7, 0, 7); ctx.arc(c.x + c.s * 1.2, c.y, c.s * 0.5, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#6ac04a"; ctx.fillRect(0, GROUND, W, H - GROUND); for (let x = 120; x < W; x += 110) Kit.text(ctx, "🌳", x, GROUND - 14, 46);
+            if (!k) k = { x: W * 0.62, y: H * 0.45 };
+            Kit.text(ctx, "🧒", KID.x, KID.y, 40);
+            ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(KID.x + 10, KID.y - 12); ctx.quadraticCurveTo((KID.x + k.x) / 2, Math.max(KID.y, k.y) - (hold ? 0 : 40) + 40, k.x, k.y + 10); ctx.stroke();
+            ctx.strokeStyle = "#ff4d5e"; ctx.lineWidth = 2; ctx.beginPath(); tailT.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke();
+            if (!(hurt > 0 && Math.sin(t * 30) > 0)) { ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(Math.max(-0.4, Math.min(0.4, (k.vy || 0) * 0.002))); ctx.fillStyle = "#ffd23e"; ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(20, 0); ctx.lineTo(0, 26); ctx.lineTo(-20, 0); ctx.fill(); ctx.fillStyle = "#e8463a"; ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(20, 0); ctx.lineTo(0, 0); ctx.fill(); ctx.beginPath(); ctx.moveTo(0, 26); ctx.lineTo(-20, 0); ctx.lineTo(0, 0); ctx.fill(); ctx.strokeStyle = "#7a4a1a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(0, 26); ctx.moveTo(-20, 0); ctx.lineTo(20, 0); ctx.stroke(); ctx.restore(); }
+            for (const it of items) if (!it.done) Kit.text(ctx, it.kind === "bird" ? "🐦" : it.kind === "star" ? "⭐" : "✈️", it.x, it.y, it.kind === "plane" ? 34 : 26);
+            fx.draw(ctx);
+            if (Math.abs(gust) > 0.5) Kit.text(ctx, TT("💨 Gusty!", "💨 משב רוח!"), W - 70, 30, 16, "#1a4a7a");
+            if (state === "play" && aloft < 4) Kit.text(ctx, TT("Hold to pull the kite up · let go to let it drift down", "החזיקו כדי למשוך את העפיפון למעלה · שחררו כדי שירד"), W / 2, H - 24, 14, "#1a3a10");
+        }
+        cv.addEventListener("pointerdown", () => (hold = true)); addEventListener("pointerup", () => (hold = false)); addEventListener("pointercancel", () => (hold = false));
+        Kit.onKeys({ Space: 1, ArrowUp: 1 }, () => (hold = true), () => (hold = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.kf = { get s() { return { state, sc: Math.floor(sc), lives }; }, auto() { let want = H * 0.4; for (const it of items) if (!it.done && it.x > k.x - 20 && it.x - k.x < 140) want = it.kind === "star" ? it.y : it.y > H * 0.4 ? it.y - 90 : it.y + 90; hold = k.y > want; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Kite Flyer</h2><p>Kite Flyer is a gentle one-touch game about keeping a kite in the sky. Real kites fly because the wind pushes against their tilted surface, and the string holds them at an angle so the push turns into lift. Pulling the string tilts the kite more into the wind and makes it climb, while letting it go slack makes it sink. In this game, holding pulls the kite up and releasing lets it drift down. Random gusts of wind shake the kite about, and more birds and planes appear the longer you stay up. You score points for every second aloft and extra for every star.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold / Space</td><td>Pull the kite up</td></tr><tr><td>Release</td><td>Let it drift down</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Short taps keep the kite steady at one height.</li><li>Stay in the middle of the sky so you have room to dodge.</li><li>Birds bob up and down as they fly, so give them space.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Kite Flyer</h3><p>A kite stays up because of a balance of forces: the wind pushes it backwards and upwards (lift and drag), gravity pulls it down, and the string pulls it towards the flyer. When the forces balance, the kite hangs steady in the sky.</p><p>Kites were invented in China more than 2,000 years ago. They were used to send signals, measure distances and even carry fishing lines out over water.</p><p>In 1752, Benjamin Franklin is said to have flown a kite in a thunderstorm to show that lightning is electricity. That experiment is extremely dangerous: never fly a kite near power lines or in a storm.</p><p>Learn how things stay in the air in <a href="/articles/how-paper-planes-fly">how paper planes fly</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PaperPlane/paperplane">Paper Plane</a><a href="/BalloonRide/balloonride">Balloon Ride</a><a href="/FlappyBird/flappybird">Flappy Chicken</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

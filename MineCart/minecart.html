@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Mine Cart: a free one-tap runner game. Ride a mine cart through underground tunnels, double-jump over gaps, land on higher rails and collect gold nuggets as the speed rises.">
+    <title>Mine Cart · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Mine <span>Cart</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="420"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Mine Cart</h2>
+                <p id="startText">Your mine cart is rolling and it won't stop! Tap to jump over gaps in the track. You can jump once more in mid-air, and holding your tap makes the jump a bit higher. Some sections have higher rails with big gold nuggets on them. Grab as much gold as you can: each nugget is worth 10 points, and big ones are worth 50!</p>
+                <button class="btn" id="startBtn">⛏️ Ride!</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Off the rails!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Ride again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap (or Space) to jump, tap again in the air to double-jump. Hold for a higher jump.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Mine Cart: race through the mine! Tap to jump over gaps, onto higher rails, and grab gold along the way.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "minecartBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LOW = 330, HIGH = 210, CXp = 120;
+        let state = "ready", segs = [], gold = [], cam = 0, speed = 230, cart, sc = 0, nuggets = 0, t = 0, fx = Kit.particles(), hold = false;
+        Kit.stat("best", Kit.best(BEST));
+        function gen(upto) { let last = segs[segs.length - 1]; while (last.x2 < upto) { const gap = 70 + Math.random() * Math.min(110, 40 + cam / 60), len = 160 + Math.random() * 260, high = Math.random() < (cam > 600 ? 0.35 : 0), y = high ? HIGH : LOW; const s = { x1: last.x2 + gap, x2: last.x2 + gap + len, y }; segs.push(s); if (Math.random() < 0.7) for (let i = 0; i < 3; i++) gold.push({ x: s.x1 + 40 + i * 40, y: y - 50 - Math.sin(i) * 10, got: false }); if (!high && Math.random() < 0.35) { const s2 = { x1: s.x1 + 40, x2: s.x2 - 20, y: HIGH }; segs.push(s2); gold.push({ x: (s2.x1 + s2.x2) / 2, y: HIGH - 50, got: false, big: true }); } last = segs.reduce((a, b) => (b.x2 > a.x2 ? b : a)); } }
+        function start() { segs = [{ x1: -100, x2: 700, y: LOW }]; gold = []; cam = 0; speed = 230; cart = { x: CXp, y: LOW, vy: 0, ground: true, jumps: 0 }; sc = 0; nuggets = 0; gen(1600); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function jump() { if (state !== "play") return; if (cart.ground || cart.jumps < 1) { cart.vy = cart.ground ? -560 : -480; cart.jumps = cart.ground ? 0 : 1; cart.ground = false; beep(cart.jumps ? 640 : 480, 0.05, "triangle", 0.04, 200); } }
+        function update(dt) {
+            fx.update(dt); if (state !== "play") return;
+            speed = Math.min(480, 230 + cam / 30); cam += speed * dt; gen(cam + W + 400); segs = segs.filter((s) => s.x2 > cam - 200); gold = gold.filter((g) => g.x > cam - 100);
+            const wx = cam + CXp, oy = cart.y; cart.vy += (hold && cart.vy < 0 ? 1300 : 1900) * dt; cart.y += cart.vy * dt; cart.ground = false;
+            if (cart.vy >= 0) for (const s of segs) if (wx > s.x1 - 8 && wx < s.x2 + 8 && oy <= s.y + 2 && cart.y >= s.y) { cart.y = s.y; cart.vy = 0; cart.ground = true; cart.jumps = 0; }
+            for (const g of gold) if (!g.got && Math.abs(g.x - wx) < 24 && Math.abs(g.y - (cart.y - 22)) < 30) { g.got = true; nuggets += g.big ? 5 : 1; fx.burst(g.x - cam, g.y, "#ffd23e", 8, 2); beep(1100 + Math.random() * 200, 0.05, "triangle", 0.03); }
+            sc = Math.floor(cam / 10) + nuggets * 10; Kit.stat("score", sc);
+            if (cart.y > H + 40) { state = "over"; beep(100, 0.6, "sawtooth", 0.05, -40); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${Math.floor(cam / 10)} m · ${nuggets} ${TT("gold", "זהב")} · ${sc}`; Kit.show("over"); }, 400); }
+        }
+        function draw() {
+            ctx.fillStyle = "#1a1210"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#2a1e18"; for (let i = 0; i < 8; i++) { const x = ((i * 160 - cam * 0.3) % (W + 160) + W + 160) % (W + 160) - 80; ctx.beginPath(); ctx.moveTo(x - 80, 0); ctx.lineTo(x, 70 + (i % 3) * 20); ctx.lineTo(x + 80, 0); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 60, H); ctx.lineTo(x + 20, H - 50 - (i % 2) * 30); ctx.lineTo(x + 100, H); ctx.fill(); }
+            for (let i = 0; i < 6; i++) { const x = ((i * 220 - cam * 0.6) % (W + 220) + W + 220) % (W + 220) - 110; ctx.fillStyle = "#ffb02e"; ctx.beginPath(); ctx.arc(x, 40, 5, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,176,46,.08)"; ctx.beginPath(); ctx.arc(x, 40, 60, 0, 7); ctx.fill(); }
+            for (const s of segs) { const x1 = s.x1 - cam, x2 = s.x2 - cam; if (x2 < -20 || x1 > W + 20) continue; ctx.fillStyle = "#5a3a20"; for (let x = x1; x < x2; x += 18) ctx.fillRect(x, s.y + 2, 12, 6); ctx.fillStyle = "#9aa"; ctx.fillRect(x1, s.y, x2 - x1, 3); ctx.fillStyle = "#4a2e18"; if (s.y === LOW) ctx.fillRect(x1, s.y + 8, x2 - x1, H - s.y); else { for (let x = x1 + 20; x < x2; x += 90) ctx.fillRect(x, s.y + 8, 8, LOW - s.y - 8); } }
+            for (const g of gold) if (!g.got) { const x = g.x - cam; ctx.fillStyle = "#ffd23e"; ctx.beginPath(); ctx.moveTo(x, g.y - (g.big ? 12 : 8)); ctx.lineTo(x + (g.big ? 12 : 8), g.y); ctx.lineTo(x, g.y + (g.big ? 10 : 7)); ctx.lineTo(x - (g.big ? 12 : 8), g.y); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect(x - 2, g.y - 4, 3, 3); }
+            if (cart) { const x = CXp, y = cart.y; ctx.fillStyle = "#6a6a7a"; ctx.beginPath(); ctx.moveTo(x - 26, y - 34); ctx.lineTo(x + 26, y - 34); ctx.lineTo(x + 20, y - 8); ctx.lineTo(x - 20, y - 8); ctx.fill(); ctx.fillStyle = "#4a4a5a"; ctx.fillRect(x - 26, y - 34, 52, 6); ctx.fillStyle = "#222"; for (const wxx of [-12, 12]) { ctx.beginPath(); ctx.arc(x + wxx, y - 5, 6, 0, 7); ctx.fill(); } Kit.text(ctx, "⛑️", x, y - 46, 22); }
+            fx.draw(ctx); Kit.text(ctx, `${Math.floor(cam / 10)} m · 🪙 ${nuggets}`, W - 16, 24, 15, "#ffd23e", "right");
+            if (state === "play" && cam < 500) Kit.text(ctx, TT("Tap to jump · tap again in the air for a double jump", "הקישו כדי לקפוץ · הקישו שוב באוויר לקפיצה כפולה"), W / 2, H - 20, 15, "#fff");
+        }
+        cv.addEventListener("pointerdown", () => { hold = true; jump(); }); addEventListener("pointerup", () => (hold = false));
+        Kit.onKeys({ Space: 1, ArrowUp: 1, KeyW: 1 }, () => { hold = true; jump(); }, () => (hold = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.mc = { get s() { return { state, sc, m: Math.floor(cam / 10) }; }, auto() { if (state !== "play") return; const wx = cam + CXp, under = segs.find((s) => wx + 40 > s.x1 && wx + 40 < s.x2 && Math.abs(s.y - cart.y) < 5); if (cart.ground && !under) jump(); else if (!cart.ground && cart.vy > 200 && !segs.some((s) => wx + 30 > s.x1 && wx < s.x2 && s.y >= cart.y - 5)) jump(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Mine Cart</h2><p>Mine Cart is a one-tap runner set deep underground. Your cart speeds along the rails on its own, so your only job is timing your jumps. Gaps get wider the further you go, and later sections have high rails you can only reach with a double jump. Gold nuggets sit above the track and on the high rails: big nuggets on high rails are worth five small ones. You score one point for every metre travelled plus 10 for each nugget.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Jump (twice for a double jump)</td></tr><tr><td>Hold</td><td>Jump higher</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Jump late, right at the edge of the track, to clear wide gaps.</li><li>Save your double jump until you see where you'll land.</li><li>High rails are risky but worth a lot of gold.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Mine Cart</h3><p>Mine carts (also called minecarts or tubs) carried coal and ore out of mines for hundreds of years. Early ones were pushed by miners or pulled by pit ponies, later by small engines.</p><p>Wooden rails were used in mines in Germany as early as the 1500s, long before railways for passengers were invented.</p><p>In this game, holding a jump uses less gravity on the way up, a trick many platform games use so you can control the height of every jump.</p><p>Find out how game physics works in <a href="/articles/how-game-physics-works">how game physics works</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/DinoGame/dinogame">Dino Run</a><a href="/GoldMiner/goldminer">Gold Miner</a><a href="/HillRider/hillrider">Hill Rider</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

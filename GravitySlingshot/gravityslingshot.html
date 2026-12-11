@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Gravity Slingshot: a free space physics puzzle. Drag to launch a probe, use the gravity of one, two or three planets to bend its path, and reach the target station.">
+    <title>Gravity Slingshot · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Gravity <span>Slingshot</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="level">1/8</b><small>Mission</small></div><div class="stat"><b id="shots">0</b><small>Shots</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Gravity Slingshot</h2>
+                <p id="startText">Drag back from your rocket and let go to launch a probe, like a slingshot: the longer you drag, the faster it goes. Every planet pulls the probe towards it with gravity, bending its path. Use those curves to reach the green target station. Don't crash into a planet! Your last path stays on screen as a faint line to help you aim. Fewer shots score more points.</p>
+                <button class="btn" id="startBtn">🚀 Start mission</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Missions complete!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Fly again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag back and release to launch. Tap during a flight to cancel it. Bigger, orange planets pull harder.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Gravity Slingshot: launch a space probe and let the planets' gravity bend its path to reach the target station.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "gravityslingshotBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const G = 9000, L = [
+            { s: [60, 300], tg: [420, 300], p: [[240, 230, 30, 1]] },
+            { s: [60, 480], tg: [420, 120], p: [[260, 260, 34, 1.3]] },
+            { s: [60, 120], tg: [80, 480], p: [[260, 300, 40, 1.6]] },
+            { s: [60, 300], tg: [430, 300], p: [[200, 200, 26, 1], [300, 400, 26, 1]] },
+            { s: [60, 520], tg: [420, 80], p: [[160, 300, 28, 1.1], [330, 260, 34, 1.4]] },
+            { s: [240, 560], tg: [240, 60], p: [[300, 310, 46, 2]] },
+            { s: [50, 80], tg: [440, 520], p: [[150, 280, 24, 1], [300, 200, 28, 1.2], [320, 420, 24, 1]] },
+            { s: [60, 300], tg: [60, 120], p: [[330, 220, 40, 2.2]] }];
+        let state = "ready", lv = 0, probe = null, drag = null, shots = 0, sc = 0, trail = [], ghost = [], t = 0, msg = null, stars = [], ph = "aim";
+        Kit.stat("best", Kit.best(BEST));
+        for (let i = 0; i < 90; i++) stars.push([Math.random() * W, Math.random() * H, Math.random()]);
+        function load() { probe = null; drag = null; shots = 0; trail = []; ghost = []; ph = "aim"; Kit.stat("level", `${lv + 1}/${L.length}`); Kit.stat("shots", 0); }
+        function start() { lv = 0; sc = 0; load(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function launch(vx, vy) { const [sx, sy] = L[lv].s; probe = { x: sx, y: sy, vx, vy, life: 0 }; ghost = trail; trail = []; shots++; Kit.stat("shots", shots); ph = "fly"; beep(300, 0.2, "sawtooth", 0.03, 400); }
+        function update(dt) {
+            if (msg) msg.a -= dt * 0.6; if (state !== "play" || ph !== "fly") return;
+            for (let k = 0; k < 6; k++) { const h = dt / 6, lvl = L[lv]; let ax = 0, ay = 0; for (const [px, py, r, m] of lvl.p) { const dx = px - probe.x, dy = py - probe.y, d2 = dx * dx + dy * dy, d = Math.sqrt(d2); if (d < r + 4) return fail(TT("Crashed into a planet!", "התרסקתם בכוכב לכת!")); const a = (G * m) / d2; ax += (a * dx) / d; ay += (a * dy) / d; } probe.vx += ax * h; probe.vy += ay * h; probe.x += probe.vx * h; probe.y += probe.vy * h; probe.life += h;
+                if (Math.hypot(probe.x - lvl.tg[0], probe.y - lvl.tg[1]) < 24) return win(); }
+            trail.push([probe.x, probe.y]); if (trail.length > 600) trail.shift();
+            if (probe.x < -80 || probe.x > W + 80 || probe.y < -80 || probe.y > H + 80 || probe.life > 12) fail(TT("Lost in space…", "אבדתם בחלל…"));
+        }
+        function win() { ph = "won"; const pts = Math.max(30, 120 - (shots - 1) * 20); sc += pts; Kit.stat("score", sc); msg = { s: `${TT("Target reached!", "הגעתם ליעד!")} +${pts}`, c: "#7cff9a", a: 2 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state !== "play") return; lv++; if (lv >= L.length) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All missions complete!", "כל המשימות הושלמו!")} · ${sc}`; Kit.show("over"); } else load(); }, 1700); }
+        function fail(why) { ph = "aim"; msg = { s: why, c: "#ffb0a0", a: 1.5 }; beep(160, 0.25, "sine", 0.03); probe = null; }
+        function draw() {
+            ctx.fillStyle = "#05051a"; ctx.fillRect(0, 0, W, H); for (const [x, y, z] of stars) { ctx.fillStyle = `rgba(255,255,255,${0.3 + z * 0.6})`; ctx.fillRect(x, y, 1.4, 1.4); }
+            const lvl = L[lv]; for (const [px, py, r, m] of lvl.p) { const halo = ctx.createRadialGradient(px, py, r, px, py, r + 60 * m); halo.addColorStop(0, "rgba(120,140,255,.18)"); halo.addColorStop(1, "rgba(120,140,255,0)"); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(px, py, r + 60 * m, 0, 7); ctx.fill(); const gg = ctx.createRadialGradient(px - r * 0.4, py - r * 0.4, 2, px, py, r); gg.addColorStop(0, m > 1.5 ? "#ffb08a" : "#8ad0ff"); gg.addColorStop(1, m > 1.5 ? "#a0401a" : "#1a4a9a"); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); }
+            const [tx, ty] = lvl.tg; ctx.strokeStyle = "#7cff9a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx, ty, 24 + Math.sin(t * 4) * 2, 0, 7); ctx.stroke(); Kit.text(ctx, "🛰️", tx, ty, 26);
+            const [sx, sy] = lvl.s; ctx.fillStyle = "#3a4a6a"; ctx.beginPath(); ctx.arc(sx, sy, 14, 0, 7); ctx.fill(); Kit.text(ctx, "🚀", sx, sy, 20);
+            if (ghost.length > 1) { ctx.strokeStyle = "rgba(255,255,255,.15)"; ctx.lineWidth = 1.5; ctx.beginPath(); ghost.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+            if (trail.length > 1) { ctx.strokeStyle = "rgba(255,210,80,.7)"; ctx.lineWidth = 2; ctx.beginPath(); trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+            if (probe) { ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(probe.x, probe.y, 5, 0, 7); ctx.fill(); }
+            if (drag) { const dx = drag.x0 - drag.x, dy = drag.y0 - drag.y; ctx.strokeStyle = "rgba(124,255,154,.8)"; ctx.lineWidth = 3; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + dx * 0.8, sy + dy * 0.8); ctx.stroke(); ctx.setLineDash([]); Kit.text(ctx, `${Math.round(Math.min(220, Math.hypot(dx, dy)) / 2.2)}%`, sx + dx * 0.8, sy + dy * 0.8 - 14, 13, "#7cff9a"); }
+            Kit.text(ctx, `${TT("Mission", "משימה")} ${lv + 1}/${L.length} · ${TT("shots", "שיגורים")} ${shots}`, W / 2, 20, 14, "#9ab");
+            if (state === "play" && lv === 0 && !shots && !drag) Kit.text(ctx, TT("Drag back from the rocket, then let go", "גררו אחורה מהטיל, ואז שחררו"), W / 2, H - 24, 15, "#cde");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, H - 60, 22, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || ph === "won") return; const q = Kit.point(cv, e); if (ph === "fly") { probe = null; ph = "aim"; } drag = { x0: q.x, y0: q.y, x: q.x, y: q.y }; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const q = Kit.point(cv, e); drag.x = q.x; drag.y = q.y; });
+        cv.addEventListener("pointerup", () => { if (!drag) return; const dx = drag.x0 - drag.x, dy = drag.y0 - drag.y, len = Math.min(220, Math.hypot(dx, dy)); drag = null; if (len < 12) return; const a = Math.atan2(dy, dx), v = len * 1.3; launch(Math.cos(a) * v, Math.sin(a) * v); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.gs2 = { get s() { return { state, lv, sc, ph, shots }; }, solveAll() { const out = []; for (let li = 0; li < L.length; li++) { let found = null; const lvl = L[li]; for (let a = 0; a < Math.PI * 2 && !found; a += 0.02) for (let v = 60; v <= 286 && !found; v += 6) { let x = lvl.s[0], y = lvl.s[1], vx = Math.cos(a) * v, vy = Math.sin(a) * v, ok = false; for (let s = 0; s < 12 * 180; s++) { const h = 1 / 180; let ax = 0, ay = 0, dead = false; for (const [px, py, r, m] of lvl.p) { const dx = px - x, dy = py - y, d2 = dx * dx + dy * dy, d = Math.sqrt(d2); if (d < r + 4) { dead = true; break; } const aa = (G * m) / d2; ax += (aa * dx) / d; ay += (aa * dy) / d; } if (dead) break; vx += ax * h; vy += ay * h; x += vx * h; y += vy * h; if (Math.hypot(x - lvl.tg[0], y - lvl.tg[1]) < 24) { ok = true; break; } if (x < -80 || x > W + 80 || y < -80 || y > H + 80) break; } if (ok) found = [a.toFixed(2), v]; } out.push(found ? "ok" : "NO"); } return out.join(","); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Gravity Slingshot</h2><p>Space agencies really do use 'gravity assists' to send probes across the solar system. By flying close to a planet, a spacecraft can be swung onto a new path and even gain speed, without using any fuel. The Voyager probes used the gravity of Jupiter and Saturn to fling themselves towards the outer planets. In this game, each planet pulls your probe towards it, and the closer it gets, the stronger the pull. A fast probe zooms past with only a small bend, while a slow one curves a lot, or falls in! Eight missions use one, two or three planets.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag back + release</td><td>Launch the probe</td></tr><tr><td>Tap while flying</td><td>Cancel and try again</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Use the faint line from your last shot: change the angle or speed a little each time.</li><li>Slow probes curve more; fast ones fly straighter.</li><li>Aim to pass close to a planet, not straight at it.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Gravity Slingshot</h3><p>Gravity gets weaker with distance, and it follows the 'inverse square law': twice as far away means only a quarter of the pull. That's why paths bend sharply near a planet and barely at all far away.</p><p>A slingshot path around a planet can turn a probe right around. In mission 3, you can send the probe past the planet and let it swing back down towards the target.</p><p>The Voyager 2 probe, launched in 1977, used gravity assists from Jupiter, Saturn and Uranus to reach Neptune in 1989. It's still sending messages back from beyond the planets today.</p><p>Learn more about the force that bends the path in <a href="/articles/gravity-explained">gravity explained</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/OrbitBuilder/orbit">Orbit Builder</a><a href="/SpaceDock/spacedock">Space Dock</a><a href="/MoonLander/moonlander">Moon Lander</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

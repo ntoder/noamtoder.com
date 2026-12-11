@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Lawn Mower: a free garden mowing game. Drag to drive the mower, cut every stripe of grass, avoid flowerbeds, ponds and the dog, and finish as many gardens as you can.">
+    <title>Lawn Mower · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Lawn <span>Mower</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="garden">1</b><small>Garden</small></div><div class="stat"><b id="time">60</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Lawn Mower</h2>
+                <p id="startText">The grass is far too long! Drag your finger and the mower will follow. Every patch of long grass you cut scores a point. Mow almost all of it to finish the garden and move on, with your leftover time added as a bonus. But don't drive over the flowerbeds (−10 points), steer around the pond, and watch out for the dog in later gardens: bumping into it costs 3 seconds!</p>
+                <button class="btn" id="startBtn">🌱 Start mowing</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Mow again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag (or use arrow keys/WASD) to drive. Finish 97% of a garden to move on. Leftover time carries over.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Lawn Mower: mow every patch of grass before time runs out, but steer around the flowers, the pond and the dog!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "lawnmowerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const C = 16, GW = Math.floor(W / C), GH = Math.floor((H - 40) / C), MR = 22;
+        let state = "ready", g, mow, dog, target = null, sc = 0, time = 0, lvl = 0, t = 0, total = 0, cut = 0, hit = 0, keys = { l: 0, r: 0, u: 0, d: 0 }, tracks = [];
+        Kit.stat("best", Kit.best(BEST));
+        function build() { lvl++; g = new Uint8Array(GW * GH).fill(1); const beds = 1 + lvl, rnd = (a, b) => a + Math.floor(Math.random() * (b - a)); for (let k = 0; k < beds; k++) { const w = rnd(3, 6), h = rnd(2, 4), x = rnd(1, GW - w - 1), y = rnd(4, GH - h - 1); for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) g[j * GW + i] = 2; } if (lvl >= 2) { const cx = rnd(6, GW - 6), cy = rnd(8, GH - 6), r = 3; for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (i * i + j * j <= r * r) g[(cy + j) * GW + cx + i] = 3; } for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) g[j * GW + i] = 0; total = g.filter((v) => v === 1).length; cut = 0; mow = { x: 30, y: 24, a: 0 }; dog = { x: W * 0.7, y: H * 0.5, a: Math.random() * 7, on: lvl >= 3 }; time += 60; tracks = []; Kit.stat("garden", lvl); }
+        function start() { lvl = 0; sc = 0; time = 0; build(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function update(dt) {
+            if (state !== "play") return; time -= dt; hit = Math.max(0, hit - dt); Kit.stat("time", Math.max(0, Math.ceil(time)));
+            let tx = mow.x, ty = mow.y; if (target) { tx = target.x; ty = target.y; } if (keys.l || keys.r || keys.u || keys.d) { tx = mow.x + (keys.r - keys.l) * 100; ty = mow.y + (keys.d - keys.u) * 100; }
+            const dx = tx - mow.x, dy = ty - mow.y, d = Math.hypot(dx, dy), sp = Math.min(d, 200 * dt * (hit > 0 ? 0.4 : 1)); if (d > 2) { mow.x += (dx / d) * sp; mow.y += (dy / d) * sp; mow.a = Math.atan2(dy, dx); } mow.x = Math.max(MR, Math.min(W - MR, mow.x)); mow.y = Math.max(MR, Math.min(GH * C - MR, mow.y));
+            const ci = Math.floor(mow.x / C), cj = Math.floor(mow.y / C); for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) { if (i < 0 || j < 0 || i >= GW || j >= GH) continue; if (Math.hypot(i * C + C / 2 - mow.x, j * C + C / 2 - mow.y) > MR) continue; const k = j * GW + i; if (g[k] === 1) { g[k] = 0; cut++; sc++; } else if (g[k] === 2) { g[k] = 4; sc = Math.max(0, sc - 10); beep(180, 0.1, "square", 0.03); hit = 0.5; } else if (g[k] === 3 && hit <= 0) { hit = 0.8; beep(300, 0.2, "sine", 0.03, -150); } }
+            if (Math.random() < 0.3) tracks.push({ x: mow.x, y: mow.y, a: 1 }); for (const tr of tracks) tr.a -= dt * 0.5; tracks = tracks.filter((tr) => tr.a > 0);
+            if (dog.on) { dog.a += (Math.random() - 0.5) * 3 * dt; dog.x += Math.cos(dog.a) * 60 * dt; dog.y += Math.sin(dog.a) * 60 * dt; if (dog.x < 20 || dog.x > W - 20) dog.a = Math.PI - dog.a; if (dog.y < 20 || dog.y > GH * C - 20) dog.a = -dog.a; dog.x = Math.max(20, Math.min(W - 20, dog.x)); dog.y = Math.max(20, Math.min(GH * C - 20, dog.y)); if (Math.hypot(dog.x - mow.x, dog.y - mow.y) < 30 && hit <= 0) { hit = 1.2; time -= 3; beep(500, 0.15, "square", 0.04); } }
+            Kit.stat("score", sc);
+            if (cut / total >= 0.97) { sc += Math.round(time * 5); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); build(); return; }
+            if (time <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("Gardens finished", "גינות שהושלמו")}: ${lvl - 1} · ${Math.round((cut / total) * 100)}% ${TT("of the last", "מהאחרונה")} · ${sc}`; Kit.show("over"); }, 300); }
+        }
+        function draw() {
+            if (!g) { lvl = 0; time = 0; build(); }
+            for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const v = g[j * GW + i], x = i * C, y = j * C; if (v === 1) { ctx.fillStyle = (i + j) % 2 ? "#3a9a3a" : "#40a440"; ctx.fillRect(x, y, C, C); ctx.strokeStyle = "#2a7a2a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 4, y + C); ctx.lineTo(x + 6, y + 6); ctx.moveTo(x + 10, y + C); ctx.lineTo(x + 12, y + 4); ctx.stroke(); } else if (v === 0) { ctx.fillStyle = (Math.floor(i / 2) + j) % 2 ? "#8ad06a" : "#9ad87a"; ctx.fillRect(x, y, C, C); } else if (v === 2) { ctx.fillStyle = "#6a4a2a"; ctx.fillRect(x, y, C, C); Kit.text(ctx, ["🌷", "🌼", "🌹"][(i * 7 + j) % 3], x + C / 2, y + C / 2, 13); } else if (v === 4) { ctx.fillStyle = "#6a4a2a"; ctx.fillRect(x, y, C, C); ctx.fillStyle = "#4a8a2a"; ctx.fillRect(x + 6, y + 6, 4, 4); } else { ctx.fillStyle = "#3a8ad8"; ctx.fillRect(x, y, C, C); } }
+            for (const tr of tracks) { ctx.fillStyle = `rgba(255,255,255,${tr.a * 0.15})`; ctx.beginPath(); ctx.arc(tr.x, tr.y, 4, 0, 7); ctx.fill(); }
+            Kit.text(ctx, "🏠", 26, 22, 30);
+            if (dog && dog.on) Kit.text(ctx, "🐕", dog.x, dog.y, 26);
+            if (mow) { ctx.save(); ctx.translate(mow.x, mow.y); ctx.rotate(mow.a); ctx.fillStyle = hit > 0 && Math.sin(t * 30) > 0 ? "#ff6a4d" : "#e8463a"; Kit.rr(ctx, -14, -12, 28, 24, 6); ctx.fill(); ctx.fillStyle = "#222"; ctx.fillRect(-12, -15, 8, 5); ctx.fillRect(-12, 10, 8, 5); ctx.fillRect(4, -15, 8, 5); ctx.fillRect(4, 10, 8, 5); ctx.strokeStyle = "#555"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-14, -6); ctx.lineTo(-26, -10); ctx.moveTo(-14, 6); ctx.lineTo(-26, 10); ctx.lineTo(-26, -10); ctx.stroke(); ctx.restore(); }
+            ctx.fillStyle = "#1a2a1a"; ctx.fillRect(0, GH * C, W, H - GH * C); const pct = total ? cut / total : 0; ctx.fillStyle = "#333"; ctx.fillRect(12, GH * C + 12, W - 24, 14); ctx.fillStyle = "#7cff9a"; ctx.fillRect(12, GH * C + 12, (W - 24) * pct, 14); Kit.text(ctx, `${Math.round(pct * 100)}% · ${TT("garden", "גינה")} ${lvl} · ⏱ ${Math.max(0, Math.ceil(time))}`, W / 2, GH * C + 19, 12, "#fff");
+            if (state === "play" && lvl === 1 && cut < 20) Kit.text(ctx, TT("Drag to drive the mower", "גררו כדי לנהוג במכסחת"), W / 2, 60, 18, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { target = Kit.point(cv, e); cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => { if (target) target = Kit.point(cv, e); }); addEventListener("pointerup", () => (target = null));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" }, (k) => (keys[k] = 1), (k) => (keys[k] = 0));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.lm2 = { get s() { return { state, sc, lvl, pct: Math.round((cut / total) * 100) }; }, auto() { if (state !== "play") return; let best = null, bd = 1e9; for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) if (g[j * GW + i] === 1) { const d = Math.hypot(i * C + 8 - mow.x, j * C + 8 - mow.y); if (d < bd) { bd = d; best = { x: i * C + 8, y: j * C + 8 }; } } target = best; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Lawn Mower</h2><p>Lawn Mower is a relaxing but tricky coverage game. Each garden is covered with long grass, and your job is to cut as much of it as possible before the timer runs out. The mower follows your finger, cutting a strip as wide as its blade. Finish a garden and you move on to the next, with extra time added. Each new garden has more flowerbeds, a pond appears from the second garden, and a dog joins in from the third. The best gardeners mow in neat stripes so they don't miss any patches.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Drive the mower</td></tr><tr><td>Arrows / WASD</td><td>Drive (keyboard)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Mow in long straight stripes, like real gardeners, so you don't leave little patches.</li><li>Leave the tricky bits around flowerbeds until last.</li><li>Driving over flowers or the pond slows you down.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Lawn Mower</h3><p>The stripes you see on football pitches and posh lawns aren't different colours of grass: they're made by mowing in alternate directions, which bends the blades of grass one way or the other so they reflect light differently.</p><p>Mowing in a pattern is an example of a 'coverage path': the same planning problem that robot vacuum cleaners and field-ploughing tractors have to solve.</p><p>The first lawn mower was invented in 1830 by Edwin Budding, an engineer in England, who got the idea from a machine used to trim cloth in a factory.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SnowPlow/snowplow">Snow Plow</a><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/PaintTerritory/paintland">Paint Territory</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

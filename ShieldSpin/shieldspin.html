@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Shield Spin: a free one-finger arcade game. Drag around your planet to rotate an energy shield and block meteors coming from all directions. Unlock a second shield at 40 points.">
+    <title>Shield Spin · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Shield <span>Spin</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Blocked</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Shield Spin</h2>
+                <p id="startText">Your little planet is under attack! Drag your finger around the planet to spin the glowing shield, and block every meteor before it hits. Pink meteors are faster. Catch a 💚 heart with your shield to get a life back. At 40 points, a second shield appears on the opposite side!</p>
+                <button class="btn" id="startBtn">🛡️ Raise shields</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Planet hit!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Defend again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag in a circle around the planet (or hold ← →) to rotate the shield. Every 10 blocks in a row adds bonus points.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Shield Spin: spin the shield around your planet to block the incoming meteors. They come from every direction!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "shieldspinBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CX = W / 2, CY = H / 2 - 10, PR = 46, SR = 82, ARC = 0.95;
+        let state = "ready", ang = -Math.PI / 2, shots = [], sc = 0, lives = 3, t = 0, spawn = 0, hurt = 0, fx = Kit.particles(), keys = { l: 0, r: 0 }, drag = null, double = false, combo = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function start() { ang = -Math.PI / 2; shots = []; sc = 0; lives = 3; spawn = 1; hurt = 0; double = false; combo = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        const diff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+        function update(dt) {
+            fx.update(dt); if (state !== "play") return; hurt = Math.max(0, hurt - dt); ang += (keys.r - keys.l) * 5 * dt; double = sc >= 40;
+            spawn -= dt; if (spawn <= 0) { const a = Math.random() * Math.PI * 2, sp = 90 + Math.min(150, sc * 2.2), kind = sc > 20 && Math.random() < 0.15 ? "fast" : sc > 60 && Math.random() < 0.12 ? "heal" : "rock"; shots.push({ a, d: Math.max(W, H) / 2 + 30, sp: kind === "fast" ? sp * 1.6 : sp, kind }); spawn = Math.max(0.35, 1.3 - sc * 0.012); }
+            for (const s of shots) { s.d -= s.sp * dt; if (!s.done && s.d < SR + 6 && s.d > SR - 10) { const shields = double ? [ang, ang + Math.PI] : [ang]; if (shields.some((sa) => Math.abs(diff(s.a, sa)) < ARC / 2)) { s.done = true; if (s.kind === "heal") { lives = Math.min(3, lives + 1); Kit.stat("lives", "❤️".repeat(lives)); tune([659, 880], 0.05, "triangle", 0.04); } else { combo++; sc += 1 + Math.floor(combo / 10); Kit.stat("score", sc); beep(500 + Math.min(700, combo * 15), 0.04, "triangle", 0.04); fx.burst(CX + Math.cos(s.a) * SR, CY + Math.sin(s.a) * SR, s.kind === "fast" ? "#ff6a8a" : "#ffb02e", 10, 2.5); } } }
+                if (!s.done && s.d < PR) { s.done = true; if (s.kind === "heal") continue; combo = 0; if (hurt <= 0) { lives--; hurt = 0.8; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "—"); beep(120, 0.35, "sawtooth", 0.05, -50); fx.burst(CX + Math.cos(s.a) * PR, CY + Math.sin(s.a) * PR, "#ff4d1e", 20, 3); if (lives <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("Meteors blocked", "מטאורים שנחסמו")}: ${sc}`; Kit.show("over"); }, 600); } } } }
+            shots = shots.filter((s) => !s.done);
+        }
+        function draw() {
+            ctx.fillStyle = "#070a1a"; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 70; i++) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect((i * 131) % W, (i * 71) % H, 1.5, 1.5); }
+            ctx.strokeStyle = "rgba(61,214,255,.1)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(CX, CY, SR, 0, 7); ctx.stroke();
+            const g = ctx.createRadialGradient(CX - 14, CY - 14, 6, CX, CY, PR); g.addColorStop(0, "#6ac8ff"); g.addColorStop(1, "#1a5ab0"); ctx.fillStyle = hurt > 0 && Math.sin(t * 30) > 0 ? "#ff6a4d" : g; ctx.beginPath(); ctx.arc(CX, CY, PR, 0, 7); ctx.fill(); ctx.fillStyle = "#2ecc71"; ctx.beginPath(); ctx.ellipse(CX - 12, CY - 6, 16, 10, 0.5, 0, 7); ctx.ellipse(CX + 16, CY + 14, 12, 7, -0.4, 0, 7); ctx.fill();
+            for (const sa of double ? [ang, ang + Math.PI] : [ang]) { ctx.strokeStyle = "#3dd6ff"; ctx.lineWidth = 10; ctx.lineCap = "round"; ctx.shadowColor = "#3dd6ff"; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(CX, CY, SR, sa - ARC / 2, sa + ARC / 2); ctx.stroke(); ctx.shadowBlur = 0; }
+            for (const s of shots) { const x = CX + Math.cos(s.a) * s.d, y = CY + Math.sin(s.a) * s.d; if (s.kind === "heal") Kit.text(ctx, "💚", x, y, 22); else { ctx.fillStyle = s.kind === "fast" ? "#ff6a8a" : "#ffb02e"; ctx.beginPath(); ctx.arc(x, y, s.kind === "fast" ? 6 : 8, 0, 7); ctx.fill(); ctx.strokeStyle = s.kind === "fast" ? "rgba(255,106,138,.5)" : "rgba(255,176,46,.5)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(s.a) * 22, y + Math.sin(s.a) * 22); ctx.stroke(); } }
+            fx.draw(ctx);
+            if (double && sc < 46) Kit.text(ctx, TT("Second shield unlocked!", "מגן שני נפתח!"), W / 2, 40, 20, "#3dd6ff");
+            if (combo >= 10) Kit.text(ctx, `${TT("Combo", "רצף")} ×${combo}`, W / 2, H - 70, 16, "#ffe14d");
+            if (state === "play" && sc < 3) Kit.text(ctx, TT("Drag around the planet (or ← →) to spin the shield", "גררו סביב כוכב הלכת (או ← →) כדי לסובב את המגן"), W / 2, H - 24, 14, "#cde");
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); drag = { a: Math.atan2(q.y - CY, q.x - CX), base: ang }; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const q = Kit.point(cv, e), a = Math.atan2(q.y - CY, q.x - CX); ang = drag.base + diff(a, drag.a); drag.a = a; drag.base = ang; });
+        addEventListener("pointerup", () => (drag = null));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }, (k) => (keys[k] = 1), (k) => (keys[k] = 0));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ss = { get s() { return { state, sc, lives }; }, auto() { const c = shots.filter((s) => s.kind !== "heal" || true).sort((a, b) => a.d / a.sp - b.d / b.sp)[0]; if (c) ang = c.a; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Shield Spin</h2><p>Shield Spin is a simple but tricky reflex game. Meteors fly in towards the centre from random directions, and your only defence is a curved energy shield that orbits your planet. Turn it to meet each meteor before it reaches the surface. Meteors come faster and more often as your score rises, and fast pink meteors appear after 20 points. A second shield on the opposite side unlocks at 40 points, which helps but also means you have to think about two directions at once.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag around the planet</td><td>Spin the shield</td></tr><tr><td>← → / A D</td><td>Spin the shield</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Small circles near the planet turn the shield quickly.</li><li>Deal with the closest meteor first.</li><li>With two shields, you only ever need to turn half a circle.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Shield Spin</h3><p>The shield works by angle: it covers a wedge of the sky, and any meteor arriving inside that wedge is blocked. Turning to face the nearest threat is all that matters.</p><p>Earth has its own invisible shield: the magnetic field, which deflects charged particles from the Sun. When some of them get through near the poles, they make the glowing auroras, the northern and southern lights.</p><p>Real meteors are mostly tiny, many no bigger than a grain of sand, and burn up in the atmosphere as shooting stars.</p><p>Learn about Earth’s place in space in <a href="/articles/the-solar-system-planet-by-planet">the solar system, planet by planet</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/CityDefender/citydefender">City Defender</a><a href="/AsteroidMiner/asteroidminer">Asteroid Miner</a><a href="/OrbitBuilder/orbit">Orbit Builder</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

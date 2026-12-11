@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Bubble Diver: a free underwater treasure game. Swim down for pearls, shells and gems, avoid jellyfish and sharks, and race back up to the surface before your air runs out.">
+    <title>Bubble Diver · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Bubble <span>Diver</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Treasure</small></div><div class="stat"><b id="time">120</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Bubble Diver</h2>
+                <p id="startText">Drag to swim your diver around the reef. Collect ⚪ pearls (10), 🐚 shells (20) and 💎 gems (50): the deeper they are, the more they're worth. But your treasure only counts once you bring it back up to the surface! Your air runs out faster the deeper you go, and you refill it at the surface. Jellyfish and sharks make you drop half of what you're carrying.</p>
+                <button class="btn" id="startBtn">🤿 Dive in</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Dive over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Dive again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag (or arrow keys) to swim. Watch the air bar in the top corner. Surface to breathe and bank your treasure.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Bubble Diver: swim down to collect pearls and treasure, but keep an eye on your air! Swim back up to the surface to breathe.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "bubblediverBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SURF = 70, FLOOR = H - 40;
+        let state = "ready", d, items = [], foes = [], bubbles = [], air = 1, sc = 0, time = 120, t = 0, target = null, hurt = 0, spawn = 0, carry = 0, keys = { l: 0, r: 0, u: 0, d: 0 };
+        Kit.stat("best", Kit.best(BEST));
+        function fill() { items = []; for (let i = 0; i < 10; i++) addItem(); }
+        function addItem() { const deep = Math.random(); items.push({ x: 30 + Math.random() * (W - 60), y: SURF + 80 + deep * (FLOOR - SURF - 110), v: deep > 0.75 ? 50 : deep > 0.4 ? 20 : 10, e: deep > 0.75 ? "💎" : deep > 0.4 ? "🐚" : "⚪" }); }
+        function start() { d = { x: W / 2, y: SURF + 10, vx: 0, vy: 0, face: 1 }; fill(); foes = []; air = 1; sc = 0; time = 120; hurt = 0; spawn = 2; carry = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("time", 120); }
+        function update(dt) {
+            for (const b of bubbles) { b.y -= 50 * dt; b.x += Math.sin(t * 3 + b.p) * 10 * dt; } bubbles = bubbles.filter((b) => b.y > SURF);
+            if (state !== "play") return; time -= dt; hurt = Math.max(0, hurt - dt); Kit.stat("time", Math.max(0, Math.ceil(time)));
+            let ax = 0, ay = 0; if (target) { const dx = target.x - d.x, dy = target.y - d.y, dd = Math.hypot(dx, dy); if (dd > 6) { ax = (dx / dd) * 420; ay = (dy / dd) * 420; } } ax += (keys.r - keys.l) * 420; ay += (keys.d - keys.u) * 420; d.vx += ax * dt; d.vy += ay * dt; d.vx *= Math.pow(0.1, dt); d.vy *= Math.pow(0.1, dt); d.vy -= 18 * dt; d.x = Math.max(16, Math.min(W - 16, d.x + d.vx * dt)); d.y = Math.max(SURF, Math.min(FLOOR - 10, d.y + d.vy * dt)); if (Math.abs(d.vx) > 5) d.face = Math.sign(d.vx);
+            if (d.y <= SURF + 8) { air = Math.min(1, air + dt * 0.7); if (carry) { sc += carry; Kit.stat("score", sc); tune([523, 784], 0.06, "triangle", 0.04); carry = 0; } } else { air -= dt * (0.06 + (d.y - SURF) / (FLOOR - SURF) * 0.07); if (Math.random() < 0.08) bubbles.push({ x: d.x + 10 * d.face, y: d.y - 10, p: Math.random() * 7 }); }
+            for (const it of items) if (!it.got && Math.hypot(it.x - d.x, it.y - d.y) < 22) { it.got = true; carry += it.v; beep(900 + it.v * 10, 0.05, "triangle", 0.04); setTimeout(addItem, 1500); }
+            items = items.filter((i) => !i.got);
+            spawn -= dt; if (spawn <= 0) { const r = Math.random(); foes.push({ kind: r < 0.6 ? "jelly" : "shark", x: Math.random() < 0.5 ? -30 : W + 30, y: SURF + 60 + Math.random() * (FLOOR - SURF - 90), ph: Math.random() * 7 }); const f = foes[foes.length - 1]; f.vx = (f.x < 0 ? 1 : -1) * (f.kind === "shark" ? 110 : 35); spawn = Math.max(1.2, 3.5 - (120 - time) * 0.02); }
+            for (const f of foes) { f.x += f.vx * dt; if (f.kind === "jelly") f.y += Math.sin(t * 2 + f.ph) * 25 * dt; if (hurt <= 0 && Math.abs(f.x - d.x) < (f.kind === "shark" ? 34 : 20) && Math.abs(f.y - d.y) < 20) { hurt = 1.5; carry = Math.floor(carry / 2); air -= 0.15; beep(150, 0.3, "sawtooth", 0.04, -40); } }
+            foes = foes.filter((f) => f.x > -60 && f.x < W + 60);
+            if (air <= 0 || time <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); beep(200, 0.5, "sine", 0.04, -100); setTimeout(() => { $("overText").innerHTML = (air <= 0 ? TT("Out of air! You floated back up.", "נגמר האוויר! צפתם חזרה למעלה.") : TT("Time's up!", "הזמן נגמר!")) + ` · ${TT("Treasure banked", "אוצר שנשמר")}: ${sc}`; Kit.show("over"); }, 500); }
+        }
+        function draw() {
+            ctx.fillStyle = "#a8e0ff"; ctx.fillRect(0, 0, W, SURF); Kit.text(ctx, "⛵", W - 60, SURF - 18, 34);
+            const g = ctx.createLinearGradient(0, SURF, 0, H); g.addColorStop(0, "#2a9ad8"); g.addColorStop(1, "#08204a"); ctx.fillStyle = g; ctx.fillRect(0, SURF, W, H - SURF);
+            ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.beginPath(); for (let x = 0; x <= W; x += 10) ctx.lineTo(x, SURF + Math.sin(x * 0.05 + t * 2) * 3); ctx.stroke();
+            for (let i = 0; i < 5; i++) { ctx.fillStyle = "rgba(255,255,255,.04)"; ctx.beginPath(); ctx.moveTo(60 + i * 100, SURF); ctx.lineTo(20 + i * 100 + Math.sin(t + i) * 20, H); ctx.lineTo(80 + i * 100 + Math.sin(t + i) * 20, H); ctx.fill(); }
+            ctx.fillStyle = "#c8a86a"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 40) ctx.lineTo(x, FLOOR + Math.sin(x * 0.03) * 8); ctx.lineTo(W, H); ctx.fill(); for (let x = 30; x < W; x += 90) Kit.text(ctx, x % 180 ? "🪸" : "🌿", x, FLOOR - 10, 30);
+            for (const it of items) Kit.text(ctx, it.e, it.x, it.y + Math.sin(t * 2 + it.x) * 3, it.e === "💎" ? 22 : 20);
+            for (const f of foes) { ctx.save(); ctx.translate(f.x, f.y); if (f.vx < 0 && f.kind === "shark") ctx.scale(-1, 1); Kit.text(ctx, f.kind === "jelly" ? "🪼" : "🦈", 0, 0, f.kind === "jelly" ? 28 : 38); ctx.restore(); }
+            for (const b of bubbles) { ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, 7); ctx.stroke(); }
+            if (d && !(hurt > 0 && Math.sin(t * 30) > 0)) { ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.face, 1); Kit.text(ctx, "🤿", 0, 0, 30); ctx.restore(); if (carry) Kit.text(ctx, `+${carry}`, d.x, d.y - 26, 13, "#ffe14d"); }
+            ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, 14, 12, 150, 18, 9); ctx.fill(); ctx.fillStyle = air > 0.3 ? "#7ad8ff" : "#ff4d5e"; Kit.rr(ctx, 14, 12, 150 * Math.max(0, air), 18, 9); ctx.fill(); Kit.text(ctx, TT("Air", "אוויר"), 89, 21, 12, "#fff");
+            if (air < 0.3 && state === "play" && Math.sin(t * 8) > 0) Kit.text(ctx, TT("⬆ Swim up for air!", "⬆ שחו למעלה לאוויר!"), W / 2, 50, 18, "#c2361e");
+            if (state === "play" && time > 114) Kit.text(ctx, TT("Drag to swim · treasure counts when you reach the surface", "גררו כדי לשחות · האוצר נספר כשמגיעים לפני המים"), W / 2, H - 14, 13, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { target = Kit.point(cv, e); cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => { if (target) target = Kit.point(cv, e); }); addEventListener("pointerup", () => (target = null));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" }, (k) => (keys[k] = 1), (k) => (keys[k] = 0));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.bd2 = { get s() { return { state, sc, air: +air.toFixed(2), carry }; }, auto() { if (state !== "play") return; if (air < 0.45 || carry > 80) { target = { x: d.x, y: SURF - 20 }; return; } const it = items.sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y))[0]; target = it ? { x: it.x, y: it.y } : null; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Bubble Diver</h2><p>Bubble Diver is a game about risk and reward under the sea. The best treasure, gems, lies deep down near the sea floor, but deep water uses up your air faster, and you have to swim all the way back up to breathe. Treasure you're carrying isn't safe until you reach the surface, and bumping into a jellyfish or shark makes you drop half of it. You have two minutes to bank as much treasure as possible.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Swim</td></tr><tr><td>Arrow keys / WASD</td><td>Swim (keyboard)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Head up when your air bar is about one third full.</li><li>Plan a loop: down for treasure, then straight back up.</li><li>Sharks are fast but swim in straight lines: move up or down to dodge.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Bubble Diver</h3><p>Real divers breathing from the surface have to watch out for pressure. Every 10 metres of depth adds about the same pressure as the whole atmosphere, which is one reason deep diving needs careful training.</p><p>Pearls form inside oysters and some other shellfish when a tiny irritant gets inside the shell. The animal coats it with layers of a shiny material called nacre.</p><p>Free divers, who dive on a single breath, can hold their breath for minutes by staying very calm and relaxed. Panicking uses up oxygen much faster.</p><p>Meet more sea creatures in <a href="/articles/amazing-ocean-animals">amazing ocean animals</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BigFish/bigfish">Big Fish</a><a href="/Fishing/fishing">Fishing Frenzy</a><a href="/Aquarium/aquarium">Aquarium</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
