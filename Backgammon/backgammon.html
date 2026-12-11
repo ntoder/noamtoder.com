@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play backgammon (shesh besh) free online against the computer. Full rules: hitting, the bar, doubles and bearing off, with legal moves highlighted for beginners.">
+    <title>Backgammon · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Back<span>gammon</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Backgammon</h2>
+                <p id="startText">You play white ⚪ and move your checkers counter-clockwise, toward your home in the bottom-right corner. Roll the dice and move one checker by each number. Doubles let you move four times! You can land on any point that has fewer than two of the CPU's checkers. Landing on a single black checker hits it and sends it to the bar in the middle. When all 15 of your checkers are in your home, you can bear them off into the tray. Bear off all 15 first to win. Win before the CPU bears off any checker for a double-score gammon!</p>
+                <button class="btn" id="startBtn">🎲 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap Roll, then tap a checker with a yellow ring, then a green point. Use the tray on the right to bear off.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Backgammon: roll the dice, race your 15 checkers home and bear them off before the CPU, hitting its lonely checkers on the way.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "backgammonBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+        function die(x, y, s, v, opt = {}) { ctx.save(); ctx.translate(x, y); if (opt.rot) ctx.rotate(opt.rot); ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, -s / 2 + 3, -s / 2 + 4, s, s, s * 0.18); ctx.fill(); ctx.fillStyle = opt.held ? "#ffe9a0" : opt.dim ? "#9a9aa8" : "#fdfdf8"; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.fill(); if (opt.held) { ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 3; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.stroke(); } ctx.fillStyle = opt.color || "#222"; for (const [a, b] of PIPS[v] || []) { ctx.beginPath(); ctx.arc(a * s * 0.26, b * s * 0.26, s * 0.09, 0, 7); ctx.fill(); } ctx.restore(); }
+        const PW = 33, BAR = 26, OX = 8, OY = 70, BH = 420, TRI = 168, TRAY = OX + 12 * PW + BAR + 6, R = 14;
+        const ROLL = { x: W / 2 - 60, y: OY + BH + 22, w: 120, h: 44 };
+        let state = "ready", s, turn = 1, phase = "roll", dice = [], plan = [], sel = null, msg = null, t = 0, cpuT = 0, queue = [], rollAnim = 0, lastHit = null, speed = 1;
+        Kit.stat("best", Kit.best(BEST));
+        const sg = (w) => (w === 1 ? 1 : -1);
+        const clone = (x) => ({ p: x.p.slice(), bar: x.bar.slice(), off: x.off.slice() });
+        const keyOf = (x) => x.p.join(",") + "|" + x.bar.join(",") + "|" + x.off.join(",");
+        function allHome(x, w) { if (x.bar[w]) return false; for (let i = 0; i < 24; i++) if (x.p[i] * sg(w) > 0 && (w === 1 ? i > 5 : i < 18)) return false; return true; }
+        function single(x, w, d) { const g = sg(w), out = []; if (x.bar[w]) { const to = w === 1 ? 24 - d : d - 1; if (x.p[to] * g >= -1) out.push([-9, to, d]); return out; } const home = allHome(x, w); for (let i = 0; i < 24; i++) { if (x.p[i] * g <= 0) continue; const to = w === 1 ? i - d : i + d; if (to >= 0 && to < 24) { if (x.p[to] * g >= -1) out.push([i, to, d]); } else if (home) { const exact = w === 1 ? to === -1 : to === 24; let higher = false; if (!exact) { if (w === 1) { for (let j = i + 1; j <= 5; j++) if (x.p[j] > 0) higher = true; } else { for (let j = 18; j < i; j++) if (x.p[j] < 0) higher = true; } } if (exact || !higher) out.push([i, 99, d]); } } return out; }
+        function apply(x, w, m) { const y = clone(x), g = sg(w); if (m[0] === -9) y.bar[w]--; else y.p[m[0]] -= g; if (m[1] === 99) y.off[w]++; else { if (y.p[m[1]] * g === -1) { y.p[m[1]] = 0; y.bar[3 - w]++; } y.p[m[1]] += g; } return y; }
+        function makePlan(x, w, ds) { if (!ds.length) return []; const orders = ds.length === 2 && ds[0] !== ds[1] ? [ds, [ds[1], ds[0]]] : [ds]; const res = []; for (const ord of orders) { let fr = [{ x, mv: [] }]; for (let k = 0; k < ord.length; k++) { const nx = new Map(); for (const n of fr) { const ms = single(n.x, w, ord[k]); if (!ms.length) { res.push(n); continue; } for (const m of ms) { const y = apply(n.x, w, m), mv = [...n.mv, m], key = keyOf(y) + "|" + mv[0].join(); if (!nx.has(key)) nx.set(key, { x: y, mv }); } } fr = [...nx.values()]; } res.push(...fr); } const mx = Math.max(...res.map((r) => r.mv.length)); let out = res.filter((r) => r.mv.length === mx); if (mx === 1 && ds.length === 2 && ds[0] !== ds[1]) { const big = Math.max(...ds), wb = out.filter((r) => r.mv[0][2] === big); if (wb.length) out = wb; } return mx ? out : []; }
+        const pip = (x, w) => { let n = x.bar[w] * 25; for (let i = 0; i < 24; i++) { const c = x.p[i] * sg(w); if (c > 0) n += c * (w === 1 ? i + 1 : 24 - i); } return n; };
+        function evalCPU(x) { let v = pip(x, 1) - pip(x, 2); for (let i = 0; i < 24; i++) { const c = -x.p[i]; if (c === 1) { let shots = x.bar[1] ? 3 : 0; for (let j = i + 1; j <= Math.min(23, i + 12); j++) if (x.p[j] > 0) shots += j - i <= 6 ? 2 : 1; v -= shots * (1 + i / 24) * 1.6; } if (c >= 2) v += i >= 18 ? 4 : i >= 12 ? 2 : 1; } return v + x.off[2] * 2; }
+        function roll() { dice = [1 + ((Math.random() * 6) | 0), 1 + ((Math.random() * 6) | 0)]; if (dice[0] === dice[1]) dice = [dice[0], dice[0], dice[0], dice[0]]; rollAnim = 0.5; beep(500, 0.05, "square", 0.03); }
+        function startTurn(w) { turn = w; sel = null; if (w === 1) { phase = "roll"; return; } phase = "cpu"; roll(); const pl = makePlan(s, 2, dice); if (!pl.length) { msg = { s: TT("The CPU can't move", "המחשב לא יכול לזוז"), c: "#ffe14d", a: 1.5 }; queue = []; } else { let best = pl[0], bv = -1e9; for (const r of pl) { const v = evalCPU(r.x) + Math.random() * 0.5; if (v > bv) { bv = v; best = r; } } queue = best.mv.slice(); } cpuT = 1; }
+        function doMove(w, m) { const hit = m[1] !== 99 && s.p[m[1]] * sg(w) === -1; s = apply(s, w, m); const di = dice.indexOf(m[2]); dice.splice(di, 1); if (hit) { lastHit = { i: m[1], a: 1 }; beep(220, 0.15, "sawtooth", 0.05); } else beep(m[1] === 99 ? 900 : 600, 0.04, "triangle", 0.05); if (s.off[w] === 15) return finish(w); if (w === 1) { plan = makePlan(s, 1, dice); if (!plan.length) startTurn(2); } }
+        function finish(w) { turn = 0; phase = "done"; const gam = w === 1 && s.off[2] === 0; const sc = w === 1 ? (gam ? 600 : 300) : s.off[1] * 15; Kit.stat("score", sc); msg = { s: w === 1 ? (gam ? TT("Gammon! Double win! 🏆", "גמון! ניצחון כפול! 🏆") : TT("You win! 🏆", "ניצחתם! 🏆")) : TT("The CPU bore off first.", "המחשב הוציא הכול קודם."), c: w === 1 ? "#7cff9a" : "#ffb0a0", a: 3 }; w === 1 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.4, "sine", 0.04); setTimeout(() => { if (state !== "play") return; state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }, 2200); }
+        function init() { const p = Array(24).fill(0); p[23] = 2; p[12] = 5; p[7] = 3; p[5] = 5; p[0] = -2; p[11] = -5; p[16] = -3; p[18] = -5; s = { p, bar: [0, 0, 0], off: [0, 0, 0] }; }
+        function start() { init(); dice = []; plan = []; queue = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); startTurn(1); }
+        function playerRoll() { roll(); plan = makePlan(s, 1, dice); phase = "move"; if (!plan.length) { msg = { s: TT("No legal moves, turn passes", "אין מהלכים חוקיים, התור עובר"), c: "#ffe14d", a: 1.6 }; setTimeout(() => state === "play" && turn === 1 && startTurn(2), 1200 / speed); phase = "wait"; } }
+        function update(dt) { if (msg) msg.a -= dt * 0.5; if (lastHit) lastHit.a -= dt; rollAnim = Math.max(0, rollAnim - dt); if (state !== "play" || phase !== "cpu") return; cpuT -= dt * speed; if (cpuT > 0) return; if (!queue.length) return startTurn(1); doMove(2, queue.shift()); cpuT = 0.55; }
+        const col = (i) => (i < 12 ? 11 - i : i - 12), colX = (k) => OX + k * PW + (k >= 6 ? BAR : 0) + PW / 2, top = (i) => i >= 12;
+        function checkerPos(i, n) { const x = colX(col(i)), st = Math.min(n, 5); return top(i) ? { x, y: OY + R + 2 + st * (R * 2 - 1) } : { x, y: OY + BH - R - 2 - st * (R * 2 - 1) }; }
+        function chk(x, y, w, hi) { const g = ctx.createRadialGradient(x - 4, y - 4, 2, x, y, R); g.addColorStop(0, w === 1 ? "#ffffff" : "#6a6a6a"); g.addColorStop(1, w === 1 ? "#d8d2c0" : "#1a1a1a"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffe14d" : w === 1 ? "#999" : "#000"; ctx.lineWidth = hi ? 3 : 1.5; ctx.stroke(); }
+        function legalFirsts() { return phase === "move" ? plan.map((r) => r.mv[0]) : []; }
+        function draw() {
+            ctx.fillStyle = "#16120e"; ctx.fillRect(0, 0, W, H); if (!s) init();
+            ctx.fillStyle = "#5a3a1e"; Kit.rr(ctx, OX - 4, OY - 4, 12 * PW + BAR + 8, BH + 8, 8); ctx.fill(); ctx.fillStyle = "#2e5a3a"; ctx.fillRect(OX, OY, 6 * PW, BH); ctx.fillRect(OX + 6 * PW + BAR, OY, 6 * PW, BH);
+            const firsts = legalFirsts(), dests = sel !== null ? firsts.filter((m) => m[0] === sel).map((m) => m[1]) : [], srcs = new Set(firsts.map((m) => m[0]));
+            for (let i = 0; i < 24; i++) { const x = colX(col(i)), up = top(i); ctx.fillStyle = dests.includes(i) ? "#7cff9a" : (col(i) + (up ? 0 : 1)) % 2 ? "#c9a46a" : "#8a2e2a"; ctx.beginPath(); if (up) { ctx.moveTo(x - PW / 2 + 1, OY); ctx.lineTo(x + PW / 2 - 1, OY); ctx.lineTo(x, OY + TRI); } else { ctx.moveTo(x - PW / 2 + 1, OY + BH); ctx.lineTo(x + PW / 2 - 1, OY + BH); ctx.lineTo(x, OY + BH - TRI); } ctx.fill(); Kit.text(ctx, String(i + 1), x, up ? OY - 12 : OY + BH + 10, 9, "#887"); }
+            ctx.fillStyle = dests.includes(99) ? "rgba(124,255,154,.5)" : "#2a2018"; Kit.rr(ctx, TRAY, OY, W - TRAY - 4, BH, 6); ctx.fill();
+            for (let i = 0; i < 24; i++) { const n = Math.abs(s.p[i]); if (!n) continue; const w = s.p[i] > 0 ? 1 : 2; for (let k = 0; k < Math.min(n, 6); k++) { const q = checkerPos(i, k); chk(q.x, q.y, w, k === Math.min(n, 6) - 1 && sel === i); } if (n > 6) { const q = checkerPos(i, 5); Kit.text(ctx, String(n), q.x, q.y + 1, 12, w === 1 ? "#000" : "#fff"); } if (w === 1 && srcs.has(i) && sel === null) { const q = checkerPos(i, Math.min(n, 6) - 1); ctx.strokeStyle = "rgba(255,225,77,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, R + 3, 0, 7); ctx.stroke(); } }
+            const bx = OX + 6 * PW + BAR / 2; for (let k = 0; k < s.bar[1]; k++) chk(bx, OY + BH / 2 + 30 + k * 10, 1, sel === -9); for (let k = 0; k < s.bar[2]; k++) chk(bx, OY + BH / 2 - 30 - k * 10, 2, false);
+            for (let k = 0; k < s.off[1]; k++) { ctx.fillStyle = "#e8e2d0"; ctx.fillRect(TRAY + 4, OY + BH - 8 - k * 9, W - TRAY - 12, 7); } for (let k = 0; k < s.off[2]; k++) { ctx.fillStyle = "#333"; ctx.fillRect(TRAY + 4, OY + 2 + k * 9, W - TRAY - 12, 7); }
+            if (lastHit && lastHit.a > 0) { const q = checkerPos(lastHit.i, 0); ctx.strokeStyle = `rgba(255,80,80,${lastHit.a})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(q.x, q.y, R + 6, 0, 7); ctx.stroke(); }
+            const dy = OY + BH / 2; dice.forEach((v, k) => die(OX + (turn === 1 ? 9 * PW + BAR : 3 * PW) + (k - (dice.length - 1) / 2) * 34, dy, 28, rollAnim > 0 ? 1 + ((Math.random() * 6) | 0) : v, { color: turn === 1 ? "#fff" : "#333" }));
+            if (phase === "roll" && turn === 1) { ctx.fillStyle = "#3a6ad0"; Kit.rr(ctx, ROLL.x, ROLL.y, ROLL.w, ROLL.h, 10); ctx.fill(); Kit.text(ctx, TT("🎲 Roll", "🎲 הטלה"), W / 2, ROLL.y + ROLL.h / 2 + 1, 17, "#fff"); }
+            Kit.text(ctx, turn === 1 ? (phase === "roll" ? TT("Your turn: roll the dice", "התור שלכם: הטילו את הקוביות") : TT("Tap a checker, then a green point", "הקישו על אסימון ואז על משולש ירוק")) : turn === 2 ? TT("CPU's turn…", "תור המחשב…") : "", W / 2, 22, 15, "#ffe14d");
+            Kit.text(ctx, `${TT("Pips", "צעדים")}: ⚪ ${pip(s, 1)} · ⚫ ${pip(s, 2)}   ${TT("Off", "בחוץ")}: ⚪ ${s.off[1]} · ⚫ ${s.off[2]}`, W / 2, 46, 13, "#cba");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.75)"; ctx.fillRect(0, OY + BH / 2 - 26, W, 50); Kit.text(ctx, msg.s, W / 2, OY + BH / 2, 17, msg.c); ctx.globalAlpha = 1; }
+        }
+        function hitTest(q) { if (q.x >= TRAY) return 99; const bx = OX + 6 * PW; if (q.x >= bx && q.x < bx + BAR) return -9; if (q.y < OY || q.y > OY + BH) return null; let k = q.x < bx ? Math.floor((q.x - OX) / PW) : 6 + Math.floor((q.x - bx - BAR) / PW); if (k < 0 || k > 11) return null; return q.y < OY + BH / 2 ? 12 + k : 11 - k; }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 1) return; const q = Kit.point(cv, e); if (phase === "roll") { if (q.x > ROLL.x && q.x < ROLL.x + ROLL.w && q.y > ROLL.y - 10 && q.y < ROLL.y + ROLL.h + 10) playerRoll(); return; } if (phase !== "move") return; const h = hitTest(q); if (h === null) return; const firsts = legalFirsts(); if (sel !== null) { const ms = firsts.filter((m) => m[0] === sel && m[1] === h).sort((a, b) => a[2] - b[2]); if (ms.length) { sel = null; doMove(1, ms[0]); return; } } if (firsts.some((m) => m[0] === h)) { sel = h; beep(700, 0.02); const only = [...new Set(firsts.filter((m) => m[0] === h).map((m) => m[1]))]; if (only.length === 1 && only[0] === 99) { sel = null; doMove(1, firsts.filter((m) => m[0] === h && m[1] === 99).sort((a, b) => a[2] - b[2])[0]); } } else sel = null; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.bg = { get s() { return { state, turn, phase, off: s.off.slice(1), pip: [pip(s, 1), pip(s, 2)], n: s.p.reduce((a, v) => a + Math.abs(v), 0) + s.bar[1] + s.bar[2] + s.off[1] + s.off[2] }; }, auto() { speed = 10; if (turn !== 1) return; if (phase === "roll") return playerRoll(); if (phase === "move" && plan.length) doMove(1, plan[(Math.random() * plan.length) | 0].mv[0]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Backgammon</h2><p>Backgammon is one of the oldest board games in the world. Its ancestors were played in ancient Mesopotamia and Persia thousands of years ago, and the Romans played a close relative called Tabula. In Israel and much of the Middle East it's called shesh besh, from the Persian word for 'six' and the Turkish word for 'five'. It mixes luck and skill: you can't control the dice, but good players win far more often because they know which risks are worth taking.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Roll button</td><td>Roll the dice</td></tr><tr><td>Tap a checker, then a point</td><td>Move it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Two or more checkers on a point make it safe: the CPU can't land there.</li><li>Try not to leave single checkers (blots) where the CPU can hit them.</li><li>Six points in a row form a 'prime' that the CPU's checkers can't jump past.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Backgammon</h3><p>The pip count at the top tells you who is ahead in the race. Each pip is one step a checker still needs to travel. If you're far ahead, play safe and just race home. If you're behind, look for chances to hit.</p><p>The most valuable points to build early are your 5-point and your 7-point (the one next to the bar on your side). Rolls like 3-1 and 6-1 make them in one move.</p><p>When you have to leave a blot, put it where the fewest dice rolls can hit it. A checker 7 or more points away from the enemy can only be hit by combinations, not by a single die.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/DiceFive/dicefive">Dice Five</a><a href="/Checkers/checkers">Checkers</a><a href="/ChineseCheckers/chinesecheckers">Chinese Checkers</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Hare and Hounds: the classic French military strategy game, free online. Move three hounds forward or sideways to trap the computer&#x27;s hare before it slips past them.">
+    <title>Hare and Hounds · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Hare and <span>Hounds</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Hare and Hounds</h2>
+                <p id="startText">You are the three hounds 🐕 and the CPU is the hare 🐇. Each turn, move one hound one step along a line to an empty point. Hounds can move right, up, down or diagonally forward, but never to the left. The hare can move in any direction. You win by trapping the hare so it can't move. The hare wins if it gets to the left of all your hounds, or if your hounds make ten sideways moves in a row. Three games!</p>
+                <button class="btn" id="startBtn">🐕 Start the hunt</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Hunt over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Hunt again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a hound, then a green point. Hounds can't move left. Watch the sideways counter!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Hare and Hounds: you are the three hounds. Corner the hare so it can't move, but hounds can never go backwards!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "harehoundsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const P = [[0, 1], [0, 2], [0, 3], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 1], [2, 2], [2, 3]], idx = (r, c) => P.findIndex((p) => p[0] === r && p[1] === c);
+        const E = []; const add = (a, b) => E.push([idx(...a), idx(...b)]); for (const [r, c] of P) { if (idx(r, c + 1) >= 0) add([r, c], [r, c + 1]); if (idx(r + 1, c) >= 0) add([r, c], [r + 1, c]); } for (const [a, b] of [[[1, 0], [0, 1]], [[1, 0], [2, 1]], [[0, 1], [1, 2]], [[2, 1], [1, 2]], [[1, 2], [0, 3]], [[1, 2], [2, 3]], [[0, 3], [1, 4]], [[2, 3], [1, 4]]]) add(a, b);
+        const NB = P.map((_, i) => E.filter((e) => e.includes(i)).map((e) => (e[0] === i ? e[1] : e[0])));
+        const SX = 86, SY = 110, OX = (W - 4 * SX) / 2, OY = 140, px = (i) => OX + P[i][1] * SX, py = (i) => OY + P[i][0] * SY;
+        let state = "ready", hounds, hare, turn = 1, sel = null, stall = 0, wins = 0, games = 0, msg = null, t = 0, cpuT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const houndMoves = (h, hr) => { const o = []; h.forEach((p, k) => { for (const n of NB[p]) if (P[n][1] >= P[p][1] && n !== hr && !h.includes(n)) o.push([k, n]); }); return o; };
+        const hareMoves = (h, hr) => NB[hr].filter((n) => !h.includes(n));
+        const escaped = (h, hr) => P[hr][1] < Math.min(...h.map((p) => P[p][1]));
+        const memo = new Map();
+        function hareVal(h, hr, st, d) { if (escaped(h, hr) || st >= 10) return 1; const ms = hareMoves(h, hr); if (!ms.length) return -1; if (!d) return 0; const key = [...h].sort().join(",") + "|" + hr + "|" + st + "|" + d; if (memo.has(key)) return memo.get(key); let best = -2; for (const m of ms) { let worst = 2; const hm = houndMoves(h, m); if (!hm.length) worst = 1; for (const [k, n] of hm) { const nh = h.slice(); nh[k] = n; const vert = P[n][1] === P[h[k]][1]; worst = Math.min(worst, hareVal(nh, m, vert ? st + 1 : 0, d - 1)); if (worst === -1) break; } best = Math.max(best, worst); if (best === 1) break; } memo.set(key, best); return best; }
+        function cpu() { const ms = hareMoves(hounds, hare); if (!ms.length) return; let best = ms[0], bv = -3; for (const m of ms.sort(() => Math.random() - 0.5)) { let worst = 2; const hm = houndMoves(hounds, m); if (!hm.length) worst = 1; for (const [k, n] of hm) { const nh = hounds.slice(); nh[k] = n; worst = Math.min(worst, hareVal(nh, m, P[n][1] === P[hounds[k]][1] ? stall + 1 : 0, 7)); } const v = worst + Math.random() * 0.1 - P[m][1] * 0.01; if (v > bv) { bv = v; best = m; } } hare = best; beep(380, 0.05, "triangle", 0.04); check(); if (turn) turn = 1; }
+        function check() { if (!hareMoves(hounds, hare).length) return finish(1, TT("The hare is trapped!", "הארנבת לכודה!")); if (escaped(hounds, hare)) return finish(2, TT("The hare slipped past!", "הארנבת חמקה!")); if (stall >= 10) return finish(2, TT("Ten sideways moves in a row: the hare wins!", "עשר תזוזות הצידה ברצף: הארנבת מנצחת!")); }
+        function finish(w, why) { games++; if (w === 1) wins++; Kit.stat("score", wins * 100); msg = { s: why, c: w === 1 ? "#7cff9a" : "#ffb0a0", a: 3 }; w === 1 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.4, "sine", 0.04); turn = 0; setTimeout(() => { if (state !== "play") return; if (games >= 3) { state = "over"; Kit.save(wins * 100); Kit.setBest(BEST, wins * 100); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Hare caught", "הארנבת נתפסה")} ${wins}/3 · ${wins * 100}`; Kit.show("over"); } else newGame(); }, 2800); }
+        function newGame() { hounds = [idx(1, 0), idx(0, 1), idx(2, 1)]; hare = idx(1, 4); turn = 1; sel = null; stall = 0; memo.clear(); }
+        function start() { wins = 0; games = 0; newGame(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function update(dt) { if (msg) msg.a -= dt * 0.5; if (state !== "play" || turn !== 2) return; cpuT -= dt; if (cpuT <= 0) cpu(); }
+        function draw() {
+            ctx.fillStyle = "#1e2a1a"; ctx.fillRect(0, 0, W, H); if (!hounds) newGame();
+            ctx.strokeStyle = "#8aa86a"; ctx.lineWidth = 4; for (const [a, b] of E) { ctx.beginPath(); ctx.moveTo(px(a), py(a)); ctx.lineTo(px(b), py(b)); ctx.stroke(); }
+            const tg = turn === 1 && sel !== null ? houndMoves(hounds, hare).filter((m) => m[0] === sel).map((m) => m[1]) : [];
+            P.forEach((_, i) => { ctx.fillStyle = tg.includes(i) ? "#7cff9a" : "#3a4a2a"; ctx.beginPath(); ctx.arc(px(i), py(i), 26, 0, 7); ctx.fill(); ctx.strokeStyle = "#8aa86a"; ctx.lineWidth = 3; ctx.stroke(); });
+            hounds.forEach((p, k) => { Kit.text(ctx, "🐕", px(p), py(p) + 2, 38); if (k === sel) { ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(px(p), py(p), 28, 0, 7); ctx.stroke(); } }); Kit.text(ctx, "🐇", px(hare), py(hare) + 2, 38);
+            Kit.text(ctx, turn === 1 ? TT("Your turn: move a hound (never to the left)", "התור שלכם: הזיזו כלב (אף פעם לא שמאלה)") : turn === 2 ? TT("The hare is thinking…", "הארנבת חושבת…") : "", W / 2, 40, 15, turn === 1 ? "#ffe14d" : "#bcd");
+            Kit.text(ctx, `${TT("Sideways moves in a row", "תזוזות הצידה ברצף")}: ${stall}/10`, W / 2, OY + 2 * SY + 70, 14, stall >= 7 ? "#ff8a8a" : "#bcd"); Kit.text(ctx, `${TT("Game", "משחק")} ${Math.min(3, games + 1)}/3 · ${TT("caught", "נתפסה")} ${wins}`, W / 2, H - 16, 13, "#9ab");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(0, OY + SY - 26, W, 50); Kit.text(ctx, msg.s, W / 2, OY + SY, 17, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 1) return; const q = Kit.point(cv, e); const i = P.findIndex((_, k) => Math.hypot(q.x - px(k), q.y - py(k)) < 30); if (i < 0) return; const k = hounds.indexOf(i); if (k >= 0) { sel = k; beep(700, 0.02); return; } if (sel === null) return; const m = houndMoves(hounds, hare).find((m) => m[0] === sel && m[1] === i); if (!m) return; stall = P[i][1] === P[hounds[sel]][1] ? stall + 1 : 0; hounds[sel] = i; sel = null; beep(560, 0.05, "triangle", 0.04); check(); if (turn === 1) { turn = 2; cpuT = 0.7; } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.hh = { get s() { return { state, games, wins, turn, stall }; }, auto() { if (turn !== 1) return; const ms = houndMoves(hounds, hare); if (!ms.length) return; const [k, n] = ms[Math.floor(Math.random() * ms.length)]; stall = P[n][1] === P[hounds[k]][1] ? stall + 1 : 0; hounds[k] = n; check(); if (turn === 1) { turn = 2; cpuT = 0.3; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Hare and Hounds</h2><p>Hare and Hounds is a strategy game that was popular among French army officers in the 1800s, and it's sometimes called the French Military Game. The board has just eleven points. The three hounds start on the left and the hare on the right. The hounds have a big limitation: they can never move backwards, so every forward step is a commitment. The hare can go anywhere, and it's trying to slip around the hounds. Mathematicians have shown that the hounds can always win with perfect play, but it takes careful teamwork.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a hound, then a point</td><td>Move it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Keep your hounds in a wall across the board so the hare can't slip past.</li><li>Move forward together: a hound that runs ahead leaves a gap behind it.</li><li>Don't waste moves going up and down: ten in a row and the hare wins.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Hare and Hounds</h3><p>The key idea is the 'wall': if your three hounds cover the top, middle and bottom rows, the hare can't get past. Advance the wall one step at a time.</p><p>The middle point of the board connects to eight other points, more than any other. Controlling it is very powerful for the hounds.</p><p>This kind of game, where one side has more pieces but less freedom and the other has one free piece, is called a 'hunt game'. Fox and Geese is another famous example.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FoxGeese/foxgeese">Fox and Geese</a><a href="/NineMensMorris/morris">Nine Men&#x27;s Morris</a><a href="/Checkers/checkers">Checkers</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

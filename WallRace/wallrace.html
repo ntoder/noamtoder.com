@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Wall Race: a Quoridor-style wall maze game, free online against the computer. Move your pawn or place walls to lengthen the CPU&#x27;s path, and be first to reach the other side.">
+    <title>Wall Race · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Wall <span>Race</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Wall Race</h2>
+                <p id="startText">Your blue pawn starts at the bottom and must reach the top row. The CPU's red pawn is racing to the bottom row. On your turn, either move your pawn one square (the green squares), or place one of your 10 walls. To place a wall, tap a gap between squares, then tap it again to confirm. Walls block two squares and make the path longer, but you are never allowed to block a pawn's last way through. If the pawns meet face to face, you can jump over.</p>
+                <button class="btn" id="startBtn">🔵 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Race over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a green square to move. Tap a gap between squares to preview a wall, and tap again to place it.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Wall Race (Quoridor-style): race your pawn to the far side, and drop walls to make the CPU's path longer. You can never block it completely.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "wallraceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 9, C = 42, G = 8, ST = C + G, OX = (W - (N * C + (N - 1) * G)) / 2, OY = 96;
+        let state = "ready", me, cpu, walls, left, turn = 1, ghost = null, msg = null, t = 0, cpuT = 0, nMoves = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const key = (r, c, o) => r + "," + c + "," + o;
+        function blocked(W_, r, c, r2, c2) { if (r2 !== r) { const rr = Math.min(r, r2); return W_.has(key(rr, c, "h")) || W_.has(key(rr, c - 1, "h")); } const cc = Math.min(c, c2); return W_.has(key(r, cc, "v")) || W_.has(key(r - 1, cc, "v")); }
+        const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], inb = (r, c) => r >= 0 && c >= 0 && r < N && c < N;
+        function dist(W_, p, goal) { const seen = new Set([p[0] * N + p[1]]); let q = [p], d = 0; while (q.length) { const nq = []; for (const [r, c] of q) { if (r === goal) return d; for (const [dr, dc] of DIRS) { const nr = r + dr, nc = c + dc; if (!inb(nr, nc) || blocked(W_, r, c, nr, nc) || seen.has(nr * N + nc)) continue; seen.add(nr * N + nc); nq.push([nr, nc]); } } q = nq; d++; } return Infinity; }
+        function pawnMoves(p, o) { const out = []; const [r, c] = p; for (const [dr, dc] of DIRS) { const nr = r + dr, nc = c + dc; if (!inb(nr, nc) || blocked(walls, r, c, nr, nc)) continue; if (nr === o[0] && nc === o[1]) { const jr = nr + dr, jc = nc + dc; if (inb(jr, jc) && !blocked(walls, nr, nc, jr, jc)) out.push([jr, jc]); else for (const [sr, sc] of dr ? [[0, 1], [0, -1]] : [[1, 0], [-1, 0]]) { const ar = nr + sr, ac = nc + sc; if (inb(ar, ac) && !blocked(walls, nr, nc, ar, ac)) out.push([ar, ac]); } } else out.push([nr, nc]); } return out; }
+        function wallOk(r, c, o) { if (r < 0 || c < 0 || r > 7 || c > 7) return false; if (walls.has(key(r, c, "h")) || walls.has(key(r, c, "v"))) return false; if (o === "h" && (walls.has(key(r, c - 1, "h")) || walls.has(key(r, c + 1, "h")))) return false; if (o === "v" && (walls.has(key(r - 1, c, "v")) || walls.has(key(r + 1, c, "v")))) return false; walls.add(key(r, c, o)); const ok = dist(walls, me, 0) < Infinity && dist(walls, cpu, 8) < Infinity; walls.delete(key(r, c, o)); return ok; }
+        function placeWall(r, c, o, who) { walls.add(key(r, c, o)); left[who]--; beep(260, 0.1, "square", 0.04); endTurn(who); }
+        function movePawn(p, who) { if (who === 1) me = p; else cpu = p; beep(who === 1 ? 620 : 440, 0.05, "triangle", 0.04); endTurn(who); }
+        function endTurn(who) { nMoves++; ghost = null; if (me[0] === 0) return finish(1); if (cpu[0] === 8) return finish(2); turn = who === 1 ? 2 : 1; cpuT = 0.7; }
+        function finish(w) { turn = 0; const sc = w === 1 ? 300 + dist(walls, cpu, 8) * 20 + left[1] * 10 : Math.max(0, 8 - dist(walls, me, 0)) * 15; Kit.stat("score", sc); msg = { s: w === 1 ? TT("You crossed the board! 🏆", "חציתם את הלוח! 🏆") : TT("The CPU got there first.", "המחשב הגיע ראשון."), c: w === 1 ? "#7cff9a" : "#ffb0a0", a: 3 }; w === 1 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.4, "sine", 0.04); setTimeout(() => { if (state !== "play") return; state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }, 2200); }
+        function ai(who) { const P = who === 2 ? cpu : me, O = who === 2 ? me : cpu, gp = who === 2 ? 8 : 0, go = who === 2 ? 0 : 8; const myD = dist(walls, P, gp), opD = dist(walls, O, go); if (left[who] > 0 && (opD <= myD + 1 || opD <= 3) && Math.random() < 0.85) { let best = null, bv = 0; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) for (const o of ["h", "v"]) { if (!wallOk(r, c, o)) continue; walls.add(key(r, c, o)); const g = dist(walls, O, go) - opD - (dist(walls, P, gp) - myD) * 1.2 + Math.random() * 0.4; walls.delete(key(r, c, o)); if (g > bv) { bv = g; best = [r, c, o]; } } if (best && bv >= (opD < myD ? 1 : 1.8)) return placeWall(...best, who); } const ms = pawnMoves(P, O); let bm = ms[0], bd = 1e9; for (const m of ms) { const d = dist(walls, m, gp) + Math.random() * 0.1; if (d < bd) { bd = d; bm = m; } } movePawn(bm, who); }
+        function start() { me = [8, 4]; cpu = [0, 4]; walls = new Set(); left = [0, 10, 10]; turn = 1; ghost = null; nMoves = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function update(dt) { if (msg) msg.a -= dt * 0.5; if (state !== "play" || turn !== 2) return; cpuT -= dt; if (cpuT <= 0) ai(2); }
+        const cx = (c) => OX + c * ST, cy = (r) => OY + r * ST;
+        function drawWall(r, c, o, col) { ctx.fillStyle = col; if (o === "h") Kit.rr(ctx, cx(c), cy(r) + C, 2 * C + G, G, 3); else Kit.rr(ctx, cx(c) + C, cy(r), G, 2 * C + G, 3); ctx.fill(); }
+        function draw() {
+            ctx.fillStyle = "#20182a"; ctx.fillRect(0, 0, W, H); if (!me) { me = [8, 4]; cpu = [0, 4]; walls = new Set(); left = [0, 10, 10]; }
+            const tg = turn === 1 ? pawnMoves(me, cpu) : [];
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { ctx.fillStyle = tg.some((m) => m[0] === r && m[1] === c) ? "#3f8a5a" : r === 0 ? "#3a3a6a" : r === 8 ? "#6a3a3a" : "#3d3350"; Kit.rr(ctx, cx(c), cy(r), C, C, 5); ctx.fill(); }
+            for (const k of walls) { const [r, c, o] = k.split(","); drawWall(+r, +c, o, "#e8b04a"); }
+            if (ghost) drawWall(ghost[0], ghost[1], ghost[2], "rgba(255,225,77,.55)");
+            const pawn = (p, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx(p[1]) + C / 2, cy(p[0]) + C / 2, 15, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); };
+            pawn(me, "#3d8bff"); pawn(cpu, "#e8463a");
+            Kit.text(ctx, turn === 1 ? (ghost ? TT("Tap the wall again to place it", "הקישו שוב על הקיר כדי להניח אותו") : TT("Move (green) or tap a gap to place a wall", "זוזו (ירוק) או הקישו על רווח כדי להניח קיר")) : turn === 2 ? TT("CPU is thinking…", "המחשב חושב…") : "", W / 2, 24, 14, "#ffe14d");
+            Kit.text(ctx, `🔴 ${TT("walls", "קירות")}: ${left[2]}  ·  ${TT("steps to goal", "צעדים למטרה")}: ${dist(walls, cpu, 8)}`, W / 2, 62, 13, "#ffb0a0");
+            Kit.text(ctx, `🔵 ${TT("walls", "קירות")}: ${left[1]}  ·  ${TT("steps to goal", "צעדים למטרה")}: ${dist(walls, me, 0)}`, W / 2, cy(8) + C + 26, 13, "#a8c8ff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillRect(0, cy(4) - 6, W, 50); Kit.text(ctx, msg.s, W / 2, cy(4) + 19, 17, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 1) return; const q = Kit.point(cv, e), fx = (q.x - OX) / ST, fy = (q.y - OY) / ST; const c = Math.floor(fx), r = Math.floor(fy), ix = fx - c, iy = fy - r, gapX = ix * ST > C - 8, gapY = iy * ST > C - 8;
+            if (!gapX && !gapY) { const m = pawnMoves(me, cpu).find((m) => m[0] === r && m[1] === c); if (m) movePawn(m, 1); ghost = null; return; }
+            if (!left[1]) { beep(150, 0.08); return; } let w; if (gapY && !gapX) w = [r, ix < 0.5 ? c - 1 : c, "h"]; else if (gapX && !gapY) w = [iy < 0.5 ? r - 1 : r, c, "v"]; else w = [r, c, ghost && ghost[0] === r && ghost[1] === c && ghost[2] === "h" ? "v" : "h"];
+            w[0] = Math.max(0, Math.min(7, w[0])); w[1] = Math.max(0, Math.min(7, w[1]));
+            if (ghost && ghost.join() === w.join()) { placeWall(...w, 1); return; } if (wallOk(...w)) { ghost = w; beep(800, 0.02); } else { ghost = null; beep(150, 0.08); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.qd = { get s() { return { state, turn, nMoves, walls: walls.size, me: dist(walls, me, 0), cpu: dist(walls, cpu, 8) }; }, auto() { if (turn === 1) ai(1); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Wall Race</h2><p>Wall Race is based on Quoridor, a board game designed by Mirko Marchesi and published in 1997, and it quickly won awards, including the Mensa Select prize. It's a race and a maze at the same time: every wall you place changes the maze for both players. The counters above and below the board show how many steps each pawn needs right now, which is exactly what good players think about on every turn. In this version, the two-player game is played on the classic 9×9 board with 10 walls each.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a green square</td><td>Move your pawn</td></tr><tr><td>Tap a gap twice</td><td>Place a wall</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Don't spend your walls too early. They're strongest when the CPU is close to its goal.</li><li>The best wall adds lots of steps to the CPU's path and none to yours.</li><li>Watch the 'steps to goal' numbers: whoever has fewer steps is winning the race.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Wall Race</h3><p>Count steps! The numbers above and below the board are the length of each pawn's shortest path. If yours is shorter and it's your move, you're usually ahead.</p><p>Walls work best in pairs or in an L shape, forcing the CPU to walk all the way around. A single wall in the open only adds a couple of steps.</p><p>Leave yourself a clear lane. If the CPU walls you in, it can force you on a long detour, so keep a path that is hard to block.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Maze/maze">Maze Escape</a><a href="/Dodgem/dodgem">Dodgem</a><a href="/ChineseCheckers/chinesecheckers">Chinese Checkers</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

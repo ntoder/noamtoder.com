@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Mini Go: play the ancient board game Go (Weiqi, Baduk) on a beginner-friendly 9×9 board against the computer. Free online, with simple rules and area scoring.">
+    <title>Mini Go · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Mini <span>Go</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Mini Go</h2>
+                <p id="startText">You play black ⚫ and the CPU plays white ⚪. Take turns placing a stone on any empty crossing. A stone or group of touching stones is captured when the other player fills every empty point next to it. The goal is to surround as much of the board as you can. When neither of you has a useful move left, tap Pass. When both players pass in a row, the game ends. Your score is your stones on the board plus the empty points you surround. White gets 5.5 extra points (komi) because black plays first.</p>
+                <button class="btn" id="startBtn">⚫ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a crossing to place a stone. Tap Pass when you're done. Capture any enemy stones inside your area before passing!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Mini Go: the ancient game of surrounding territory, on a small 9×9 board against the computer.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "minigoBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 9, S = 46, OX = (W - (N - 1) * S) / 2, OY = 100, KOMI = 5.5;
+        const BTN = { x: W / 2 - 70, y: OY + (N - 1) * S + 40, w: 140, h: 40 };
+        let state = "ready", b, turn = 1, ko = -1, passes = 0, caps = [0, 0, 0], last = -1, msg = null, t = 0, cpuT = 0, moveN = 0, result = null;
+        Kit.stat("best", Kit.best(BEST));
+        const nb = (i) => { const r = (i / N) | 0, c = i % N, o = []; if (r) o.push(i - N); if (r < N - 1) o.push(i + N); if (c) o.push(i - 1); if (c < N - 1) o.push(i + 1); return o; };
+        const NB = Array.from({ length: N * N }, (_, i) => nb(i));
+        function group(B, i) { const col = B[i], st = [i], g = new Set([i]), libs = new Set(); while (st.length) { const x = st.pop(); for (const n of NB[x]) { if (B[n] === 0) libs.add(n); else if (B[n] === col && !g.has(n)) { g.add(n); st.push(n); } } } return { g, libs }; }
+        function play(B, i, col, koPt) { if (B[i] || i === koPt) return null; const nbB = B.slice(); nbB[i] = col; let cap = 0, capPt = -1; for (const n of NB[i]) if (nbB[n] === 3 - col) { const gr = group(nbB, n); if (!gr.libs.size) { for (const x of gr.g) { nbB[x] = 0; cap++; capPt = x; } } } const me = group(nbB, i); if (!me.libs.size) return null; const newKo = cap === 1 && me.g.size === 1 && me.libs.size === 1 ? capPt : -1; return { B: nbB, cap, ko: newKo, libs: me.libs.size, size: me.g.size }; }
+        function isEye(B, i, col) { return NB[i].every((n) => B[n] === col); }
+        function moveScore(i, col) { const r = play(b, i, col, ko); if (!r) return null; if (isEye(b, i, col) && !r.cap) return null; let s = r.cap * 12; for (const n of NB[i]) { if (b[n] === col) { const g = group(b, n); if (g.libs.size === 1) s += 10 * g.g.size; } if (b[n] === 3 - col) { const g = group(r.B, n); if (g.libs.size === 1) s += 5; s += 1; } } if (r.libs === 1) s -= 14 * r.size; else if (r.libs === 2) s -= 2; const rr = (i / N) | 0, cc = i % N, edge = Math.min(rr, cc, N - 1 - rr, N - 1 - cc); s += [-2, 1, 2.2, 1.6, 1.2][edge]; let near = 0; for (let j = 0; j < N * N; j++) if (b[j]) { const d = Math.abs(((j / N) | 0) - rr) + Math.abs((j % N) - cc); if (d <= 2) near += b[j] === col ? -0.5 : 1; } s += near * 0.4; return { s, r }; }
+        function bestFor(col, noise) { let best = null, bv = -1e9; for (let i = 0; i < N * N; i++) { const m = moveScore(i, col); if (!m) continue; const v = m.s + Math.random() * noise; if (v > bv) { bv = v; best = { i, r: m.r, s: m.s }; } } return best; }
+        function territory() { const own = Array(N * N).fill(0), seen = new Set(); const sc = [0, 0, 0]; for (let i = 0; i < N * N; i++) { if (b[i]) { sc[b[i]]++; own[i] = b[i]; continue; } if (seen.has(i)) continue; const st = [i], reg = [i], bord = new Set(); seen.add(i); while (st.length) { const x = st.pop(); for (const n of NB[x]) { if (b[n]) bord.add(b[n]); else if (!seen.has(n)) { seen.add(n); st.push(n); reg.push(n); } } } if (bord.size === 1) { const c = [...bord][0]; sc[c] += reg.length; reg.forEach((x) => (own[x] = c)); } } return { sc, own }; }
+        function place(i, col) { const r = play(b, i, col, ko); b = r.B; ko = r.ko; caps[col] += r.cap; last = i; passes = 0; moveN++; r.cap ? beep(300, 0.12, "square", 0.04) : beep(col === 1 ? 900 : 700, 0.04, "triangle", 0.05); turn = 3 - col; if (moveN >= 140) endGame(); }
+        function pass(col) { passes++; ko = -1; last = -1; msg = { s: col === 1 ? TT("You passed", "ויתרתם על התור") : TT("The CPU passes", "המחשב מוותר על התור"), c: "#ffe14d", a: 1.6 }; beep(400, 0.1, "sine", 0.04); turn = 3 - col; if (passes >= 2) endGame(); }
+        function endGame() { turn = 0; const { sc } = territory(); const black = sc[1], white = sc[2] + KOMI, diff = black - white; const win = diff > 0; const score = win ? 200 + Math.round(diff * 10) : 0; result = { black, white, win }; Kit.stat("score", score); msg = { s: win ? TT(`You win by ${diff}! 🏆`, `ניצחתם בהפרש ${diff}! 🏆`) : TT(`White wins by ${-diff}`, `הלבן ניצח בהפרש ${-diff}`), c: win ? "#7cff9a" : "#ffb0a0", a: 4 }; win ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.4, "sine", 0.04); setTimeout(() => { if (state !== "play") return; state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `⚫ ${black} · ⚪ ${white} (${TT("incl.", "כולל")} ${KOMI} komi)<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); }, 3000); }
+        function start() { b = Array(N * N).fill(0); turn = 1; ko = -1; passes = 0; caps = [0, 0, 0]; last = -1; moveN = 0; result = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function cpu() { const m = bestFor(2, 2.5); if (!m || (m.s < 0.5 && moveN > 40) || (passes && m.s < 3 && moveN > 50)) pass(2); else place(m.i, 2); }
+        function update(dt) { if (msg) msg.a -= dt * 0.5; if (state !== "play" || turn !== 2) return; cpuT -= dt; if (cpuT <= 0) { cpu(); cpuT = 0.6; } }
+        const X = (i) => OX + (i % N) * S, Y = (i) => OY + ((i / N) | 0) * S;
+        function draw() {
+            ctx.fillStyle = "#1a1612"; ctx.fillRect(0, 0, W, H); if (!b) b = Array(N * N).fill(0);
+            ctx.fillStyle = "#d9a85a"; Kit.rr(ctx, OX - 30, OY - 30, (N - 1) * S + 60, (N - 1) * S + 60, 10); ctx.fill();
+            ctx.strokeStyle = "#5a3e1a"; ctx.lineWidth = 1.5; for (let k = 0; k < N; k++) { ctx.beginPath(); ctx.moveTo(OX, OY + k * S); ctx.lineTo(OX + (N - 1) * S, OY + k * S); ctx.moveTo(OX + k * S, OY); ctx.lineTo(OX + k * S, OY + (N - 1) * S); ctx.stroke(); }
+            ctx.fillStyle = "#5a3e1a"; for (const i of [20, 24, 40, 56, 60]) { ctx.beginPath(); ctx.arc(X(i), Y(i), 4, 0, 7); ctx.fill(); }
+            const terr = result ? territory().own : null;
+            for (let i = 0; i < N * N; i++) { if (b[i]) { const g = ctx.createRadialGradient(X(i) - 6, Y(i) - 6, 2, X(i), Y(i), 21); if (b[i] === 1) { g.addColorStop(0, "#666"); g.addColorStop(1, "#0a0a0a"); } else { g.addColorStop(0, "#fff"); g.addColorStop(1, "#c8c8c0"); } ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X(i), Y(i), 21, 0, 7); ctx.fill(); if (i === last) { ctx.strokeStyle = b[i] === 1 ? "#fff" : "#000"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(i), Y(i), 8, 0, 7); ctx.stroke(); } } else if (terr && terr[i]) { ctx.fillStyle = terr[i] === 1 ? "#111" : "#fff"; ctx.fillRect(X(i) - 6, Y(i) - 6, 12, 12); } }
+            Kit.text(ctx, turn === 1 ? TT("Your move (black) ⚫", "התור שלכם (שחור) ⚫") : turn === 2 ? TT("White is thinking…", "הלבן חושב…") : "", W / 2, 26, 15, "#ffe14d");
+            Kit.text(ctx, `${TT("Captured", "נשבו")}: ⚫ ${caps[1]} · ⚪ ${caps[2]}`, W / 2, 50, 13, "#cba");
+            ctx.fillStyle = turn === 1 ? "#3a6ad0" : "#333"; Kit.rr(ctx, BTN.x, BTN.y, BTN.w, BTN.h, 10); ctx.fill(); Kit.text(ctx, TT("Pass", "ויתור על תור"), W / 2, BTN.y + BTN.h / 2 + 1, 16, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillRect(0, OY + 4 * S - 26, W, 50); Kit.text(ctx, msg.s, W / 2, OY + 4 * S, 17, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 1) return; const q = Kit.point(cv, e); if (q.x > BTN.x && q.x < BTN.x + BTN.w && q.y > BTN.y && q.y < BTN.y + BTN.h) { pass(1); cpuT = 0.6; return; } const c = Math.round((q.x - OX) / S), r = Math.round((q.y - OY) / S); if (r < 0 || c < 0 || r >= N || c >= N) return; const i = r * N + c; if (!play(b, i, 1, ko)) { beep(150, 0.08); return; } place(i, 1); cpuT = 0.6; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.go = { get s() { return { state, turn, moveN, passes, caps: caps.slice(1), result }; }, auto() { if (turn !== 1) return; const m = bestFor(1, 3); if (!m || m.s < 0.5 && moveN > 40) pass(1); else place(m.i, 1); cpuT = 0.1; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Mini Go</h2><p>Go is the oldest board game still played in its original form. It was invented in China more than 2,500 years ago, where it's called Weiqi, and it's known as Baduk in Korea. The rules fit on a postcard, but the game is so deep that computers couldn't beat top professionals until the program AlphaGo did it in 2016. Professionals play on a big 19×19 board, but beginners usually start on 9×9, which takes just a few minutes and teaches all the same ideas.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a crossing</td><td>Place a stone</td></tr><tr><td>Pass button</td><td>Skip your turn</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Corners are easiest to surround, then edges, then the middle.</li><li>A group with only one empty point next to it is in 'atari': save it or it'll be captured!</li><li>Groups with two separate holes inside them (two 'eyes') can never be captured.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Mini Go</h3><p>Start in the corners, on the points marked with dots. Corners need the fewest stones to enclose territory.</p><p>Count liberties: every empty point touching a group is a liberty. When a group has one liberty left, it's in danger. Add stones to give it more liberties, or attack the enemy group first.</p><p>Scoring here is 'area scoring': each player gets one point for every stone on the board and one for every empty point that only their stones surround. Capture dead stones before passing so they don't count for the other side.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FiveInARow/fiveinarow">Five in a Row</a><a href="/Reversi/reversi">Reversi</a><a href="/Pentago/pentago">Pentago</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

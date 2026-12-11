@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Dodgem: Colin Vout&#x27;s classic little strategy game, free online. Move your cars forward or sideways, block the CPU&#x27;s cars, and be the first to drive all three off the board.">
+    <title>Dodgem · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Dod<span>gem</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Dodgem</h2>
+                <p id="startText">You have three blue cars on the left and the CPU has three red cars at the bottom. Your cars can move one square right, up or down, and leave the board off the right-hand edge. Red cars move up, left or right, and leave off the top. Nobody can move backwards or onto another car. The first player to get all their cars off the board wins. But careful: if your move leaves the CPU with no legal move at all, you lose!</p>
+                <button class="btn" id="startBtn">🚙 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Match over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap one of your blue cars, then a green square. Driving off the right edge takes that car home.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Dodgem: race your three cars off the far side of the board before the CPU gets its cars off the top. You can't go backwards!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "dodgemBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 4, S = 92, OX = (W - N * S) / 2 - 20, OY = 120;
+        let state = "ready", blue, red, turn = 1, sel = null, wins = 0, games = 0, msg = null, t = 0, cpuT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const occ = (B, R, r, c) => B.some((p) => p && p[0] === r && p[1] === c) || R.some((p) => p && p[0] === r && p[1] === c);
+        function moves(B, R, who) { const o = [], mine = who === 1 ? B : R; mine.forEach((p, i) => { if (!p) return; const [r, c] = p, dirs = who === 1 ? [[0, 1], [-1, 0], [1, 0]] : [[-1, 0], [0, -1], [0, 1]]; for (const [dr, dc] of dirs) { const nr = r + dr, nc = c + dc; if (who === 1 && dc === 1 && nc === N) o.push([i, null]); else if (who === 2 && dr === -1 && nr < 0) o.push([i, null]); else if (nr >= 0 && nc >= 0 && nr < N && nc < N && !occ(B, R, nr, nc)) o.push([i, [nr, nc]]); } }); return o; }
+        function apply(B, R, m, who) { const nb = B.map((p) => p && [...p]), nr = R.map((p) => p && [...p]); (who === 1 ? nb : nr)[m[0]] = m[1]; return [nb, nr]; }
+        const done = (A) => A.every((p) => !p);
+        function evalS(B, R) { let s = 0; for (const p of B) s += p ? N - p[1] : 0; for (const p of R) s -= p ? p[0] + 1 : 0; return s; }
+        function search(B, R, who, d, a, bb) { if (done(B)) return -1000 - d; if (done(R)) return 1000 + d; const ms = moves(B, R, who); if (!ms.length) return who === 2 ? 900 : -900; if (!d) return evalS(B, R); if (who === 2) { let v = -1e9; for (const m of ms) { const [nb, nr] = apply(B, R, m, 2); if (!done(nr) && !moves(nb, nr, 1).length) { v = Math.max(v, -800); continue; } v = Math.max(v, search(nb, nr, 1, d - 1, a, bb)); a = Math.max(a, v); if (a >= bb) break; } return v; } let v = 1e9; for (const m of ms) { const [nb, nr] = apply(B, R, m, 1); if (!done(nb) && !moves(nb, nr, 2).length) { v = Math.min(v, 800); continue; } v = Math.min(v, search(nb, nr, 2, d - 1, a, bb)); bb = Math.min(bb, v); if (a >= bb) break; } return v; }
+        function newGame() { blue = [[0, 0], [1, 0], [2, 0]]; red = [[3, 1], [3, 2], [3, 3]]; turn = games % 2 === 0 ? 1 : 2; sel = null; cpuT = 0.9; }
+        function start() { wins = 0; games = 0; newGame(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function finish(w, why) { games++; if (w === 1) wins++; Kit.stat("score", wins * 100); msg = { s: (w === 1 ? TT("You win! 🏆", "ניצחתם! 🏆") : TT("The CPU wins.", "המחשב ניצח.")) + (why ? ` ${why}` : ""), c: w === 1 ? "#7cff9a" : "#ffb0a0", a: 3 }; w === 1 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.4, "sine", 0.04); turn = 0; setTimeout(() => { if (state !== "play") return; if (games >= 3) { state = "over"; Kit.save(wins * 100); Kit.setBest(BEST, wins * 100); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("You won", "ניצחתם ב-")} ${wins}/3 · ${wins * 100}`; Kit.show("over"); } else newGame(); }, 2800); }
+        function play(m, who) { [blue, red] = apply(blue, red, m, who); beep(m[1] ? (who === 1 ? 560 : 380) : 900, 0.06, "triangle", 0.04); if (done(blue)) return finish(1); if (done(red)) return finish(2); const opp = 3 - who; if (!moves(blue, red, opp).length) return finish(opp, TT("(blocking every move loses!)", "(חסימת כל המהלכים מפסידה!)")); turn = opp; if (turn === 2) cpuT = 0.8; }
+        function cpu() { const ms = moves(blue, red, 2).sort(() => Math.random() - 0.5); let best = ms[0], bv = -1e9; for (const m of ms) { const [nb, nr] = apply(blue, red, m, 2); let v; if (done(nr)) v = 5000; else if (!moves(nb, nr, 1).length) v = -5000; else v = search(nb, nr, 1, 6, -1e9, 1e9); if (v > bv) { bv = v; best = m; } } play(best, 2); }
+        function update(dt) { if (msg) msg.a -= dt * 0.5; if (state !== "play" || turn !== 2) return; cpuT -= dt; if (cpuT <= 0) cpu(); }
+        function car(x, y, who, hi) { ctx.save(); ctx.translate(x, y); if (who === 1) ctx.rotate(Math.PI / 2); ctx.fillStyle = who === 1 ? "#3d8bff" : "#e8463a"; Kit.rr(ctx, -22, -32, 44, 64, 12); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.75)"; Kit.rr(ctx, -15, -22, 30, 16, 5); ctx.fill(); ctx.fillStyle = "#222"; for (const [a, b] of [[-24, -18], [18, -18], [-24, 10], [18, 10]]) ctx.fillRect(a, b, 6, 12); if (hi) { ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 4; Kit.rr(ctx, -24, -34, 48, 68, 13); ctx.stroke(); } ctx.restore(); }
+        function draw() {
+            ctx.fillStyle = "#1a1e2a"; ctx.fillRect(0, 0, W, H); if (!blue) newGame();
+            ctx.fillStyle = "rgba(61,139,255,.15)"; ctx.fillRect(OX + N * S, OY, 60, N * S); Kit.text(ctx, "🏁", OX + N * S + 30, OY + N * S / 2, 28); Kit.text(ctx, TT("blue exit", "יציאה כחולה"), OX + N * S + 30, OY + N * S / 2 + 30, 11, "#7ab0ff");
+            ctx.fillStyle = "rgba(232,70,58,.15)"; ctx.fillRect(OX, OY - 60, N * S, 60); Kit.text(ctx, TT("🏁 red exit", "🏁 יציאה אדומה"), OX + N * S / 2, OY - 30, 14, "#ff9a8a");
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { ctx.fillStyle = (r + c) % 2 ? "#3a4050" : "#454b5c"; ctx.fillRect(OX + c * S, OY + r * S, S, S); }
+            const tg = turn === 1 && sel !== null ? moves(blue, red, 1).filter((m) => m[0] === sel) : []; for (const m of tg) { if (m[1]) { ctx.fillStyle = "rgba(124,255,154,.3)"; ctx.fillRect(OX + m[1][1] * S + 4, OY + m[1][0] * S + 4, S - 8, S - 8); } else { ctx.fillStyle = "rgba(124,255,154,.4)"; ctx.fillRect(OX + N * S + 4, OY + blue[sel][0] * S + 4, 52, S - 8); } }
+            blue.forEach((p, i) => p && car(OX + p[1] * S + S / 2, OY + p[0] * S + S / 2, 1, i === sel)); red.forEach((p) => p && car(OX + p[1] * S + S / 2, OY + p[0] * S + S / 2, 2, false));
+            Kit.text(ctx, turn === 1 ? TT("Your turn: tap a blue car, then where to move", "התור שלכם: הקישו על מכונית כחולה ואז לאן לזוז") : turn === 2 ? TT("CPU is thinking…", "המחשב חושב…") : "", W / 2, 26, 15, turn === 1 ? "#ffe14d" : "#9ab");
+            Kit.text(ctx, `🚙 ${blue.filter(Boolean).length} ${TT("left", "נשארו")} · 🚗 ${red.filter(Boolean).length} ${TT("left", "נשארו")}`, W / 2, OY + N * S + 30, 15, "#cde"); Kit.text(ctx, `${TT("Game", "משחק")} ${Math.min(3, games + 1)}/3 · ${TT("wins", "ניצחונות")} ${wins}`, W / 2, H - 16, 13, "#8ab");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(0, OY + N * S / 2 - 26, W, 50); Kit.text(ctx, msg.s, W / 2, OY + N * S / 2, 17, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 1) return; const q = Kit.point(cv, e), c = Math.floor((q.x - OX) / S), r = Math.floor((q.y - OY) / S); const i = blue.findIndex((p) => p && p[0] === r && p[1] === c); if (i >= 0) { sel = i; beep(700, 0.02); return; } if (sel === null) return; const ms = moves(blue, red, 1).filter((m) => m[0] === sel); const m = ms.find((m) => (m[1] ? m[1][0] === r && m[1][1] === c : c >= N && r === blue[sel][0])); if (m) { sel = null; play(m, 1); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.dg = { get s() { return { state, games, wins, turn, b: blue.filter(Boolean).length, r: red.filter(Boolean).length }; }, auto() { if (turn !== 1) return; const ms = moves(blue, red, 1); const fwd = ms.filter((m) => !m[1] || m[1][1] > blue[m[0]][1]); const pool = fwd.length ? fwd : ms; play(pool[Math.floor(Math.random() * pool.length)], 1); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Dodgem</h2><p>Dodgem was invented by Colin Vout, a mathematics student at Cambridge University, and became famous after it appeared in the book 'Winning Ways for your Mathematical Plays' in 1982. It's played on a small square board, and both players are racing in different directions: blue goes right, red goes up. The cars get in each other's way constantly, so the game is all about timing: when to move forward, when to step aside, and when to park in front of an opponent's car to slow it down. This version uses a 4×4 board with three cars each.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a car, then a square</td><td>Move it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Sideways moves don't get you closer, but they can block a red car.</li><li>Getting a car off the board early leaves you fewer cars to worry about.</li><li>Don't trap the CPU completely: leaving it no moves loses the game for you.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Dodgem</h3><p>Think of each move as a race: count how many moves each side needs to get every car off. If you're ahead in that count, race. If you're behind, block.</p><p>A blue car sitting directly above a red car blocks it completely from moving forward. Red has to waste a move going sideways, which is a big win for you.</p><p>On the original 3×3 board, mathematicians have worked out that the first player can always win with perfect play. Bigger boards are much harder to analyse.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TrafficJam/trafficjam">Traffic Jam</a><a href="/Checkers/checkers">Checkers</a><a href="/HareHounds/harehounds">Hare and Hounds</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

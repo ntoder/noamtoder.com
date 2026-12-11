@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pentago: the twisting five-in-a-row strategy game, free online against the computer. Place a marble, rotate one of four quarters, and line up five before the CPU does.">
+    <title>Pentago · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Penta<span>go</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Pentago</h2>
+                <p id="startText">The board is made of four quarters that can spin! On your turn, first place a black marble on any empty hole. Then twist any one quarter a quarter-turn, clockwise or anticlockwise, by tapping ↻ or ↺. The first player to get five marbles in a row (across, down or diagonally) after a twist wins. Best of three games against the CPU!</p>
+                <button class="btn" id="startBtn">⚫ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Match over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a hole to place your marble, then tap one of the yellow arrows to twist that quarter.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pentago: place a marble, then twist one of the four quarters of the board. Five in a row wins, but every twist changes everything!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pentagoBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const S = 66, G = 10, OX = (W - (6 * S + G)) / 2, OY = 70;
+        const WIN = []; for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) { const L = []; for (let k = 0; k < 5; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr < 0 || cc < 0 || rr >= 6 || cc >= 6) break; L.push(rr * 6 + cc); } if (L.length === 5) WIN.push(L); }
+        let state = "ready", b, turn = 1, ph = "place", wins = 0, games = 0, msg = null, t = 0, cpuT = 0, spin = null, lastPlaced = -1, winLine = null;
+        Kit.stat("best", Kit.best(BEST));
+        const cx = (c) => OX + c * S + (c >= 3 ? G : 0), cy = (r) => OY + r * S + (r >= 3 ? G : 0);
+        function rot(bb, q, dir) { const n = bb.slice(), r0 = q < 2 ? 0 : 3, c0 = q % 2 ? 3 : 0; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const from = (r0 + r) * 6 + c0 + c, to = dir > 0 ? (r0 + c) * 6 + c0 + 2 - r : (r0 + 2 - c) * 6 + c0 + r; n[to] = bb[from]; } return n; }
+        const fives = (bb, p) => WIN.some((L) => L.every((i) => bb[i] === p));
+        function evalB(bb) { let s = 0; for (const L of WIN) { const a = L.filter((i) => bb[i] === 2).length, h = L.filter((i) => bb[i] === 1).length; if (!h) s += [0, 1, 4, 16, 90, 10000][a]; if (!a) s -= [0, 1, 4, 18, 120, 10000][h]; } return s; }
+        function allMoves(bb, p) { const o = []; for (let i = 0; i < 36; i++) if (!bb[i]) { const pl = bb.slice(); pl[i] = p; for (let q = 0; q < 4; q++) for (const d of [1, -1]) o.push({ i, q, d, nb: rot(pl, q, d) }); } return o; }
+        function cpu() { const ms = allMoves(b, 2); for (const m of ms) { m.v = fives(m.nb, 2) && !fives(m.nb, 1) ? 1e6 : fives(m.nb, 1) ? -1e6 : evalB(m.nb) + Math.random() * 3; } ms.sort((a, z) => z.v - a.v); let pick = ms[0]; if (pick.v < 1e6) for (const m of ms.slice(0, 14)) { let danger = false; for (const r of allMoves(m.nb, 1)) if (fives(r.nb, 1) && !fives(r.nb, 2)) { danger = true; break; } if (!danger) { pick = m; break; } } b[pick.i] = 2; lastPlaced = pick.i; beep(380, 0.05, "triangle", 0.04); setTimeout(() => doRotate(pick.q, pick.d, 2), 450); }
+        function doRotate(q, d, p) { if (q >= 0) { spin = { q, d, k: 0, from: b.slice() }; b = rot(b, q, d); beep(250, 0.12, "sine", 0.03, d > 0 ? 120 : -120); } lastPlaced = -1; const w1 = fives(b, 1), w2 = fives(b, 2); if (w1 || w2 || b.every((v) => v)) { const w = w1 && w2 ? 0 : w1 ? 1 : w2 ? 2 : 0; winLine = WIN.find((L) => L.every((i) => b[i] === w)); games++; if (w === 1) wins++; Kit.stat("score", wins * 100); msg = { s: w === 1 ? TT("Five in a row! You win! 🏆", "חמש ברצף! ניצחתם! 🏆") : w === 2 ? TT("The CPU wins.", "המחשב ניצח.") : TT("It's a draw.", "תיקו."), c: w === 1 ? "#7cff9a" : "#ffb0a0", a: 3 }; w === 1 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.4, "sine", 0.04); turn = 0; setTimeout(() => { if (state !== "play") return; if (games >= 3) { state = "over"; Kit.save(wins * 100); Kit.setBest(BEST, wins * 100); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("You won", "ניצחתם ב-")} ${wins}/3 · ${wins * 100}`; Kit.show("over"); } else newGame(); }, 2800); return; } turn = 3 - p; ph = "place"; if (turn === 2) cpuT = 0.8; }
+        function newGame() { b = Array(36).fill(0); turn = games % 2 === 0 ? 1 : 2; ph = "place"; winLine = null; lastPlaced = -1; cpuT = 0.9; }
+        function start() { wins = 0; games = 0; newGame(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function update(dt) { if (msg) msg.a -= dt * 0.5; if (spin) { spin.k += dt * 4; if (spin.k >= 1) spin = null; } if (state !== "play" || turn !== 2 || ph !== "place") return; cpuT -= dt; if (cpuT <= 0) { ph = "cpu"; cpu(); } }
+        const arrows = () => { const o = []; for (let q = 0; q < 4; q++) { const r0 = q < 2 ? 0 : 3, c0 = q % 2 ? 3 : 0, x = cx(c0) + 1.5 * S, y = cy(r0) + 1.5 * S; o.push({ q, d: -1, x: x - S * 0.55, y }, { q, d: 1, x: x + S * 0.55, y }); } return o; };
+        function draw() {
+            ctx.fillStyle = "#2a1a2a"; ctx.fillRect(0, 0, W, H); if (!b) newGame();
+            for (let q = 0; q < 4; q++) { const r0 = q < 2 ? 0 : 3, c0 = q % 2 ? 3 : 0, x = cx(c0), y = cy(r0); ctx.save(); if (spin && spin.q === q) { const k = 1 - Math.min(1, spin.k); ctx.translate(x + 1.5 * S, y + 1.5 * S); ctx.rotate(-spin.d * k * Math.PI / 2); ctx.translate(-(x + 1.5 * S), -(y + 1.5 * S)); } ctx.fillStyle = "#c8323a"; Kit.rr(ctx, x + 2, y + 2, 3 * S - 4, 3 * S - 4, 14); ctx.fill(); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const i = (r0 + r) * 6 + c0 + c, px = x + c * S + S / 2, py = y + r * S + S / 2; ctx.fillStyle = "#8a1a22"; ctx.beginPath(); ctx.arc(px, py, S * 0.34, 0, 7); ctx.fill(); if (b[i]) { const g = ctx.createRadialGradient(px - 8, py - 8, 2, px, py, S * 0.32); g.addColorStop(0, b[i] === 1 ? "#666" : "#fff"); g.addColorStop(1, b[i] === 1 ? "#0a0a0a" : "#c8c8d0"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, S * 0.32, 0, 7); ctx.fill(); if (i === lastPlaced || (winLine && winLine.includes(i))) { ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 3; ctx.stroke(); } } } ctx.restore(); }
+            if (turn === 1 && ph === "rotate") for (const a of arrows()) { ctx.fillStyle = "rgba(255,225,77,.9)"; ctx.beginPath(); ctx.arc(a.x, a.y, 20, 0, 7); ctx.fill(); Kit.text(ctx, a.d > 0 ? "↻" : "↺", a.x, a.y + 1, 24, "#2a1a2a"); }
+            Kit.text(ctx, turn === 1 ? (ph === "place" ? TT("Place a black marble", "הניחו גולה שחורה") : TT("Now twist a quarter: tap ↺ or ↻", "עכשיו סובבו רבע: הקישו ↺ או ↻")) : turn === 2 ? TT("CPU is thinking…", "המחשב חושב…") : "", W / 2, 36, 17, turn === 1 ? "#ffe14d" : "#cab");
+            Kit.text(ctx, `⚫ ${TT("You", "אתם")} · ⚪ ${TT("CPU", "מחשב")} · ${TT("Game", "משחק")} ${Math.min(3, games + 1)}/3 · ${TT("wins", "ניצחונות")} ${wins}`, W / 2, H - 16, 13, "#cab");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, OY + 3 * S - 26, W, 54); Kit.text(ctx, msg.s, W / 2, OY + 3 * S + 2, 21, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 1 || spin) return; const q = Kit.point(cv, e); if (ph === "rotate") { for (const a of arrows()) if (Math.hypot(q.x - a.x, q.y - a.y) < 24) return doRotate(a.q, a.d, 1); return; } for (let i = 0; i < 36; i++) { const r = Math.floor(i / 6), c = i % 6; if (Math.hypot(q.x - (cx(c) + S / 2), q.y - (cy(r) + S / 2)) < S * 0.42 && !b[i]) { b[i] = 1; lastPlaced = i; beep(560, 0.05, "triangle", 0.04); if (fives(b, 1)) return doRotate(-1, 0, 1); ph = "rotate"; return; } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.pt2 = { get s() { return { state, games, wins, turn, ph, n: b ? b.filter(Boolean).length : 0 }; }, auto() { if (turn !== 1 || spin) return; if (ph === "place") { const e = b.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0); const i = e[Math.floor(Math.random() * e.length)]; b[i] = 1; lastPlaced = i; ph = "rotate"; } else doRotate(Math.floor(Math.random() * 4), Math.random() < 0.5 ? 1 : -1, 1); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Pentago</h2><p>Pentago was invented in Sweden by Tomas Flodén and first sold in 2005. It looks like five-in-a-row, but the twist is a real twist: after every move, one of the four 3×3 quarters must be rotated by 90 degrees. That means a line that looks safe can suddenly appear, or disappear, after a single rotation. You can twist any quarter, even one you didn't place in, which is a great way to break up the CPU's lines or to swing your own marbles into place. If a twist makes five in a row for both players at once, the game is a draw.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a hole</td><td>Place a marble</td></tr><tr><td>Tap ↺ / ↻</td><td>Twist a quarter</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The centre point of each quarter never moves when it's twisted: they're very valuable.</li><li>Before twisting, check what the twist does to the CPU's lines too.</li><li>Twisting a quarter can turn a broken line into a full one.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Pentago</h3><p>Every quarter has one hole that stays still when it spins: its centre. The four centres are the most stable places on the board, which makes them good places to build from.</p><p>Try to think of a quarter's corners as moving round in a circle, and its edge holes as moving round in another circle. A marble in a corner always stays in a corner.</p><p>Pentago was solved by computer in 2014: with perfect play, the first player can always win. Luckily, nobody plays perfectly!</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FiveInARow/fiveinarow">Five in a Row</a><a href="/OrderChaos/orderchaos">Order and Chaos</a><a href="/FourInARow/fourinarow">Four in a Row</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

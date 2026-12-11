@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Order and Chaos: a free strategy board game against the computer. Both players can place X or O on a 6×6 board. Order wants five in a row, Chaos wants a full board with no line.">
+    <title>Order and Chaos · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Order and <span>Chaos</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Order and Chaos</h2>
+                <p id="startText">This is a strange version of noughts and crosses: both players can place either an X or an O! You play Order, and you win if five of the same symbol ever appear in a row, across, down or diagonally. The CPU plays Chaos, and it wins if the board fills up with no five-in-a-row. Choose X or O with the buttons, then tap a square. Three games: how many can Order win?</p>
+                <button class="btn" id="startBtn">⚖️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Match over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Pick X or O below the board (or press X / O), then tap a square. Chaos can use your symbols against you!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Order and Chaos: you are Order and need five X's or five O's in a row. The CPU is Chaos and wants to fill the board without any!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "orderchaosBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 6, S = Math.floor((W - 40) / N), OX = (W - N * S) / 2, OY = 60;
+        let state = "ready", b, sym = 1, turn = 0, wins = 0, games = 0, msg = null, t = 0, last = null, win = null, cpuT = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const WIN = []; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) { const cells = []; for (let k = 0; k < 5; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr < 0 || cc < 0 || rr >= N || cc >= N) break; cells.push(rr * N + cc); } if (cells.length === 5) WIN.push(cells); }
+        function newGame() { b = Array(N * N).fill(0); turn = 0; last = null; win = null; sym = 1; }
+        function start() { wins = 0; games = 0; newGame(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        const fiveFor = () => WIN.find((w) => w.every((i) => b[i] === 1) || w.every((i) => b[i] === 2));
+        function place(i, s, who) { b[i] = s; last = i; beep(who ? 360 : 560, 0.05, "triangle", 0.04); const f = fiveFor(); if (f) { win = f; return finish(true); } if (b.every((v) => v)) return finish(false); turn = 1 - turn; if (turn) cpuT = 0.7; }
+        function finish(orderWon) { games++; if (orderWon) wins++; Kit.stat("score", wins * 100); msg = { s: orderWon ? TT("Five in a row! Order wins! 🏆", "חמש ברצף! הסדר ניצח! 🏆") : TT("Board full: Chaos wins.", "הלוח מלא: הכאוס ניצח."), c: orderWon ? "#7cff9a" : "#ffb0a0", a: 3 }; orderWon ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.4, "sine", 0.04); turn = -1; setTimeout(() => { if (state !== "play") return; if (games >= 3) { state = "over"; Kit.save(wins * 100); Kit.setBest(BEST, wins * 100); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Order won", "הסדר ניצח")} ${wins}/3 · ${wins * 100}`; Kit.show("over"); } else newGame(); }, 2600); }
+        function cpu() { let best = null, bs = -1; for (let i = 0; i < N * N; i++) if (!b[i]) for (const s of [1, 2]) { let v = Math.random() * 0.5; const o = 3 - s; for (const w of WIN) if (w.includes(i)) { const mine = w.filter((j) => b[j] === s).length, theirs = w.filter((j) => b[j] === o).length; if (mine === 0 && theirs > 0) v += theirs * theirs * 3 + (theirs >= 3 ? 30 : 0) + (theirs === 4 ? 200 : 0); if (theirs === 0 && mine === 4) v -= 500; } if (v > bs) { bs = v; best = [i, s]; } } if (best) place(best[0], best[1], 1); }
+        function update(dt) { if (msg) msg.a -= dt * 0.5; if (state !== "play" || turn !== 1) return; cpuT -= dt; if (cpuT <= 0) cpu(); }
+        function mark(x, y, s, sz, col) { ctx.strokeStyle = col; ctx.lineWidth = sz * 0.14; ctx.lineCap = "round"; if (s === 1) { ctx.beginPath(); ctx.moveTo(x - sz * 0.3, y - sz * 0.3); ctx.lineTo(x + sz * 0.3, y + sz * 0.3); ctx.moveTo(x + sz * 0.3, y - sz * 0.3); ctx.lineTo(x - sz * 0.3, y + sz * 0.3); ctx.stroke(); } else { ctx.beginPath(); ctx.arc(x, y, sz * 0.3, 0, 7); ctx.stroke(); } }
+        function draw() {
+            ctx.fillStyle = "#16182e"; ctx.fillRect(0, 0, W, H); if (!b) newGame();
+            Kit.text(ctx, turn === 0 ? TT("Your move (Order): make 5 in a row", "התור שלכם (סדר): צרו 5 ברצף") : turn === 1 ? TT("Chaos is thinking…", "הכאוס חושב…") : "", W / 2, 30, 17, turn === 0 ? "#ffe14d" : "#9ab");
+            for (let i = 0; i < N * N; i++) { const r = Math.floor(i / N), c = i % N, x = OX + c * S, y = OY + r * S; ctx.fillStyle = win && win.includes(i) ? "#2a6a4a" : (r + c) % 2 ? "#22264a" : "#262b54"; ctx.fillRect(x, y, S, S); if (b[i]) mark(x + S / 2, y + S / 2, b[i], S, i === last ? "#ffe14d" : b[i] === 1 ? "#ff7a8a" : "#7ac8ff"); }
+            ctx.strokeStyle = "#3a4070"; ctx.lineWidth = 2; ctx.strokeRect(OX, OY, N * S, N * S);
+            const by = OY + N * S + 20; Kit.text(ctx, TT("Place:", "להניח:"), W / 2 - 110, by + 28, 16, "#cde"); for (const [s, x] of [[1, W / 2 - 40], [2, W / 2 + 40]]) { ctx.fillStyle = sym === s ? "#3a4a8a" : "#22264a"; Kit.rr(ctx, x - 32, by, 64, 56, 12); ctx.fill(); if (sym === s) { ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 3; Kit.rr(ctx, x - 32, by, 64, 56, 12); ctx.stroke(); } mark(x, by + 28, s, 50, s === 1 ? "#ff7a8a" : "#7ac8ff"); }
+            Kit.text(ctx, `${TT("Game", "משחק")} ${Math.min(3, games + 1)}/3 · ${TT("Order wins", "ניצחונות לסדר")}: ${wins}`, W / 2, H - 16, 13, "#8ab");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, OY + N * S / 2 - 26, W, 50); Kit.text(ctx, msg.s, W / 2, OY + N * S / 2, 20, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e), by = OY + N * S + 20; if (q.y > by && q.y < by + 56) { if (Math.abs(q.x - (W / 2 - 40)) < 34) sym = 1; else if (Math.abs(q.x - (W / 2 + 40)) < 34) sym = 2; return; } if (turn !== 0) return; const c = Math.floor((q.x - OX) / S), r = Math.floor((q.y - OY) / S); if (r >= 0 && c >= 0 && r < N && c < N && !b[r * N + c]) place(r * N + c, sym, 0); });
+        Kit.onKeys({ KeyX: 1, KeyO: 2 }, (s) => (sym = s));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.oc = { get s() { return { state, games, wins, turn, filled: b ? b.filter(Boolean).length : 0 }; }, auto() { if (turn !== 0 || state !== "play") return; let best = null, bs = -1; for (let i = 0; i < N * N; i++) if (!b[i]) for (const s of [1, 2]) { let v = Math.random(); for (const w of WIN) if (w.includes(i)) { const m = w.filter((j) => b[j] === s).length, o = w.filter((j) => b[j] === 3 - s).length; if (!o) v += m * m; } if (v > bs) { bs = v; best = [i, s]; } } place(best[0], best[1], 0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Order and Chaos</h2><p>Order and Chaos was invented by Stephen Sniderman in 1981. It's played on a 6×6 board, and the twist is that neither player owns a symbol: each turn, you choose whether to place an X or an O. Order is trying to make a line of five identical symbols. Chaos is trying to stop that from ever happening until the board is full. Chaos usually blocks by placing the opposite symbol in the middle of a growing line. Experienced players say Order has the advantage if it plays well, but it takes clever planning to set up two threats at once.</p></section>
+        <section><h3>How to play</h3><table><tr><td>X / O buttons (or keys)</td><td>Choose a symbol</td></tr><tr><td>Tap a square</td><td>Place it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A line of five can fit in two places on a row of six: build in the middle.</li><li>Make two threats at once so Chaos can't block both.</li><li>Chaos can block a line of X's with an O: plan lines that can be finished either way.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Order and Chaos</h3><p>Each row, column and long diagonal on a 6×6 board has room for two different lines of five, which share the middle four squares. Those middle squares are the most valuable.</p><p>Because Chaos can always place the opposite symbol, a single threat is easy to stop. Look for moves that build two possible lines at the same time.</p><p>Games like this, where both players share the same pieces, are called 'partisan-free' or 'neutral-piece' games. They make you think about what your move gives your opponent, too.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TicTacToe/tictactoe">Tic-Tac-Toe</a><a href="/FiveInARow/fiveinarow">Five in a Row</a><a href="/Pentago/pentago">Pentago</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
