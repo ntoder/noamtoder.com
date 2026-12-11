@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Snap: the classic fast reaction card game against the computer, free online. When two cards in a row match, hit SNAP first to win the whole pile. Two minutes on the clock.">
+    <title>Snap · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Sn<span>ap</span></h1>
+        <div class="stats"><div class="stat"><b id="score">26</b><small>You</small></div><div class="stat"><b id="cpu">26</b><small>CPU</small></div><div class="stat"><b id="time">120</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Snap</h2>
+                <p id="startText">You and the CPU take turns flipping cards onto the middle pile. When a card has the same rank as the one just before it (like two 7s or two kings), hit the big SNAP button! Whoever snaps first wins the whole pile. But be careful: snapping when there's no match costs you two cards. The game lasts two minutes and speeds up as it goes.</p>
+                <button class="btn" id="startBtn">🃏 Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Deal again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap anywhere (or Space) to SNAP when the top two cards have the same rank.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Snap: cards are flipped onto the pile one by one. When two cards in a row match, tap SNAP before the CPU does!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "snapBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        const CW = 90, CH = 126, BTN = { x: W / 2 - 110, y: H - 110, w: 220, h: 84 };
+        let state = "ready", me = [], cpu = [], pile = [], turn = 0, timer = 0, cpuSnap = -1, msg = null, t = 0, time = 0, snapOK = false, flash = 0, snaps = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function start() { const d = deck(); me = d.slice(0, 26); cpu = d.slice(26); pile = []; turn = 0; timer = 1; cpuSnap = -1; time = 120; snaps = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); stat(); }
+        function stat() { Kit.stat("score", me.length); Kit.stat("cpu", cpu.length); Kit.stat("time", Math.ceil(time)); }
+        function flipNext() { let src = turn === 0 ? me : cpu; if (!src.length) { turn = 1 - turn; src = turn === 0 ? me : cpu; if (!src.length) return end(); } pile.push(src.shift()); turn = 1 - turn; beep(500, 0.02, "triangle", 0.02); snapOK = pile.length >= 2 && pile[pile.length - 1].r === pile[pile.length - 2].r; cpuSnap = snapOK ? 0.42 + Math.random() * 0.45 : Math.random() < 0.03 ? 0.4 : -1; stat(); if (!me.length && !cpu.length) end(); }
+        function take(who) { const n = pile.length; (who === 0 ? me : cpu).push(...pile); pile = []; snapOK = false; cpuSnap = -1; timer = 1.1; stat(); if (who === 0) { snaps++; msg = { s: `${TT("SNAP! +", "סנאפ! +")}${n}`, c: "#7cff9a", a: 1.2 }; tune([784, 1047], 0.06, "square", 0.04); } else { msg = { s: TT("CPU snapped!", "המחשב היה מהיר יותר!"), c: "#ffb0a0", a: 1.2 }; beep(220, 0.2, "square", 0.03); } if (!me.length || !cpu.length) setTimeout(end, 500); }
+        function snap() { if (state !== "play") return; flash = 0.25; if (snapOK) take(0); else { const k = Math.min(2, me.length); cpu.push(...me.splice(0, k)); msg = { s: TT("No match! -2 cards", "אין התאמה! מינוס 2 קלפים"), c: "#ff8a8a", a: 1.2 }; beep(150, 0.2, "sawtooth", 0.03); stat(); if (!me.length) setTimeout(end, 300); } }
+        function end() { if (state !== "play") return; state = "over"; const sc = me.length * 3 + snaps * 5 + (me.length > cpu.length ? 50 : 0); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${me.length > cpu.length ? TT("You win!", "ניצחתם!") : me.length === cpu.length ? TT("Draw!", "תיקו!") : TT("The CPU wins.", "המחשב ניצח.")} ${me.length} – ${cpu.length} · ${TT("snaps", "סנאפים")}: ${snaps} · ${sc}`; Kit.show("over"); }
+        function update(dt) {
+            if (msg) msg.a -= dt; flash = Math.max(0, flash - dt); if (state !== "play") return;
+            time -= dt; if (time <= 0) { time = 0; stat(); return end(); } if (Math.floor(time + dt) !== Math.floor(time)) stat();
+            if (cpuSnap >= 0) { cpuSnap -= dt; if (cpuSnap < 0) { if (snapOK) take(1); else if (cpu.length) { const k = Math.min(2, cpu.length); me.push(...cpu.splice(0, k)); msg = { s: TT("CPU snapped wrong! +2", "המחשב טעה! +2"), c: "#7cff9a", a: 1 }; stat(); } } }
+            timer -= dt; if (timer <= 0) { flipNext(); timer = Math.max(0.55, 1.05 - (120 - time) * 0.004); }
+        }
+        function draw() {
+            ctx.fillStyle = "#3a1a4a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#4a2a5a"; ctx.beginPath(); ctx.ellipse(W / 2, H / 2 - 30, W * 0.42, 150, 0, 0, 7); ctx.fill();
+            for (let i = 0; i < Math.min(5, Math.ceil(cpu.length / 6)); i++) card(30 - i * 2, 30 - i * 2, null, CW * 0.7, CH * 0.7, false); Kit.text(ctx, cpu.length, 30 + CW * 0.35, 30 + CH * 0.7 + 18, 16, "#fff");
+            for (let i = 0; i < Math.min(5, Math.ceil(me.length / 6)); i++) card(W - 30 - CW * 0.7 - i * 2, H - 140 - CH * 0.7 - i * 2, null, CW * 0.7, CH * 0.7, false); Kit.text(ctx, me.length, W - 30 - CW * 0.35, H - 140 + 18, 16, "#fff");
+            const n = pile.length; for (let i = Math.max(0, n - 3); i < n; i++) { const k = i - (n - 1); card(W / 2 - CW / 2 + k * 26 + 20, H / 2 - CH / 2 - 40 + k * 4, pile[i], CW, CH, true, snapOK && i >= n - 2 && state !== "play"); }
+            if (state === "play" && n) Kit.text(ctx, turn === 1 ? TT("CPU's card next", "הקלף הבא של המחשב") : TT("Your card next", "הקלף הבא שלכם"), W / 2, 40, 14, "#dcc");
+            ctx.fillStyle = flash > 0 ? "#ffe14d" : "#e8463a"; Kit.rr(ctx, BTN.x, BTN.y, BTN.w, BTN.h, 20); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.2)"; Kit.rr(ctx, BTN.x + 8, BTN.y + 6, BTN.w - 16, BTN.h / 2 - 6, 14); ctx.fill(); Kit.text(ctx, TT("SNAP!", "סנאפ!"), W / 2, BTN.y + BTN.h / 2 + 3, 36, flash > 0 ? "#222" : "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, H / 2 + 70, 24, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", snap); Kit.onKeys({ Space: 1, Enter: 1 }, snap);
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.sn = { get s() { return { state, me: me.length, cpu: cpu.length, snaps }; }, auto() { if (snapOK && Math.random() < 0.5) snap(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Snap</h2><p>Snap is a classic quick-reaction card game. The cards are dealt between the players, and everyone takes turns placing their top card face up on a shared pile. As soon as two cards in a row have the same rank, the first person to shout 'Snap!' wins the pile. In this version, you play against a CPU that takes about half a second to react, so you'll need to be sharp. Wrong snaps cost you two cards, and the CPU sometimes makes mistakes too. The cards come faster as the clock runs down.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Snap!</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Only the rank matters, not the suit: a red 7 and a black 7 are a match.</li><li>Keep your eyes on the pile, not your card count.</li><li>Don't panic-tap: a false snap gives the CPU two of your cards.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Snap</h3><p>Snap is a game of <b>reaction time</b>: how quickly your brain notices something and tells your hand to move. Most people react to things they see in about a quarter of a second.</p><p>Your reaction time gets faster when you know exactly what to look for. Try to keep the last card's rank in your head, and compare each new card to it.</p><p>Snap has been played in Britain since at least the 1800s. Special Snap decks with pictures instead of numbers were popular with children.</p><p>Where did cards come from? Read <a href="/articles/history-of-playing-cards">the history of playing cards</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/War/war">War</a><a href="/ReactionTest/reaction">Reaction Test</a><a href="/Memory/memory">Memory Match</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

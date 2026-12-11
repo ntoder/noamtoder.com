@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="FreeCell: the classic solitaire card game, free online with undo. Every card is face up: use four free cells and alternating-colour columns to move all 52 cards to the foundations.">
+    <title>FreeCell · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Free<span>Cell</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Home</small></div><div class="stat"><b id="moves">0</b><small>Moves</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="680"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>FreeCell</h2>
+                <p id="startText">All 52 cards are dealt face up into eight columns. The goal is to move every card to the four foundations (top right), building each suit up from ace to king. In the columns, you can place a card on one that's one rank higher and the opposite colour (a red 6 on a black 7). The four free cells (top left) can each hold one card for a while. Tap a card to pick it up, then tap where it should go. Tap it twice to send it home or to a free cell.</p>
+                <button class="btn" id="startBtn">🃏 Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>You won!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New deal</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a card, then a destination. Double-tap to send a card home or to a free cell. Safe cards go home by themselves.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // FreeCell: the solitaire where every card is face up. Use the four free cells wisely to build each suit up from ace to king.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "freecellBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        const G = 5, CW = Math.floor((W - 9 * G) / 8), CH = Math.round(CW * 1.4), TOPY = 12, COLY = TOPY + CH + 22;
+        let state = "ready", cols, cells, found, sel = null, moves = 0, undo = [], msg = null, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const red = (c) => c.s === 1 || c.s === 2, X = (i) => G + i * (CW + G);
+        function deal() { const d = deck(); cols = Array.from({ length: 8 }, () => []); d.forEach((c, i) => cols[i % 8].push(c)); cells = [null, null, null, null]; found = [[], [], [], []]; sel = null; moves = 0; undo = []; autoFound(); }
+        function start() { deal(); state = "play"; Kit.hide("start"); Kit.hide("over"); stat(); }
+        function stat() { Kit.stat("score", found.reduce((a, f) => a + f.length, 0)); Kit.stat("moves", moves); }
+        const dy = (i) => Math.min(30, (H - COLY - CH - 70) / Math.max(1, cols[i].length - 1));
+        const seqOk = (arr) => arr.every((c, i) => i === 0 || (c.r === arr[i - 1].r - 1 && red(c) !== red(arr[i - 1])));
+        const fits = (c, col) => !col.length || (col[col.length - 1].r === c.r + 1 && red(col[col.length - 1]) !== red(c));
+        const canFound = (c) => found[c.s].length === c.r - 1;
+        const maxMove = (toEmpty) => (cells.filter((x) => !x).length + 1) * 2 ** Math.max(0, cols.filter((c) => !c.length).length - (toEmpty ? 1 : 0));
+        function snap() { undo.push(JSON.stringify({ cols, cells, found, moves })); if (undo.length > 200) undo.shift(); }
+        function autoFound() { let moved = true; while (moved) { moved = false; const lowest = (col) => Math.min(...[0, 1, 2, 3].filter((s) => (red({ s }) ? 1 : 0) !== col).map((s) => found[s].length)); const safe = (c) => canFound(c) && (c.r <= 2 || c.r <= lowest(red(c) ? 1 : 0) + 1); for (let i = 0; i < 8; i++) { const c = cols[i][cols[i].length - 1]; if (c && safe(c)) { found[c.s].push(cols[i].pop()); moved = true; } } for (let i = 0; i < 4; i++) { const c = cells[i]; if (c && safe(c)) { found[c.s].push(c); cells[i] = null; moved = true; } } } }
+        function after() { moves++; autoFound(); stat(); beep(500, 0.03, "triangle", 0.03); if (found.every((f) => f.length === 13)) { state = "over"; const sc = Math.max(300, 1500 - moves * 5); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); tune([523, 659, 784, 1047, 1319, 1568], 0.08, "triangle", 0.05); setTimeout(() => { $("overText").innerHTML = `${TT("Solved in", "נפתר ב-")} ${moves} ${TT("moves!", "מהלכים!")} · ${sc}`; Kit.show("over"); }, 800); } }
+        function selCards() { if (!sel) return []; if (sel.t === "cell") return [cells[sel.i]]; return cols[sel.i].slice(sel.k); }
+        function dropTo(dest) {
+            const cs = selCards(); if (!cs.length) return false;
+            if (dest.t === "found") { if (cs.length !== 1 || !canFound(cs[0])) return false; snap(); take(); found[cs[0].s].push(cs[0]); return true; }
+            if (dest.t === "cell") { if (cs.length !== 1 || cells[dest.i]) return false; snap(); take(); cells[dest.i] = cs[0]; return true; }
+            if (dest.t === "col") { const col = cols[dest.i]; if (sel.t === "col" && sel.i === dest.i) return false; if (!fits(cs[0], col)) return false; if (cs.length > maxMove(!col.length)) { msg = { s: `${TT("You can only move", "אפשר להזיז רק")} ${maxMove(!col.length)} ${TT("cards right now", "קלפים כרגע")}`, a: 1.5 }; return false; } snap(); take(); col.push(...cs); return true; }
+            return false;
+        }
+        function take() { if (sel.t === "cell") cells[sel.i] = null; else cols[sel.i].splice(sel.k); }
+        function hit(q) {
+            if (q.y >= TOPY && q.y <= TOPY + CH) { const i = Math.floor((q.x - G) / (CW + G)); if (i >= 0 && i < 4) return { t: "cell", i }; if (i >= 4 && i < 8) return { t: "found", i: i - 4 }; }
+            const i = Math.floor((q.x - G / 2) / (CW + G)); if (i < 0 || i > 7 || q.y < COLY - 6) return null; const col = cols[i]; for (let k = col.length - 1; k >= 0; k--) { const y = COLY + k * dy(i); if (q.y >= y && q.y <= y + (k === col.length - 1 ? CH : dy(i))) return { t: "col", i, k }; } return { t: "col", i, k: col.length };
+        }
+        function click(q) {
+            if (state !== "play") return; if (q.y > H - 52) { if (q.x < W / 2) { if (undo.length) { const u = JSON.parse(undo.pop()); cols = u.cols; cells = u.cells; found = u.found; moves = u.moves; sel = null; stat(); } } else { deal(); stat(); } return; }
+            const h = hit(q); if (!h) { sel = null; return; }
+            if (sel) { if (sel.t === h.t && sel.i === h.i && (h.t !== "col" || sel.k === h.k)) { const c = selCards(); if (c.length === 1) { if (dropTo({ t: "found" })) { sel = null; return after(); } const fc = cells.findIndex((x) => !x); if (fc >= 0 && dropTo({ t: "cell", i: fc })) { sel = null; return after(); } } sel = null; return; } if (dropTo(h.t === "col" ? { t: "col", i: h.i } : h)) { sel = null; return after(); } sel = null; }
+            if (h.t === "cell" && cells[h.i]) sel = { t: "cell", i: h.i }; else if (h.t === "col" && h.k < cols[h.i].length && seqOk(cols[h.i].slice(h.k))) { sel = { t: "col", i: h.i, k: h.k }; }
+        }
+        function draw() {
+            ctx.fillStyle = "#16502e"; ctx.fillRect(0, 0, W, H); if (!cols) deal();
+            for (let i = 0; i < 8; i++) { const x = X(i); ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 1.5; Kit.rr(ctx, x, TOPY, CW, CH, 7); ctx.stroke(); if (i < 4) { if (cells[i]) card(x, TOPY, cells[i], CW, CH, true, sel && sel.t === "cell" && sel.i === i); } else { const f = found[i - 4]; if (f.length) card(x, TOPY, f[f.length - 1], CW, CH); else Kit.text(ctx, SUITS[i - 4], x + CW / 2, TOPY + CH / 2, CW * 0.5, "rgba(255,255,255,.25)"); } }
+            Kit.text(ctx, TT("free cells", "תאים פנויים"), X(2) - G / 2, TOPY + CH + 10, 11, "#9c9"); Kit.text(ctx, TT("foundations", "יסודות"), X(6) - G / 2, TOPY + CH + 10, 11, "#9c9");
+            for (let i = 0; i < 8; i++) { const col = cols[i], d = dy(i); if (!col.length) { ctx.strokeStyle = "rgba(255,255,255,.15)"; Kit.rr(ctx, X(i), COLY, CW, CH, 7); ctx.stroke(); } col.forEach((c, k) => card(X(i), COLY + k * d, c, CW, CH, true, sel && sel.t === "col" && sel.i === i && k >= sel.k)); }
+            ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, 16, H - 48, W / 2 - 24, 38, 10); ctx.fill(); Kit.rr(ctx, W / 2 + 8, H - 48, W / 2 - 24, 38, 10); ctx.fill(); Kit.text(ctx, TT("↶ Undo", "↶ ביטול"), W / 4 + 4, H - 28, 15, "#fff"); Kit.text(ctx, TT("New deal", "חלוקה חדשה"), (W * 3) / 4 - 4, H - 28, 15, "#fff");
+            if (msg && msg.a > 0) { msg.a -= 0.015; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, H / 2 - 30, W, 50); Kit.text(ctx, msg.s, W / 2, H / 2 - 4, 18, "#ffe14d"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => click(Kit.point(cv, e)));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.fc = { get s() { return { state, moves, found: found ? found.reduce((a, f) => a + f.length, 0) : 0 }; }, tryMoves() { for (let i = 0; i < 8; i++) { if (!cols[i].length) continue; sel = { t: "col", i, k: cols[i].length - 1 }; for (let j = 0; j < 8; j++) if (j !== i && cols[j].length && dropTo({ t: "col", i: j })) { sel = null; after(); return true; } } const fc = cells.findIndex((x) => !x); if (fc >= 0) { const i = Math.floor(Math.random() * 8); if (cols[i].length) { sel = { t: "col", i, k: cols[i].length - 1 }; dropTo({ t: "cell", i: fc }); sel = null; after(); return true; } } sel = null; return false; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About FreeCell</h2><p>FreeCell is one of the most famous solitaire games, made popular by Microsoft Windows. Unlike Klondike, every card is visible from the start, so it's a game of planning rather than luck. Almost every deal can be won: of the 32,000 deals in the original Windows version, only one (game number 11982) is known to be impossible. You can move a group of cards in the right order all at once, as long as you have enough empty free cells and columns to do it one card at a time: the game tells you the limit. Cards that are safe to send home are moved there automatically.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a card, then a spot</td><td>Move it</td></tr><tr><td>Double-tap a card</td><td>Send it home or to a free cell</td></tr><tr><td>↶ Undo</td><td>Take back a move</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Free cells are precious: try to keep at least one empty.</li><li>An empty column is even more valuable than a free cell, because it can hold a whole run.</li><li>Free the aces and twos early: they're usually buried.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at FreeCell</h3><p>The number of cards you can move in one go is (free cells + 1) × 2 for every empty column. With two free cells and one empty column, that's (2 + 1) × 2 = 6 cards.</p><p>Before making a move, look for the ace that's buried deepest and plan how to dig it out. Often that means moving cards to other columns rather than free cells.</p><p>Use Undo freely. FreeCell is about planning, and testing an idea, then undoing it, is a great way to learn.</p><p>Where did cards come from? Read <a href="/articles/history-of-playing-cards">the history of playing cards</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Solitaire/solitaire">Solitaire</a><a href="/SpiderSolitaire/spidersolitaire">Spider Solitaire</a><a href="/GolfSolitaire/golfsolitaire">Golf Solitaire</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

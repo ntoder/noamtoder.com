@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Old Maid: the classic family card game against two computer players, free online. Pair up your cards, draw from your neighbour, and avoid being left with the odd queen.">
+    <title>Old Maid · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Old <span>Maid</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Your cards</small></div><div class="stat"><b id="left">0</b><small>Others</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Old Maid</h2>
+                <p id="startText">One queen has been taken out of the deck, so one queen has no partner: she's the Old Maid! Everyone starts by throwing away any pairs. Then, on your turn, tap one of your neighbour's face-down cards to take it. If it makes a pair, the pair is thrown away. Get rid of all your cards to finish. Whoever is left holding the Old Maid at the end loses!</p>
+                <button class="btn" id="startBtn">👵 Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Deal again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap one of the highlighted face-down cards to take it. Pairs are thrown away automatically.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Old Maid: pick cards from your neighbour, throw away pairs, and don't get stuck with the lonely queen!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "oldmaidBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        const NAMES = () => [TT("You", "אתם"), TT("Robo", "רובו"), TT("Bot", "בוט")];
+        let state = "ready", hands = [], turn = 0, out = [], msg = null, t = 0, cpuT = 0, drawn = null, pairsAnim = [], offer = [];
+        Kit.stat("best", Kit.best(BEST));
+        function discard(p, show) { const h = hands[p]; let found = true; while (found) { found = false; for (let i = 0; i < h.length && !found; i++) for (let j = i + 1; j < h.length; j++) if (h[i].r === h[j].r) { const a = h[i], b = h[j]; h.splice(j, 1); h.splice(i, 1); if (show) pairsAnim.push({ a, b, p, k: 1 }); found = true; break; } } }
+        function start() { const d = deck().filter((c) => !(c.r === 12 && c.s === 0)); hands = [[], [], []]; d.forEach((c, i) => hands[i % 3].push(c)); hands.forEach((_, p) => discard(p, false)); out = []; turn = 0; drawn = null; offer = []; state = "play"; Kit.hide("start"); Kit.hide("over"); hands[0].sort((a, b) => a.r - b.r); stat(); msg = { s: TT("Pick a card from Robo", "בחרו קלף מרובו"), c: "#fff", a: 2 }; }
+        function stat() { Kit.stat("score", hands[0].length); Kit.stat("left", hands[1].length + hands[2].length); }
+        const next = (p) => { let n = (p + 1) % 3; for (let k = 0; k < 3 && !hands[n].length; k++) n = (n + 1) % 3; return n; };
+        function take(p, i) { const from = next(p); if (from === p || !hands[from].length) return finish(); const c = hands[from].splice(i, 1)[0]; hands[p].push(c); drawn = { c, p, k: 1 }; beep(500, 0.04, "triangle", 0.03); discard(p, true); if (p === 0) hands[0].sort((a, b) => a.r - b.r); for (const q of [p, from]) if (!hands[q].length && !out.includes(q)) { out.push(q); msg = { s: `${NAMES()[q]} ${TT("is out!", "סיים!")}`, c: q === 0 ? "#7cff9a" : "#fff", a: 1.5 }; if (q === 0) tune([523, 659, 784], 0.08, "triangle", 0.04); } stat(); if (hands.filter((h) => h.length).length <= 1) return finish(); turn = next(p); cpuT = 1.1; }
+        function finish() { if (state !== "play") return; state = "over"; const loser = hands.findIndex((h) => h.length); const place = out.indexOf(0); const sc = loser === 0 ? 10 : place === 0 ? 150 : 100; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); loser === 0 ? beep(160, 0.5, "sawtooth", 0.04, -40) : tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { $("overText").innerHTML = (loser === 0 ? TT("You're left holding the Old Maid! 👵", "נשארתם עם המכשפה הזקנה! 👵") : `${NAMES()[loser]} ${TT("is the Old Maid! You finished", "נשאר עם המכשפה! סיימתם")} ${place === 0 ? TT("first 🥇", "ראשונים 🥇") : TT("second 🥈", "שניים 🥈")}`) + ` · ${sc}`; Kit.show("over"); }, 900); }
+        function update(dt) { if (msg) msg.a -= dt * 0.6; if (drawn) { drawn.k -= dt * 1.5; if (drawn.k <= 0) drawn = null; } for (const a of pairsAnim) a.k -= dt; pairsAnim = pairsAnim.filter((a) => a.k > 0); if (state !== "play") return; if (!hands[turn].length) { turn = next(turn); return; } if (turn !== 0) { cpuT -= dt; if (cpuT <= 0) { const from = next(turn); take(turn, Math.floor(Math.random() * hands[from].length)); } } }
+        const CW = 54, CH = 76;
+        function fanPos(n, i, cx, cy, spread) { const w = Math.min(spread, n * 22); return { x: cx - w / 2 + (n > 1 ? (i / (n - 1)) * w : w / 2) - CW / 2, y: cy }; }
+        function draw() {
+            ctx.fillStyle = "#2a1a3a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#3a2650"; ctx.beginPath(); ctx.ellipse(W / 2, H / 2, W * 0.46, H * 0.32, 0, 0, 7); ctx.fill();
+            if (!hands.length) return;
+            const src = next(0);
+            for (const [p, cx, cy] of [[1, W * 0.28, 70], [2, W * 0.72, 70]]) { const n = hands[p].length, mine = turn === 0 && src === p && state === "play"; hands[p].forEach((c, i) => { const q = fanPos(n, i, cx, cy, W * 0.4); card(q.x, q.y - (mine ? 4 : 0), c, CW, CH, state !== "play", false); }); Kit.text(ctx, `${["", "🤖", "🦾"][p]} ${NAMES()[p]} · ${n}${out.includes(p) ? " ✓" : ""}`, cx, cy + CH + 18, 15, turn === p ? "#ffe14d" : "#cbd"); if (mine) { ctx.strokeStyle = "#ffe14d"; ctx.lineWidth = 2; ctx.setLineDash([5, 5]); Kit.rr(ctx, cx - W * 0.22, cy - 10, W * 0.44, CH + 18, 10); ctx.stroke(); ctx.setLineDash([]); } }
+            const n0 = hands[0].length; hands[0].forEach((c, i) => { const q = fanPos(n0, i, W / 2, H - CH - 40, W - 80); card(q.x, q.y, c, CW, CH, true, drawn && drawn.c === c && drawn.p === 0); });
+            Kit.text(ctx, `${TT("Your hand", "היד שלכם")} · ${n0}`, W / 2, H - 22, 15, turn === 0 ? "#ffe14d" : "#cbd");
+            for (const a of pairsAnim) { const al = Math.min(1, a.k * 2); ctx.globalAlpha = al; card(W / 2 - CW - 4, H / 2 - CH / 2 - (1 - a.k) * 30, a.a, CW, CH); card(W / 2 + 4, H / 2 - CH / 2 - (1 - a.k) * 30, a.b, CW, CH); ctx.globalAlpha = 1; }
+            if (state === "play") Kit.text(ctx, turn === 0 ? `${TT("Your turn: tap one of", "התור שלכם: הקישו על קלף של")} ${NAMES()[src]}${TT("'s cards", "")}` : `${NAMES()[turn]} ${TT("is choosing…", "בוחר…")}`, W / 2, H / 2 + 70, 16, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, H / 2 - 70, 20, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 0) return; const q = Kit.point(cv, e), p = next(0), cx = p === 1 ? W * 0.28 : W * 0.72, n = hands[p].length; for (let i = n - 1; i >= 0; i--) { const c = fanPos(n, i, cx, 70, W * 0.4); if (q.x >= c.x && q.x <= c.x + CW && q.y >= c.y - 6 && q.y <= c.y + CH) return take(0, i); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.om = { get s() { return { state, hands: hands.map((h) => h.length), turn }; }, auto() { if (state === "play" && turn === 0 && hands[0].length) take(0, Math.floor(Math.random() * hands[next(0)].length)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Old Maid</h2><p>Old Maid is a classic family card game that's all about luck and a bit of suspense. One queen is removed from the deck before dealing, so one queen can never be paired. You play with two computer players, Robo and Bot. Pairs of the same rank (two 7s, two kings and so on) are thrown away. Each turn, a player takes a random face-down card from the next player. When someone runs out of cards, they're safe. The last player holding a card, which will be the unpaired queen, is the Old Maid.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a card</td><td>Take it from your neighbour</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>There's no way to see the cards, so it's all luck, but watch who has fewer cards to see who's winning.</li><li>If you pick up the Old Maid, don't worry: someone will take it from you!</li><li>Finishing first scores the most points.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Old Maid</h3><p>Old Maid is a great game for practising matching, because every pair you make is thrown away.</p><p>In some countries the game is played with a special card instead of a queen, like a Joker or a picture card such as a black cat, and the idea is the same: don't be left holding it.</p><p>A version called 'Schwarzer Peter' (Black Peter) is popular in Germany, and in France the game is known as 'Le Pouilleux'.</p><p>Where did cards come from? Read <a href="/articles/history-of-playing-cards">the history of playing cards</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/GoFish/gofish">Go Fish</a><a href="/CrazyEights/crazyeights">Crazy Eights</a><a href="/War/war">War</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

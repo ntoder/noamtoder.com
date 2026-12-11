@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Shut the Box: the classic dice and maths game, free online. Roll two dice, close tiles that add up to the total, and try to shut every tile from 1 to 9.">
+    <title>Shut the Box · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Shut the <span>Box</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Shut</small></div><div class="stat"><b id="left">45</b><small>Left</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Shut the Box</h2>
+                <p id="startText">The tiles 1 to 9 start open. Roll the dice, then tap open tiles that add up to exactly your roll. For a roll of 8, you could close 8, or 7 + 1, or 5 + 3, or 1 + 2 + 5. Once 7, 8 and 9 are all shut, you roll just one die. The game ends when you can't make your roll. Shut every tile and you've shut the box!</p>
+                <button class="btn" id="startBtn">🎲 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Roll (Space), then tap tiles (or press 1–9) that add up to the roll. Tap a raised tile again to put it back.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Shut the Box: roll the dice and flip down tiles that add up to your roll. Shut all nine and you've shut the box!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "shutttheboxBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+        function die(x, y, s, v, opt = {}) { ctx.save(); ctx.translate(x, y); if (opt.rot) ctx.rotate(opt.rot); ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, -s / 2 + 3, -s / 2 + 4, s, s, s * 0.18); ctx.fill(); ctx.fillStyle = opt.held ? "#ffe9a0" : opt.dim ? "#9a9aa8" : "#fdfdf8"; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.fill(); if (opt.held) { ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 3; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.stroke(); } ctx.fillStyle = opt.color || "#222"; for (const [a, b] of PIPS[v] || []) { ctx.beginPath(); ctx.arc(a * s * 0.26, b * s * 0.26, s * 0.09, 0, 7); ctx.fill(); } ctx.restore(); }
+        const TW = 48, TX = (i) => W / 2 + (i - 4) * (TW + 4), TY = 90, BR = { x: W / 2 - 110, y: H - 84, w: 220, h: 62 };
+        let state = "ready", open = [], pick = [], d = [0, 0], roll = 0, total = 0, rolling = 0, msg = null, t = 0, round = 0, sum = 0, oneDie = false;
+        Kit.stat("best", Kit.best(BEST));
+        function start() { open = Array(10).fill(true); open[0] = false; pick = []; d = [0, 0]; roll = 0; total = 0; round = 0; sum = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("left", 45); }
+        const left = () => open.reduce((a, o, i) => a + (o ? i : 0), 0);
+        function canMake(n, from = 1) { if (n === 0) return true; for (let i = from; i <= 9 && i <= n; i++) if (open[i] && canMake(n - i, i + 1)) return true; return false; }
+        function doRoll() { if (state !== "play" || rolling > 0 || roll) return; oneDie = !open[7] && !open[8] && !open[9]; rolling = 0.7; beep(260, 0.05, "square", 0.02); }
+        function landed() { d = [1 + Math.floor(Math.random() * 6), oneDie ? 0 : 1 + Math.floor(Math.random() * 6)]; roll = d[0] + d[1]; pick = []; round++; if (!canMake(roll)) { const l = left(); state = "over"; const s = 45 - l + (l === 0 ? 50 : 0); Kit.save(s); Kit.setBest(BEST, s); Kit.stat("best", Kit.best(BEST)); beep(180, 0.4, "sine", 0.04); setTimeout(() => { $("overText").innerHTML = `${TT("No way to make", "אי אפשר להרכיב")} ${roll}. ${TT("Tiles left", "אריחים שנשארו")}: ${open.map((o, i) => (o ? i : "")).filter(Boolean).join(" ")} (${l}) · ${TT("score", "ניקוד")} ${s}`; Kit.show("over"); }, 900); } }
+        function tap(i) { if (state !== "play" || !roll || !open[i]) return; if (pick.includes(i)) { pick = pick.filter((x) => x !== i); beep(300, 0.03); return; } const s = pick.reduce((a, b) => a + b, 0) + i; if (s > roll) { beep(150, 0.05, "square", 0.02); return; } pick.push(i); beep(400 + i * 40, 0.04, "triangle", 0.03); if (s === roll) { pick.forEach((k) => (open[k] = false)); pick = []; roll = 0; const l = left(); Kit.stat("score", 45 - l); Kit.stat("left", l); tune([523, 659], 0.05, "triangle", 0.03); if (l === 0) { state = "over"; Kit.save(95); Kit.setBest(BEST, 95); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("YOU SHUT THE BOX!", "סגרתם את הקופסה!"), a: 3 }; tune([523, 659, 784, 1047, 1319, 1568], 0.09, "triangle", 0.05); setTimeout(() => { $("overText").innerHTML = TT("Perfect game: every tile shut! 🏆 · 95", "משחק מושלם: כל האריחים סגורים! 🏆 · 95"); Kit.show("over"); }, 1500); } } }
+        function update(dt) { if (msg) msg.a -= dt * 0.6; if (rolling > 0) { rolling -= dt; if (rolling <= 0) landed(); } }
+        function draw() {
+            ctx.fillStyle = "#3a2210"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#2a6a3a"; Kit.rr(ctx, 24, 60, W - 48, H - 160, 14); ctx.fill(); ctx.strokeStyle = "#6a4020"; ctx.lineWidth = 12; Kit.rr(ctx, 24, 60, W - 48, H - 160, 14); ctx.stroke();
+            if (!open.length) open = Array(10).fill(true);
+            for (let i = 1; i <= 9; i++) { const x = TX(i - 1) - TW / 2, sel = pick.includes(i); if (open[i]) { ctx.fillStyle = sel ? "#ffe14d" : "#f4e3c0"; Kit.rr(ctx, x, TY - (sel ? 8 : 0), TW, 84, 6); ctx.fill(); ctx.strokeStyle = "#8a5a2a"; ctx.lineWidth = 2; Kit.rr(ctx, x, TY - (sel ? 8 : 0), TW, 84, 6); ctx.stroke(); Kit.text(ctx, i, x + TW / 2, TY + 42 - (sel ? 8 : 0), 30, "#3a2210"); } else { ctx.fillStyle = "#c8a878"; Kit.rr(ctx, x, TY + 64, TW, 22, 4); ctx.fill(); Kit.text(ctx, i, x + TW / 2, TY + 75, 13, "#6a4a2a"); } }
+            const sh = rolling > 0; die(W / 2 - (oneDie ? 0 : 50), 290, 76, sh ? 1 + Math.floor(Math.random() * 6) : d[0] || 1, { rot: sh ? Math.sin(t * 25) * 0.5 : 0, dim: !d[0] && !sh }); if (!oneDie) die(W / 2 + 50, 290, 76, sh ? 1 + Math.floor(Math.random() * 6) : d[1] || 1, { rot: sh ? Math.cos(t * 25) * 0.5 : 0, dim: !d[1] && !sh });
+            if (roll) { const s = pick.reduce((a, b) => a + b, 0); Kit.text(ctx, `${TT("Make", "הרכיבו")} ${roll}: ${s ? pick.join(" + ") + " = " + s : TT("tap tiles", "הקישו על אריחים")}`, W / 2, 370, 20, "#fff"); }
+            ctx.fillStyle = state === "play" && !roll && rolling <= 0 ? "#e8463a" : "#5a3a2a"; Kit.rr(ctx, BR.x, BR.y, BR.w, BR.h, 16); ctx.fill(); Kit.text(ctx, oneDie ? TT("🎲 Roll one die", "🎲 הטלת קובייה אחת") : TT("🎲 Roll dice", "🎲 הטלת קוביות"), W / 2, BR.y + BR.h / 2 + 2, 22, "#fff");
+            Kit.text(ctx, `${TT("Tiles left", "סכום האריחים")}: ${left()}`, W / 2, 36, 16, "#f4e3c0");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 250, W, 80); Kit.text(ctx, msg.s, W / 2, 292, 30, "#ffe14d"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); if (q.x >= BR.x && q.x <= BR.x + BR.w && q.y >= BR.y && q.y <= BR.y + BR.h) return doRoll(); for (let i = 1; i <= 9; i++) if (Math.abs(q.x - TX(i - 1)) < TW / 2 + 2 && q.y > TY - 10 && q.y < TY + 90) tap(i); });
+        addEventListener("keydown", (e) => { if (state !== "play") return; const n = parseInt(e.key); if (n >= 1 && n <= 9) tap(n); else if (e.key === " " || e.key === "Enter") { doRoll(); e.preventDefault(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.sb = { get s() { return { state, left: left(), roll }; }, auto() { if (state !== "play" || rolling > 0) return; if (!roll) return doRoll(); const find = (n, from, acc) => { if (n === 0) return acc; for (let i = 9; i >= from; i--) if (open[i] && i <= n) { const r = find(n - i, from, [...acc, i]); if (r && new Set(r).size === r.length) return r; } return null; }; const p = find(roll, 1, []); pick = []; if (p) p.forEach((i) => tap(i)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Shut the Box</h2><p>Shut the Box is a traditional dice game that has been played in pubs and homes for hundreds of years, especially in England and France. It's a great way to practise adding numbers. You roll two dice and close any set of open tiles whose numbers add up to the total. The more tiles you close, the better, and closing all nine is called 'shutting the box'. Your score is the total of the tiles you've shut, out of 45, with a bonus for a perfect game.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Roll / Space</td><td>Roll the dice</td></tr><tr><td>Tap a tile / 1–9</td><td>Choose it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Close the big tiles (7, 8, 9) early: they're the hardest to get rid of later.</li><li>Rolls of 6, 7 and 8 are the most common with two dice.</li><li>When you're down to small tiles, rolling one die gives you a better chance.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Shut the Box</h3><p>With two dice, some totals are much more likely than others. There are six ways to roll a 7 but only one way to roll a 2 or a 12. So big tiles are best closed while you're still rolling two dice.</p><p>A good rule is: when you can, use fewer, larger tiles. Closing 9 with a 9 is usually better than closing 4 + 5, because small tiles are easier to use later.</p><p>Shutting the box completely is rare. Even with perfect play, it only happens in roughly one game in ten.</p><p>Learn why some rolls are more common in <a href="/articles/probability-for-kids">probability made simple</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Pig/pig">Pig</a><a href="/MakeTen/maketen">Make Ten</a><a href="/Farkle/farkle">Farkle</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

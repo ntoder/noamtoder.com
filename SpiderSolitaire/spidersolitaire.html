@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Spider Solitaire: the classic two-deck patience game, free online. Arrange cards in descending runs, complete eight king-to-ace sequences, and move up from one suit to two.">
+    <title>Spider Solitaire · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Spider <span>Solitaire</span></h1>
+        <div class="stats"><div class="stat"><b id="score">500</b><small>Score</small></div><div class="stat"><b id="runs">0/8</b><small>Runs</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="680"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Spider Solitaire</h2>
+                <p id="startText">You have 104 cards in ten columns, with the rest in the stock. Move cards onto a card one rank higher, like a 7 onto an 8. A run of cards in order and of the same suit can move together. When you build a complete run from king down to ace in one suit, it's removed. Clear all eight runs to win! Tap Deal to add a new card to every column when you're stuck. Your first game uses one suit, the next uses two.</p>
+                <button class="btn" id="startBtn">🕷️ Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>You won!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a card or run, then a column. Double-tap to move it to the best place automatically. Deal (D) adds a row of cards.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Spider Solitaire: build runs from king down to ace in the same suit. Complete runs fly away. Clear all eight to win!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "spidersolitaireBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        const G = 4, CW = Math.floor((W - 11 * G) / 10), CH = Math.round(CW * 1.4), COLY = 16;
+        let state = "ready", cols, stock, done = 0, moves = 0, sel = null, undo = [], msg = null, t = 0, suits = 1, wins = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const X = (i) => G + i * (CW + G);
+        function deal() { let d = []; const ss = suits === 1 ? [0] : [0, 1]; for (let k = 0; k < 8; k++) for (let r = 1; r <= 13; r++) d.push({ r, s: ss[k % ss.length], up: false }); d.sort(() => Math.random() - 0.5); cols = Array.from({ length: 10 }, (_, i) => d.splice(0, i < 4 ? 6 : 5)); cols.forEach((c) => (c[c.length - 1].up = true)); stock = d; done = 0; moves = 0; sel = null; undo = []; }
+        function start() { deal(); state = "play"; Kit.hide("start"); Kit.hide("over"); stat(); }
+        function stat() { Kit.stat("score", Math.max(0, 500 - moves + done * 100)); Kit.stat("runs", `${done}/8`); }
+        const runOk = (arr) => arr.every((c, i) => c.up && (i === 0 || (c.r === arr[i - 1].r - 1 && c.s === arr[i - 1].s)));
+        const dy = (i) => { const c = cols[i]; const down = c.filter((x) => !x.up).length, up = c.length - down; const room = H - COLY - CH - 70; const u = Math.min(24, room / Math.max(1, up - 1 + down * 0.4)); return { d: Math.min(8, u * 0.4), u }; };
+        const yOf = (i, k) => { const { d, u } = dy(i); let y = COLY; for (let j = 0; j < k; j++) y += cols[i][j].up ? u : d; return y; };
+        function snap() { undo.push(JSON.stringify({ cols, stock, done, moves })); if (undo.length > 150) undo.shift(); }
+        function checkRuns(i) { const c = cols[i]; if (c.length >= 13) { const tail = c.slice(-13); if (tail[0].r === 13 && runOk(tail)) { c.splice(-13); done++; msg = { s: TT("Run complete! 🕷️", "רצף הושלם! 🕷️"), a: 1.4 }; tune([523, 659, 784, 1047], 0.06, "triangle", 0.04); } } if (c.length && !c[c.length - 1].up) c[c.length - 1].up = true; }
+        function after() { moves++; stat(); if (done === 8) { state = "over"; wins++; const sc = Math.max(0, 500 - moves + done * 100) + (suits === 2 ? 300 : 0); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("All eight runs complete!", "כל שמונת הרצפים הושלמו!")} ${moves} ${TT("moves", "מהלכים")} · ${sc}${suits === 1 ? `<br>${TT("Next game: two suits!", "המשחק הבא: שתי צורות!")}` : ""}`; suits = 2; Kit.show("over"); }, 900); } }
+        function dealRow() { if (!stock.length) return; if (cols.some((c) => !c.length)) { msg = { s: TT("Fill every empty column first", "מלאו קודם כל עמודה ריקה"), a: 1.5 }; return; } snap(); cols.forEach((c) => { const x = stock.shift(); x.up = true; c.push(x); }); cols.forEach((_, i) => checkRuns(i)); beep(300, 0.06, "triangle", 0.03); after(); }
+        function move(from, k, to) { const run = cols[from].slice(k), dst = cols[to]; if (from === to || !runOk(run)) return false; if (dst.length && dst[dst.length - 1].r !== run[0].r + 1) return false; snap(); cols[from].splice(k); dst.push(...run); checkRuns(from); checkRuns(to); beep(500, 0.03, "triangle", 0.03); after(); return true; }
+        function bestTarget(from, k) { const r = cols[from][k].r; let best = -1, sc = -1; for (let j = 0; j < 10; j++) { if (j === from) continue; const d = cols[j]; if (d.length && d[d.length - 1].r === r + 1) { const s = d[d.length - 1].s === cols[from][k].s ? 2 : 1; if (s > sc) { sc = s; best = j; } } else if (!d.length && sc < 0) { sc = 0; best = j; } } return best; }
+        function click(q) {
+            if (state !== "play") return; if (q.y > H - 52) { if (q.x < W / 3) { if (undo.length) { const u = JSON.parse(undo.pop()); cols = u.cols; stock = u.stock; done = u.done; moves = u.moves; sel = null; stat(); } } else if (q.x < (W * 2) / 3) dealRow(); else { deal(); stat(); } return; }
+            const i = Math.floor((q.x - G / 2) / (CW + G)); if (i < 0 || i > 9) return; const c = cols[i]; let k = -1; for (let j = c.length - 1; j >= 0; j--) { const y = yOf(i, j); if (q.y >= y && q.y <= y + (j === c.length - 1 ? CH : yOf(i, j + 1) - y)) { k = j; break; } }
+            if (sel) { if (sel.i === i && sel.k === k) { const tg = bestTarget(i, k); sel = null; if (tg >= 0) move(i, k, tg); return; } const s = sel; sel = null; if (move(s.i, s.k, i)) return; }
+            if (k >= 0 && runOk(c.slice(k))) sel = { i, k };
+        }
+        function draw() {
+            ctx.fillStyle = "#1a3a5a"; ctx.fillRect(0, 0, W, H); if (!cols) deal();
+            for (let i = 0; i < 10; i++) { const c = cols[i]; if (!c.length) { ctx.strokeStyle = "rgba(255,255,255,.2)"; Kit.rr(ctx, X(i), COLY, CW, CH, 6); ctx.stroke(); } c.forEach((cd, k) => card(X(i), yOf(i, k), cd, CW, CH, cd.up, sel && sel.i === i && k >= sel.k)); }
+            const by = H - 48, bw = W / 3 - 16; for (const [k, s] of [[0, TT("↶ Undo", "↶ ביטול")], [1, `${TT("Deal", "חלוקה")} (${stock ? stock.length / 10 : 5})`], [2, TT("New game", "משחק חדש")]]) { ctx.fillStyle = k === 1 && stock && stock.length ? "#2a6ab0" : "rgba(0,0,0,.3)"; Kit.rr(ctx, 8 + k * (W / 3), by, bw, 38, 10); ctx.fill(); Kit.text(ctx, s, 8 + k * (W / 3) + bw / 2, by + 20, 14, "#fff"); }
+            for (let k = 0; k < done; k++) card(W - 40 - k * 10, by - CH * 0.6 - 10, { r: 13, s: 0 }, CW * 0.6, CH * 0.6);
+            Kit.text(ctx, suits === 1 ? TT("1 suit", "צורה אחת") : TT("2 suits", "שתי צורות"), 12, by - 14, 12, "#9bd", "left");
+            if (msg && msg.a > 0) { msg.a -= 0.015; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, H / 2 - 30, W, 50); Kit.text(ctx, msg.s, W / 2, H / 2 - 4, 20, "#ffe14d"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => click(Kit.point(cv, e)));
+        Kit.onKeys({ KeyD: 1, Space: 1 }, () => state === "play" && dealRow());
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.sp = { get s() { return { state, moves, done, stock: stock ? stock.length : 0 }; }, step() { for (let i = 0; i < 10; i++) for (let k = 0; k < cols[i].length; k++) if (runOk(cols[i].slice(k)) && k > 0 && !(cols[i][k - 1].up && cols[i][k - 1].r === cols[i][k].r + 1 && cols[i][k - 1].s === cols[i][k].s)) { const tg = bestTarget(i, k); if (tg >= 0 && cols[tg].length) { move(i, k, tg); return true; } } dealRow(); return false; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Spider Solitaire</h2><p>Spider Solitaire gets its name from the eight legs of a spider, because the goal is to complete eight runs. It uses two full decks. You can put any card on a card exactly one rank higher, whatever the suit, but only runs of the same suit can be moved as a group and removed when complete. Face-down cards turn over once they're uncovered. When you can't find a good move, deal a new row of ten cards from the stock (every column must have at least one card first). The one-suit game is a great way to learn, and the two-suit game is a real challenge.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a card, then a column</td><td>Move it</td></tr><tr><td>Double-tap a card</td><td>Move it automatically</td></tr><tr><td>Deal / D</td><td>Deal a new row</td></tr><tr><td>↶ Undo</td><td>Take back a move</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Empty columns are gold: use them to rearrange long runs.</li><li>Uncover face-down cards whenever you can.</li><li>In two-suit games, try to build runs of the same suit, even if a mixed move is possible.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Spider Solitaire</h3><p>Score starts at 500. Each move costs a point and each completed run adds 100, so efficient play matters.</p><p>Before dealing a new row, make every useful move you can, because the new cards will cover everything up.</p><p>Spider Solitaire became famous when it was included with Windows in the late 1990s, and it became one of the most played computer games in the world.</p><p>Where did cards come from? Read <a href="/articles/history-of-playing-cards">the history of playing cards</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/FreeCell/freecell">FreeCell</a><a href="/Solitaire/solitaire">Solitaire</a><a href="/GolfSolitaire/golfsolitaire">Golf Solitaire</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Nim: the classic mathematical strategy game against the computer, free online. Take matches from one row at a time and try to take the last one. Five rounds, a smarter CPU each time.">
+    <title>Nim · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>N<span>im</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="round">1/5</b><small>Round</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Nim</h2>
+                <p id="startText">There are rows of matches. On your turn, take one or more matches, but only from a single row. Tap a match to select it and every match to its right, then press Take. You and the CPU take turns, and whoever takes the very last match wins the round. Five rounds, and the CPU gets smarter each time!</p>
+                <button class="btn" id="startBtn">🔥 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Match over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a match to select it and all the matches to its right in that row, then Take (or Enter).</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Nim: take turns removing matches from one row. Whoever takes the last match wins. There's a secret strategy!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "nimBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ROUNDS = 5, BT = { x: W / 2 - 100, y: H - 80, w: 200, h: 58 };
+        let state = "ready", rows = [], turn = 0, sel = null, round = 0, wins = 0, msg = null, t = 0, cpuT = 0, fading = [], starter = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function newRound() { round++; rows = round <= 2 ? [1, 3, 5, 7] : round <= 4 ? [3, 4, 5, 6] : [2, 5, 6, 7]; turn = starter; starter = 1 - starter; sel = null; cpuT = 1.2; Kit.stat("round", `${round}/${ROUNDS}`); msg = { s: turn === 0 ? TT("You go first", "אתם מתחילים") : TT("CPU goes first", "המחשב מתחיל"), c: "#fff", a: 1.4 }; }
+        function start() { round = 0; wins = 0; starter = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newRound(); }
+        const mx = (r, i) => W / 2 + (i - (rows[r] - 1) / 2) * 34, my = (r) => 120 + r * 92;
+        function take(r, n, who) { for (let i = rows[r] - n; i < rows[r]; i++) fading.push({ x: mx(r, i), y: my(r), a: 1, who }); rows[r] -= n; beep(who === 0 ? 600 : 400, 0.05, "triangle", 0.03); if (rows.every((v) => v === 0)) { const win = who === 0; if (win) wins++; Kit.stat("score", wins * 100); msg = { s: win ? TT("You took the last match! 🏆", "לקחתם את הגפרור האחרון! 🏆") : TT("CPU took the last one", "המחשב לקח את האחרון"), c: win ? "#7cff9a" : "#ffb0a0", a: 2 }; win ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.3, "sine", 0.04); setTimeout(() => { if (state !== "play") return; if (round >= ROUNDS) { state = "over"; const sc = wins * 100; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("You won", "ניצחתם ב-")} ${wins} ${TT("of", "מתוך")} ${ROUNDS} ${TT("rounds", "סיבובים")} · ${sc}`; Kit.show("over"); } else newRound(); }, 1900); return; } turn = 1 - turn; cpuT = 1.1; }
+        function cpuMove() { const x = rows.reduce((a, b) => a ^ b, 0), mistake = Math.random() < [0.5, 0.35, 0.2, 0.12, 0.05][round - 1]; if (x !== 0 && !mistake) { for (let r = 0; r < rows.length; r++) { const tgt = rows[r] ^ x; if (tgt < rows[r]) return take(r, rows[r] - tgt, 1); } } const opts = rows.map((v, i) => [v, i]).filter(([v]) => v > 0); const [v, r] = opts[Math.floor(Math.random() * opts.length)]; take(r, 1 + Math.floor(Math.random() * Math.min(v, 3)), 1); }
+        function update(dt) { if (msg) msg.a -= dt * 0.7; for (const f of fading) f.a -= dt * 1.5; fading = fading.filter((f) => f.a > 0); if (state !== "play" || rows.every((v) => !v)) return; if (turn === 1) { cpuT -= dt; if (cpuT <= 0) cpuMove(); } }
+        function match(x, y, hi, alpha = 1) { ctx.globalAlpha = alpha; ctx.fillStyle = hi ? "#ffe9a0" : "#f0d8a8"; Kit.rr(ctx, x - 4, y - 30, 8, 64, 3); ctx.fill(); ctx.fillStyle = hi ? "#ff6a3a" : "#c2361e"; ctx.beginPath(); ctx.ellipse(x, y - 32, 6, 9, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+        function draw() {
+            ctx.fillStyle = "#1a2236"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#2a3450"; Kit.rr(ctx, 20, 60, W - 40, rows.length * 92 + 20, 18); ctx.fill();
+            rows.forEach((n, r) => { for (let i = 0; i < n; i++) match(mx(r, i), my(r), sel && sel.r === r && i >= n - sel.n); Kit.text(ctx, n, 46, my(r), 16, "#8a9ac8"); });
+            for (const f of fading) { match(f.x, f.y - (1 - f.a) * 40, false, f.a); }
+            if (state === "play") Kit.text(ctx, turn === 0 ? TT("Your turn: tap a match to take it and all to its right", "התור שלכם: הקישו על גפרור כדי לקחת אותו ואת כל אלה שמימינו") : TT("CPU is thinking…", "המחשב חושב…"), W / 2, 34, 15, turn === 0 ? "#bfffcf" : "#bfe4ff");
+            const can = state === "play" && turn === 0 && sel; ctx.fillStyle = can ? "#e8463a" : "#3a4260"; Kit.rr(ctx, BT.x, BT.y, BT.w, BT.h, 16); ctx.fill(); Kit.text(ctx, sel ? `${TT("Take", "לקחת")} ${sel.n}` : TT("Take", "לקחת"), W / 2, BT.y + BT.h / 2 + 2, 22, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, BT.y - 24, 20, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 0) return; const q = Kit.point(cv, e); if (q.x >= BT.x && q.x <= BT.x + BT.w && q.y >= BT.y && q.y <= BT.y + BT.h) { if (sel) { const s = sel; sel = null; take(s.r, s.n, 0); } return; } for (let r = 0; r < rows.length; r++) if (Math.abs(q.y - my(r)) < 44) for (let i = 0; i < rows[r]; i++) if (Math.abs(q.x - mx(r, i)) < 17) { const n = rows[r] - i; sel = sel && sel.r === r && sel.n === n ? null : { r, n }; beep(500, 0.02); return; } sel = null; });
+        Kit.onKeys({ Enter: 1, Space: 1 }, () => { if (state === "play" && turn === 0 && sel) { const s = sel; sel = null; take(s.r, s.n, 0); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.nm = { get s() { return { state, rows, round, wins, turn }; }, auto() { if (state !== "play" || turn !== 0 || rows.every((v) => !v)) return; const x = rows.reduce((a, b) => a ^ b, 0); for (let r = 0; r < rows.length; r++) { const tg = rows[r] ^ x; if (x && tg < rows[r]) return take(r, rows[r] - tg, 0); } const r = rows.findIndex((v) => v > 0); take(r, 1, 0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Nim</h2><p>Nim is one of the oldest strategy games, and one of the first games ever to be completely solved by mathematics. In this version, you take turns with the CPU removing matches. You must take at least one, and all from the same row. The player who takes the last match wins. The first round uses rows of 1, 3, 5 and 7 matches, and later rounds use different starting rows. The CPU makes mistakes in early rounds, but by round 5 it plays almost perfectly, so you'll need the secret strategy to beat it.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a match</td><td>Select it and those to its right</td></tr><tr><td>Take / Enter</td><td>Remove them</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Try to leave two rows with the same number of matches: then copy whatever the CPU does in the other row.</li><li>Leaving the CPU a single row is a mistake: it takes them all and wins.</li><li>The secret uses binary numbers. Read the guide below!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Nim</h3><p>Here's the secret. Write each row's number in <b>binary</b> (1, 2, 4 counts: 5 = 4 + 1, 7 = 4 + 2 + 1). Then, for each of 4, 2 and 1, count how many rows use it. If every count is even, the position is 'balanced', and whoever has to move from a balanced position will lose against perfect play.</p><p>So on your turn, always take matches that leave a balanced position. With rows 1, 3, 5, 7: 1 = 1, 3 = 2 + 1, 5 = 4 + 1, 7 = 4 + 2 + 1. Ones: four (even), twos: two (even), fours: two (even). It's balanced, so whoever moves first will lose if the other player is perfect!</p><p>This method was published by the mathematician Charles Bouton in 1901. Mathematicians call the trick the 'nim-sum', and it became the start of a whole field called combinatorial game theory.</p><p>Learn about binary numbers in <a href="/articles/how-binary-numbers-work">how binary numbers work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BinaryBits/binarybits">Binary Bits</a><a href="/TicTacToe/tictactoe">Tic-Tac-Toe</a><a href="/Mancala/mancala">Mancala</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

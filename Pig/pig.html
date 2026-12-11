@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pig: the classic push-your-luck dice game against the computer, free online. Roll to build up points, hold to bank them, and avoid rolling a 1. First to 100 wins.">
+    <title>Pig · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>P<span>ig</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>You</small></div><div class="stat"><b id="cpu">0</b><small>CPU</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Pig</h2>
+                <p id="startText">On your turn, roll the die as many times as you like. Each roll adds to your turn total. Press Hold to bank your turn total into your score. But if you roll a 1, you lose everything from that turn and it's the CPU's go! First to 100 points wins.</p>
+                <button class="btn" id="startBtn">🐷 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Roll (R or Space) to keep going, Hold (H or Enter) to bank your points. A 1 ends your turn with nothing.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pig: roll as many times as you dare and add up the dice. Roll a 1 and you lose everything from this turn! First to 100 wins.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pigBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+        function die(x, y, s, v, opt = {}) { ctx.save(); ctx.translate(x, y); if (opt.rot) ctx.rotate(opt.rot); ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, -s / 2 + 3, -s / 2 + 4, s, s, s * 0.18); ctx.fill(); ctx.fillStyle = opt.held ? "#ffe9a0" : opt.dim ? "#9a9aa8" : "#fdfdf8"; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.fill(); if (opt.held) { ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 3; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.stroke(); } ctx.fillStyle = opt.color || "#222"; for (const [a, b] of PIPS[v] || []) { ctx.beginPath(); ctx.arc(a * s * 0.26, b * s * 0.26, s * 0.09, 0, 7); ctx.fill(); } ctx.restore(); }
+        const GOAL = 100, BR = { x: 40, y: H - 100, w: 180, h: 70 }, BH = { x: W - 220, y: H - 100, w: 180, h: 70 };
+        let state = "ready", sc = [0, 0], turnPts = 0, turn = 0, face = 1, roll = 0, msg = null, t = 0, cpuT = 0, wins = 0, hist = [];
+        Kit.stat("best", Kit.best(BEST));
+        function start() { sc = [0, 0]; turnPts = 0; turn = 0; face = 1; roll = 0; hist = []; state = "play"; Kit.hide("start"); Kit.hide("over"); stat(); }
+        function stat() { Kit.stat("score", sc[0]); Kit.stat("cpu", sc[1]); }
+        function doRoll() { if (state !== "play" || roll > 0) return; roll = 0.5; beep(300, 0.04, "square", 0.02); }
+        function land() { face = 1 + Math.floor(Math.random() * 6); hist.push(face); if (hist.length > 12) hist.shift(); if (face === 1) { msg = { s: TT("Rolled a 1! Turn over", "יצא 1! התור נגמר"), c: "#ff8a8a", a: 1.4 }; beep(140, 0.3, "sawtooth", 0.04, -40); turnPts = 0; endTurn(); } else { turnPts += face; beep(500 + face * 40, 0.05, "triangle", 0.03); if (sc[turn] + turnPts >= GOAL) hold(); } }
+        function hold() { if (state !== "play" || roll > 0) return; sc[turn] += turnPts; if (turnPts) { msg = { s: `${turn === 0 ? TT("Banked", "נשמר") : TT("CPU banks", "המחשב שומר")} +${turnPts}`, c: turn === 0 ? "#7cff9a" : "#ffb0a0", a: 1.2 }; beep(700, 0.06, "triangle", 0.04); } turnPts = 0; stat(); if (sc[turn] >= GOAL) return end(); endTurn(); }
+        function endTurn() { turn = 1 - turn; turnPts = 0; hist = []; cpuT = 1.1; }
+        function end() { state = "over"; const win = sc[0] >= GOAL, s = win ? 100 + (GOAL - sc[1]) : sc[0]; Kit.save(s); Kit.setBest(BEST, s); Kit.stat("best", Kit.best(BEST)); win ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(200, 0.3, "sine", 0.04); setTimeout(() => { $("overText").innerHTML = `${win ? TT("You win! 🐷", "ניצחתם! 🐷") : TT("The CPU wins.", "המחשב ניצח.")} ${sc[0]} – ${sc[1]} · ${s}`; Kit.show("over"); }, 600); }
+        function update(dt) {
+            if (msg) msg.a -= dt * 0.8; if (state !== "play") return;
+            if (roll > 0) { roll -= dt; if (Math.random() < 0.5) face = 1 + Math.floor(Math.random() * 6); if (roll <= 0) land(); return; }
+            if (turn === 1) { cpuT -= dt; if (cpuT <= 0) { cpuT = 0.7; const need = GOAL - sc[1], target = sc[0] > 70 ? 28 : 21; if (turnPts >= Math.min(target, need)) hold(); else doRoll(); } }
+        }
+        function draw() {
+            ctx.fillStyle = "#4a1a2a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#5a2234"; ctx.beginPath(); ctx.arc(W / 2, 230, 150, 0, 7); ctx.fill();
+            for (const [i, name, col] of [[0, TT("You", "אתם"), "#ff7ac8"], [1, TT("CPU", "מחשב"), "#7ac8ff"]]) { const y = 30 + i * 40; Kit.text(ctx, name, 24, y + 10, 16, col, "left"); ctx.fillStyle = "rgba(255,255,255,.12)"; Kit.rr(ctx, 90, y, W - 120, 20, 10); ctx.fill(); ctx.fillStyle = col; Kit.rr(ctx, 90, y, Math.max(0, (W - 120) * Math.min(1, sc[i] / GOAL)), 20, 10); ctx.fill(); if (turn === i && turnPts) { ctx.fillStyle = "rgba(255,255,255,.4)"; ctx.fillRect(90 + (W - 120) * Math.min(1, sc[i] / GOAL), y, (W - 120) * Math.min(1 - sc[i] / GOAL, turnPts / GOAL), 20); } Kit.text(ctx, sc[i], W - 22, y + 10, 15, "#fff", "right"); }
+            die(W / 2, 230, 120, face, { rot: roll > 0 ? Math.sin(t * 30) * 0.4 : 0, color: face === 1 && roll <= 0 ? "#d22" : "#222" });
+            Kit.text(ctx, `${TT("This turn", "בתור הזה")}: ${turnPts}`, W / 2, 400, 26, "#ffe14d");
+            Kit.text(ctx, turn === 0 ? TT("Your turn", "התור שלכם") : TT("CPU's turn…", "תור המחשב…"), W / 2, 112, 18, turn === 0 ? "#ff9ad8" : "#9ad8ff");
+            hist.forEach((v, i) => die(W / 2 - (hist.length - 1) * 16 + i * 32, 440, 24, v, { dim: true }));
+            const can = state === "play" && turn === 0 && roll <= 0; for (const [b, s, c] of [[BR, TT("🎲 Roll", "🎲 הטלה"), "#e8463a"], [BH, TT("✋ Hold", "✋ שמירה"), "#2ecc71"]]) { ctx.fillStyle = can ? c : "#4a3a44"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 2, 24, "#fff"); }
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 360, 22, msg.c); ctx.globalAlpha = 1; }
+        }
+        const inB = (b, q) => q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 0) return; const q = Kit.point(cv, e); if (inB(BR, q)) doRoll(); else if (inB(BH, q)) hold(); });
+        Kit.onKeys({ KeyR: "r", Space: "r", KeyH: "h", Enter: "h" }, (k) => { if (state !== "play" || turn !== 0) return; k === "r" ? doRoll() : hold(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.pg = { get s() { return { state, sc, turn, turnPts }; }, auto() { if (state !== "play" || turn !== 0 || roll > 0) return; if (turnPts >= 20) hold(); else doRoll(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Pig</h2><p>Pig is a dice game that's been played for generations, and mathematicians love it because the rules are tiny but the strategy is deep. Each turn, you keep rolling one die and adding up the numbers. Whenever you like, you can hold and add that turn's total to your score. But a 1 ends your turn and you get nothing for it. The question every turn is the same: roll again or stop? The CPU in this game plays a sensible strategy: it usually holds at about 20 points, and takes more risks if it's falling behind.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Roll / R / Space</td><td>Roll again</td></tr><tr><td>Hold / H / Enter</td><td>Bank your points</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A good simple strategy is to hold when your turn total reaches 20.</li><li>If the CPU is close to 100, take bigger risks: you may not get many more turns.</li><li>If you're close to 100 yourself, roll just until you get there.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Pig</h3><p>Why 20? Each roll has a 1 in 6 chance of losing everything and a 5 in 6 chance of adding about 4 points on average. Once your turn total is around 20, the risk of losing it is bigger than the average gain from one more roll.</p><p>That's the idea of <b>expected value</b>: weighing how much you might win against how much you might lose, and how likely each is.</p><p>Pig was described in print in 1945 by John Scarne, though it's probably much older. Researchers have since used computers to find the perfect strategy, which changes depending on both players' scores.</p><p>Learn more about chances and risk in <a href="/articles/probability-for-kids">probability made simple</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/DiceFive/dicefive">Dice Five</a><a href="/Farkle/farkle">Farkle</a><a href="/ShutTheBox/shutthebox">Shut the Box</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

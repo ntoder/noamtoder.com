@@ -242,6 +242,16 @@ export const GAMES = {
     numberpath: { name: "Number Path", path: "/NumberPath/numberpath", img: "/thumbs/numberpath.png", tags: ["puzzle", "brain"], desc: "Draw one snake-like path from 1 through every square, hitting each yellow number at exactly the right step.", isNew: true },
     tents: { name: "Tents", path: "/Tents/tents", img: "/thumbs/tents.png", tags: ["puzzle", "brain"], desc: "Pitch a tent next to every tree. Tents can't touch each other, and the numbers tell you how many go in each row and column.", isNew: true },
     netrotate: { name: "Net Rotate", path: "/NetRotate/netrotate", img: "/thumbs/netrotate.png", tags: ["puzzle", "brain"], desc: "Turn the cable tiles to connect every computer to the power hub. Every cable end must plug into something!", isNew: true },
+    pig: { name: "Pig", path: "/Pig/pig", img: "/thumbs/pig.png", tags: ["brain", "kids"], desc: "A simple dice game of nerve: roll as many times as you dare, but a 1 wipes out your turn. First to 100 wins!", isNew: true },
+    farkle: { name: "Farkle", path: "/Farkle/farkle", img: "/thumbs/farkle.png", tags: ["brain"], desc: "Roll six dice, set aside the scoring ones and push your luck. Roll nothing that scores and you Farkle! First to 3,000.", isNew: true },
+    shutthebox: { name: "Shut the Box", path: "/ShutTheBox/shutthebox", img: "/thumbs/shutthebox.png", tags: ["brain", "kids"], desc: "Roll the dice and flip down tiles that add up to your roll. Can you shut all nine tiles?", isNew: true },
+    nim: { name: "Nim", path: "/Nim/nim", img: "/thumbs/nim.png", tags: ["brain"], desc: "An ancient game of matches: take as many as you like from one row. Whoever takes the last match wins. Can you crack the secret?", isNew: true },
+    war: { name: "War", path: "/War/war", img: "/thumbs/war.png", tags: ["cards", "kids"], desc: "The classic card game of luck. Flip a card each, the higher one wins both, and a tie means WAR!", isNew: true },
+    snap: { name: "Snap", path: "/Snap/snap", img: "/thumbs/snap.png", tags: ["cards", "kids"], desc: "Watch the cards flip onto the pile and hit SNAP the moment two in a row match. Faster than the CPU wins the pile!", isNew: true },
+    oldmaid: { name: "Old Maid", path: "/OldMaid/oldmaid", img: "/thumbs/oldmaid.png", tags: ["cards", "kids"], desc: "Draw cards from your neighbour, throw away pairs, and whatever you do, don't get stuck with the lonely queen!", isNew: true },
+    golfsolitaire: { name: "Golf Solitaire", path: "/GolfSolitaire/golfsolitaire", img: "/thumbs/golfsolitaire.png", tags: ["cards", "puzzle"], desc: "Clear seven columns of cards by playing them one higher or one lower than the pile. Three holes, lowest score wins!", isNew: true },
+    freecell: { name: "FreeCell", path: "/FreeCell/freecell", img: "/thumbs/freecell.png", tags: ["cards", "puzzle"], desc: "The solitaire where every card is face up and almost every deal can be won. Use the four free cells to build each suit from ace to king.", isNew: true },
+    spidersolitaire: { name: "Spider Solitaire", path: "/SpiderSolitaire/spidersolitaire", img: "/thumbs/spidersolitaire.png", tags: ["cards", "puzzle"], desc: "Build eight runs from king down to ace across ten columns. Start with one suit, then take on two!", isNew: true },
 };
 
 // Games that only count plays (no score)
