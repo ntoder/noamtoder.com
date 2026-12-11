@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Badminton: a free online badminton game against the computer. Move, swing, aim your shots across the net, and smash high shuttles to win a game to 11 points.">
+    <title>Badminton · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Badmin<span>ton</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>You</small></div><div class="stat"><b id="cpu">0</b><small>CPU</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="420"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Badminton</h2>
+                <p id="startText">You're on the left. Tap on your side of the court to move there, and tap to swing your racket when the shuttle is close. Tap on the CPU's side to choose where your next shot will land. If you hit the shuttle while it's high above your head, you'll smash it! The first to 11 points wins (you need to be 2 points ahead).</p>
+                <button class="btn" id="startBtn">🏸 Serve</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap your side to move and swing. Tap their side to aim. Keyboard: ← → move, Space swings.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Badminton: rally against the CPU. Move under the shuttle and tap to hit. Tap on the far side to aim; hit it high above your head to smash!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "badmintonBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GY = 360, NX = W / 2, NT = GY - 96, G = 520, DRAG = 1.1, REACH = 70, WIN = 11;
+        let state = "ready", sh, P, C, score, server, rally, t = 0, msg = null, pause = 0, lastHit = null, kL = false, kR = false, target = null, aimX = null;
+        Kit.stat("best", Kit.best(BEST));
+        function sim(x, y, vx, vy, stop) { for (let i = 0; i < 400; i++) { const dt = 0.01; vx *= Math.exp(-DRAG * dt); vy = vy * Math.exp(-DRAG * dt) + G * dt; x += vx * dt; y += vy * dt; if (stop(x, y)) return { x, y, i }; } return { x, y, i: 400 }; }
+        function launch(fromX, fromY, tx, angle0) { let best; for (const angle of [angle0, angle0 + 0.2, angle0 + 0.4, 1.3]) { best = launch1(fromX, fromY, tx, angle); const c = sim(fromX, fromY, best.vx, best.vy, (x) => (x - NX) * Math.sign(tx - fromX) >= 0); if (c.y < NT - 10) return best; } return best; }
+        function launch1(fromX, fromY, tx, angle) { const dir = Math.sign(tx - fromX); let lo = 100, hi = 1600; for (let k = 0; k < 18; k++) { const v = (lo + hi) / 2, r = sim(fromX, fromY, Math.cos(angle) * v * dir, -Math.sin(angle) * v, (x, y) => y >= GY); if ((r.x - tx) * dir < 0) lo = v; else hi = v; } const v = (lo + hi) / 2; return { vx: Math.cos(angle) * v * dir, vy: -Math.sin(angle) * v }; }
+        function serve() { const s = server === 0 ? P : C; sh = { x: s.x + (server === 0 ? 20 : -20), y: GY - 70, vx: 0, vy: 0, live: false }; pause = 0.9; lastHit = null; }
+        function start() { P = { x: 140, sw: 0 }; C = { x: W - 140, sw: 0, think: 0 }; score = [0, 0]; server = 0; rally = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); stat(); serve(); }
+        function stat() { Kit.stat("score", score[0]); Kit.stat("cpu", score[1]); }
+        function hit(who, tx, smash) { const fx = sh.x, fy = sh.y; let ang = false ? -0.35 : tx === null ? 0.95 : 0.75; const tgt = tx ?? (who === 0 ? W - 70 - Math.random() * 60 : 70 + Math.random() * 60); if (who === 1 && tx !== null) {} const dd = who === 0 ? 1 : -1; let lx = 0; if (smash) { if (fy > NT - 30) smash = false; else { const need = fx + (NX - fx) * (GY - fy) / (NT - 12 - fy); lx = dd > 0 ? Math.max(NX + 110, need) : Math.min(NX - 110, need); if (lx > W - 40 || lx < 40) smash = false; } } const v = smash ? (() => { const L = Math.hypot(lx - fx, GY - fy); return { vx: (lx - fx) / L * 1000, vy: (GY - fy) / L * 1000 }; })() : launch(fx, fy, tgt, smash ? 0.4 : ang); sh.vx = v.vx; sh.vy = v.vy; sh.live = true; lastHit = who; sh.fast = smash; C.miss = false; rally++; beep(smash ? 900 : 620, 0.05, "square", 0.04); if (smash) msg = { s: who === 0 ? TT("SMASH!", "סמאש!") : TT("CPU smash!", "סמאש של המחשב!"), c: "#ffe14d", a: 0.9 }; }
+        function point(win, why) { score[win]++; stat(); server = win; msg = { s: (win === 0 ? TT("Your point", "נקודה לכם") : TT("CPU's point", "נקודה למחשב")) + (why ? ` · ${why}` : ""), c: win === 0 ? "#7cff9a" : "#ffb0a0", a: 1.4 }; win === 0 ? tune([659, 880], 0.06, "triangle", 0.04) : beep(200, 0.2, "sine", 0.03); sh.live = false;
+            if ((score[win] >= WIN && score[win] - score[1 - win] >= 2) || score[win] >= 15) { state = "over"; const sc = score[0] * 10 + (win === 0 ? 100 : 0); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${win === 0 ? TT("You win the game!", "ניצחתם במשחק!") : TT("The CPU wins.", "המחשב ניצח.")} ${score[0]} – ${score[1]} · ${sc}`; Kit.show("over"); }, 900); } else setTimeout(() => state === "play" && serve(), 1100); }
+        function swing() { if (state !== "play" || P.sw > 0) return; P.sw = 0.28; beep(300, 0.03, "sine", 0.02); }
+        function update(dt) {
+            if (msg) msg.a -= dt; if (state !== "play") return;
+            P.sw = Math.max(0, P.sw - dt); C.sw = Math.max(0, C.sw - dt);
+            const pv = 330; if (kL) P.x -= pv * dt; if (kR) P.x += pv * dt; if (target !== null && !kL && !kR) { const d = target - P.x; P.x += Math.sign(d) * Math.min(Math.abs(d), pv * dt); } P.x = Math.max(30, Math.min(NX - 30, P.x));
+            if (!sh.live) { if (pause > 0) { pause -= dt; if (server === 0) { sh.x = P.x + 20; } else { sh.x = C.x - 20; } if (pause <= 0 && server === 1) hit(1, null, false); } if (server === 0 && P.sw > 0.2 && pause <= 0.5) { hit(0, aimX, false); aimX = null; } return; }
+            const ox = sh.x; sh.vx *= Math.exp(-DRAG * dt); sh.vy = sh.vy * Math.exp(-DRAG * dt) + G * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+            if ((ox - NX) * (sh.x - NX) <= 0 && sh.y > NT) { point(lastHit === 0 ? 1 : 0, TT("into the net", "ברשת")); return; }
+            if (sh.y >= GY) { sh.y = GY; const side = sh.x < NX ? 0 : 1, out = sh.x < 16 || sh.x > W - 16; if (out) point(lastHit === 0 ? 1 : 0, TT("out", "אאוט")); else point(1 - side); return; }
+            // player hit
+            const rx = P.x + 18, ry = GY - 92; if (P.sw > 0 && lastHit !== 0 && sh.x < NX && Math.hypot(sh.x - rx, sh.y - ry) < REACH) { hit(0, aimX, sh.y < GY - 120 && Math.abs(sh.x - P.x) < 50 && sh.vy > 0); aimX = null; }
+            // CPU
+            if (lastHit === 0 && sh.vx > 0) { const land = sim(sh.x, sh.y, sh.vx, sh.vy, (x, y) => y >= GY - 90); C.tx = Math.max(NX + 30, Math.min(W - 30, land.x + 10)); } else C.tx = W - 150;
+            const cs = 250 + Math.min(80, rally * 4); const d = C.tx - C.x; C.x += Math.sign(d) * Math.min(Math.abs(d), cs * dt);
+            const crx = C.x - 18, cry = GY - 92; if (lastHit === 0 && sh.x > NX && !C.miss && Math.hypot(sh.x - crx, sh.y - cry) < REACH - 8) { C.sw = 0.28; const hard = (sh.fast ? 0.35 : 0) + Math.min(0.25, rally * 0.012) + (Math.abs(sh.x - crx) > 40 ? 0.12 : 0); if (Math.random() < 0.95 - hard) hit(1, Math.random() < 0.3 ? NX - 60 - Math.random() * 60 : 40 + Math.random() * (NX - 120), sh.y < GY - 125 && Math.random() < 0.3); else C.miss = true; }
+        }
+        function player(x, sw, face, col) { const y = GY; ctx.strokeStyle = "#222"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x, y - 34); ctx.lineTo(x + 6, y); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x, y - 34); ctx.lineTo(x, y - 62); ctx.stroke(); ctx.fillStyle = "#e0b088"; ctx.beginPath(); ctx.arc(x, y - 72, 9, 0, 7); ctx.fill();
+            const a = sw > 0 ? -1.9 + (1 - sw / 0.28) * 2.6 : -0.6; ctx.save(); ctx.translate(x, y - 58); ctx.scale(face, 1); ctx.rotate(a); ctx.strokeStyle = "#ddd"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(34, 0); ctx.stroke(); ctx.beginPath(); ctx.ellipse(46, 0, 13, 9, 0, 0, 7); ctx.stroke(); ctx.restore(); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1a2a4a"); g.addColorStop(1, "#2a3a5a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#2f7a4a"; ctx.fillRect(0, GY, W, H - GY); ctx.fillStyle = "#fff"; ctx.fillRect(14, GY, 3, 8); ctx.fillRect(W - 17, GY, 3, 8); ctx.fillRect(0, GY, W, 2);
+            ctx.fillStyle = "#ddd"; ctx.fillRect(NX - 2, NT, 4, GY - NT); ctx.fillStyle = "rgba(255,255,255,.25)"; for (let y = NT + 4; y < NT + 40; y += 6) ctx.fillRect(NX - 1, y, 2, 3); ctx.fillStyle = "#fff"; ctx.fillRect(NX - 4, NT, 8, 5); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1; for (let y = NT + 6; y < NT + 44; y += 6) { ctx.beginPath(); ctx.moveTo(NX - 3, y); ctx.lineTo(NX + 3, y); ctx.stroke(); }
+            if (P) { player(P.x, P.sw, 1, "#e8463a"); player(C.x, C.sw, -1, "#3d8bff"); }
+            if (sh) { const a = Math.atan2(sh.vy, sh.vx || 0.001); ctx.save(); ctx.translate(sh.x, sh.y); ctx.rotate(sh.live ? a : Math.PI / 2); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-10, -6); ctx.lineTo(-10, 6); ctx.fill(); ctx.fillStyle = "#e8b04a"; ctx.beginPath(); ctx.arc(5, 0, 4, 0, 7); ctx.fill(); ctx.restore(); }
+            if (aimX !== null && state === "play") { ctx.strokeStyle = "rgba(255,225,77,.6)"; ctx.beginPath(); ctx.ellipse(aimX, GY + 4, 18, 5, 0, 0, 7); ctx.stroke(); }
+            if (score) Kit.text(ctx, `${score[0]}  –  ${score[1]}`, W / 2, 36, 28, "#fff");
+            if (state === "play" && score && score[0] + score[1] === 0) Kit.text(ctx, TT("Tap your side to move · tap to swing · tap their side to aim", "הקישו בצד שלכם לזוז · הקישו להנפה · הקישו בצד שלהם לכיוון"), W / 2, 70, 14, "#cde");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 110, 24, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); if (q.x < NX) target = q.x; else aimX = Math.max(NX + 40, Math.min(W - 24, q.x)); swing(); });
+        cv.addEventListener("pointermove", (e) => { if (e.buttons) { const q = Kit.point(cv, e); if (q.x < NX) target = q.x; } });
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "s", ArrowUp: "s" }, (k) => { target = null; if (k === "l") kL = true; else if (k === "r") kR = true; else swing(); }, (k) => { if (k === "l") kL = false; if (k === "r") kR = false; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.bd = { get s() { return { state, score, rally, msg: msg && msg.s, px: Math.round(P.x), sx: Math.round(sh.x) }; }, auto() { if (!sh) return; if (lastHit !== 0 && sh.x < NX) { const land = sim(sh.x, sh.y, sh.vx, sh.vy, (x, y) => y >= GY - 92); target = land.x - 18; } if (!sh.live && server === 0) swing(); else if (sh.live && lastHit !== 0 && sh.x < NX && Math.hypot(sh.x - P.x - 18, sh.y - GY + 92) < REACH - 10) swing(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Badminton</h2><p>Badminton is played with a shuttlecock, a light cork with feathers or plastic skirt, which slows down quickly in the air because of drag. That makes it behave very differently from a ball: it flies fast off the racket, then seems to stop and drop almost straight down. In this game, you move along your half of the court and swing to hit. Normal hits are high, deep shots called clears. Tapping a spot on the CPU's side aims your next shot there, so you can play short drops near the net or send the shuttle to the corners. If the shuttle is high above you when you swing, you smash it steeply down. A point is won when the shuttle lands on the other side, or the other player hits it into the net or out.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap your side</td><td>Move there and swing</td></tr><tr><td>Tap their side</td><td>Aim and swing</td></tr><tr><td>← → / A D</td><td>Move</td></tr><tr><td>Space</td><td>Swing</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Get under the shuttle early: it drops almost straight down at the end.</li><li>Mix short and deep shots to make the CPU run.</li><li>Wait for high shuttles near you and smash them.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Badminton</h3><p>A shuttlecock is one of the fastest objects in any sport. Top players smash it at over 400 km/h, but air drag slows it down so much that it's at a fraction of that speed by the time it crosses the court.</p><p>Because of the drag, a shuttle's path isn't a symmetrical arc like a ball's. It flies nearly straight at first, then falls steeply. Learn to move to where it will come down, not where it is.</p><p>Badminton scoring today uses 'rally point': every rally wins a point, whoever served. A game goes to 21 in real matches; here it's 11 to keep it quick.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Tennis/tennis">Tennis</a><a href="/SlimeVolley/slimevolley">Slime Volley</a><a href="/TableFootball/tablefootball">Table Football</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

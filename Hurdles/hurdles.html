@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Hurdles: a free 100 m hurdles race. Tap RUN rapidly to sprint, hit JUMP at the right moment to clear ten hurdles, and race three rivals to the finish line.">
+    <title>Hurdles · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Hur<span>dles</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0.00</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="420"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Hurdles</h2>
+                <p id="startText">It's the 100 m hurdles! When you see GO, tap the RUN button as fast as you can. As you get close to a hurdle, tap JUMP to leap over it. Jump too early or too late and you'll clip the hurdle and lose speed. There are ten hurdles and three rivals to beat.</p>
+                <button class="btn" id="startBtn">🏃 On your marks</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Finish!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Race again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Left button (or ← →) to run, right button (or Space) to jump. Jump about one stride before the hurdle.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Hurdles: tap RUN as fast as you can and hit JUMP to clear each hurdle. 100 metres against three rivals.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "hurdlesBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PX = 14, FIN = 100, HURD = Array.from({ length: 10 }, (_, i) => 13 + i * 8.5), LANES = [150, 200, 250, 300], BTN = { run: { x: 20, y: 330, w: 280, h: 80 }, jump: { x: W - 300, y: 330, w: 280, h: 80 } };
+        let state = "ready", me, rivals, time, go, t = 0, msg = null, knocked = [], lights = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function start() { me = { d: 0, v: 0, jump: 0, lane: 2, hits: 0 }; rivals = [0, 1, 3].map((l) => ({ lane: l, d: 0, top: 8.3 + Math.random() * 0.9, fin: 0 })); knocked = []; time = 0; go = false; lights = 2.4; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", "0.00"); }
+        function run() { if (state !== "play") return; if (!go) return; me.v = Math.min(10.4, me.v + 0.7); beep(200 + me.v * 20, 0.015, "square", 0.012); }
+        function jump() { if (state !== "play" || !go || me.jump > 0) return; me.jump = 0.55; beep(500, 0.06, "triangle", 0.03, 200); }
+        function update(dt) {
+            if (msg) msg.a -= dt; if (state !== "play") return;
+            if (!go) { lights -= dt; if (lights <= 0) { go = true; beep(880, 0.2, "square", 0.04); } return; }
+            time += dt; Kit.stat("score", time.toFixed(2));
+            me.v = Math.max(0, me.v - (1.2 + me.v * 0.35) * dt); const od = me.d; me.d += me.v * dt; if (me.jump > 0) me.jump -= dt;
+            for (const h of HURD) if (od < h && me.d >= h && !knocked.includes(h)) { if (me.jump < 0.08 || me.jump > 0.47) { knocked.push(h); me.v *= 0.45; me.hits++; msg = { s: TT("Clipped it!", "נגעתם במשוכה!"), c: "#ff9a8a", a: 1 }; beep(150, 0.15, "square", 0.04); } }
+            for (const r of rivals) { if (r.fin) continue; const acc = r.d < 20 ? 0.6 : 1; r.d += r.top * acc * dt; if (r.d >= FIN) r.fin = time; }
+            if (me.d >= FIN) { state = "over"; const place = 1 + rivals.filter((r) => r.fin && r.fin < time).length; const sc = Math.max(0, Math.round(2000 - time * 100)) + (place === 1 ? 200 : 0); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); place === 1 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(400, 0.2, "triangle", 0.04); setTimeout(() => { $("overText").innerHTML = `${["", TT("1st place! 🥇", "מקום ראשון! 🥇"), TT("2nd place 🥈", "מקום שני 🥈"), TT("3rd place 🥉", "מקום שלישי 🥉"), TT("4th place", "מקום רביעי")][place]} · ${time.toFixed(2)} s · ${TT("hurdles hit", "משוכות שנפגעו")}: ${me.hits} · ${sc}`; Kit.show("over"); }, 500); }
+        }
+        function runner(x, y, d, v, jump, col) { const air = jump > 0 ? Math.sin((1 - jump / 0.55) * Math.PI) * 34 : 0, ph = d * 3.2, s = Math.sin(ph) * (v > 0.5 ? 9 : 0); ctx.strokeStyle = "#222"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x, y - 24 - air); ctx.lineTo(x + s, y - air); ctx.moveTo(x, y - 24 - air); ctx.lineTo(x - s, y - air); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x, y - 24 - air); ctx.lineTo(x + 3, y - 46 - air); ctx.stroke(); ctx.fillStyle = "#c88a5a"; ctx.beginPath(); ctx.arc(x + 4, y - 54 - air, 6, 0, 7); ctx.fill(); }
+        function draw() {
+            ctx.fillStyle = "#2a3a5a"; ctx.fillRect(0, 0, W, 120); for (let x = 0; x < W; x += 10) for (let y = 30; y < 110; y += 10) { ctx.fillStyle = ["#e8463a", "#ffe14d", "#fff", "#3d8bff", "#2ecc71"][((x * 3 + y * 7 + Math.floor((me ? me.d : 0) * 3)) >> 2) % 5]; ctx.fillRect(x, y, 4, 4); }
+            ctx.fillStyle = "#c4553a"; ctx.fillRect(0, 120, W, 200); ctx.fillStyle = "#2f8a3e"; ctx.fillRect(0, 316, W, H - 316);
+            const cam = me ? me.d : 0, sx = (d) => 150 + (d - cam) * PX;
+            for (const y of LANES) { ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect(0, y + 4, W, 2); }
+            for (let m = Math.floor(cam - 12); m < cam + 40; m++) if (m % 10 === 0 && m >= 0 && m <= 100) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(sx(m), 125, 2, 190); Kit.text(ctx, m === 100 ? "🏁" : `${m}m`, sx(m), 140, 12, "#fff"); }
+            for (const lane of LANES) for (const h of HURD) { const x = sx(h); if (x < -20 || x > W + 20) continue; const down = lane === LANES[me ? me.lane : 2] && knocked.includes(h); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; if (down) { ctx.beginPath(); ctx.moveTo(x - 4, lane); ctx.lineTo(x + 18, lane - 6); ctx.stroke(); } else { ctx.beginPath(); ctx.moveTo(x, lane); ctx.lineTo(x, lane - 26); ctx.moveTo(x + 6, lane - 4); ctx.lineTo(x + 6, lane - 30); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.fillRect(x - 2, lane - 30, 10, 5); ctx.fillStyle = "#222"; ctx.fillRect(x + 1, lane - 30, 3, 5); } }
+            if (me) { for (const r of rivals) runner(sx(r.d), LANES[r.lane], r.d, 8, HURD.some((h) => r.d > h - 1 && r.d < h + 1.4) ? 0.55 - (r.d - (HURD.find((h) => r.d > h - 1 && r.d < h + 1.4) - 1)) / 2.4 * 0.55 : 0, ["#3d8bff", "#2ecc71", "#a66bff"][r.lane % 3]); runner(sx(me.d), LANES[me.lane], me.d, me.v, me.jump, "#e8463a"); }
+            for (const [b, s] of [[BTN.run, TT("RUN 👟", "ריצה 👟")], [BTN.jump, TT("JUMP ⤴", "קפיצה ⤴")]]) { ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 2, 24, "#fff"); }
+            if (me) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(W / 2 - 80, 8, 160, 12); ctx.fillStyle = "#ffb02e"; ctx.fillRect(W / 2 - 80, 8, 160 * (me.v / 10.4), 12); }
+            if (state === "play" && !go) Kit.text(ctx, lights > 1.6 ? TT("On your marks…", "למקומות…") : lights > 0.8 ? TT("Set…", "היכון…") : "", W / 2, 70, 30, "#fff");
+            if (state === "play" && go && time < 1.5) Kit.text(ctx, TT("GO!", "צא!"), W / 2, 70, 34, "#7cff9a");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 100, 22, msg.c); ctx.globalAlpha = 1; }
+        }
+        const inB = (b, q) => q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h;
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); if (inB(BTN.jump, q) || (q.x > W / 2 && q.y < 330)) jump(); else run(); });
+        Kit.onKeys({ ArrowLeft: "r", ArrowRight: "r", KeyZ: "r", KeyX: "r", Space: "j", ArrowUp: "j" }, (k) => (k === "r" ? run() : jump()));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.hu = { get s() { return { state, d: me && +me.d.toFixed(1), time: +time?.toFixed?.(2), hits: me && me.hits }; }, auto() { if (!me || !go) return; run(); const next = HURD.find((h) => h > me.d); if (next && next - me.d < me.v * 0.3 && me.jump <= 0) jump(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Hurdles</h2><p>Hurdles races are sprints with obstacles. In this game, you have two buttons. RUN makes your athlete speed up: the faster you tap, the faster they go, and they slow down as soon as you stop. JUMP makes them leap. You need to take off about a stride before each hurdle and be at the top of your jump as you pass it. If you hit a hurdle, you knock it over and lose more than half your speed. Your score is based on your time, with a bonus for winning.</p></section>
+        <section><h3>How to play</h3><table><tr><td>RUN / ← →</td><td>Speed up</td></tr><tr><td>JUMP / Space</td><td>Leap over a hurdle</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The faster you run, the earlier you need to jump.</li><li>Keep tapping RUN while you're in the air.</li><li>Clipping a hurdle costs much more time than a slightly early jump.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Hurdles</h3><p>The real 100 m hurdles race (110 m for men) has ten hurdles, spaced evenly. Top hurdlers take exactly three strides between each one, so they hit every hurdle with the same rhythm.</p><p>Hurdlers don't jump high: they try to skim over the hurdle with their body as low as possible, because going higher wastes time.</p><p>In this game, the hurdles are at 13 m and then every 8.5 m, just like the real women's 100 m hurdles.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Javelin/javelin">Javelin</a><a href="/DinoGame/dinogame">Dino Run</a><a href="/RoadHopper/roadhopper">Road Hopper</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cricket: a free batting game. Time each delivery and tap where to hit it, avoid the fielders, and score as many runs as you can in three overs before you lose three wickets.">
+    <title>Cricket · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Crick<span>et</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Runs</small></div><div class="stat"><b id="wk">0/3</b><small>Wickets</small></div><div class="stat"><b id="overs">0.0</b><small>Overs</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Cricket</h2>
+                <p id="startText">You're batting! As the bowler's ball arrives, tap the spot on the field where you want to hit it. Good timing sends the ball further, and perfect timing hits it over the boundary for six. Hit it close to a fielder and you might be caught. Miss a straight ball and you're bowled! 3 overs (18 balls), 3 wickets.</p>
+                <button class="btn" id="startBtn">🏏 Take guard</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Innings over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Bat again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap where you want to hit, just as the ball reaches the bat. Keyboard: ← ↑ → to hit left, straight or right.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cricket: time your shot and tap where you want to hit. Find the gaps for fours, clear the field for sixes. 3 wickets, 3 overs.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cricketBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CX = W / 2, CY = 300, BR = 250, BATY = CY + 46;
+        let state = "ready", fielders = [], ph = "wait", timer = 0, ball = null, shot = null, aim = null, runs = 0, wk = 0, balls = 0, msg = null, t = 0, swing = 0, log = [];
+        Kit.stat("best", Kit.best(BEST));
+        function placeField() { fielders = []; const n = 9; for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.35, r = 110 + Math.random() * 110; fielders.push({ x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r }); } }
+        function start() { runs = 0; wk = 0; balls = 0; log = []; placeField(); ph = "wait"; timer = 1.2; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("wk", "0/3"); Kit.stat("overs", "0.0"); }
+        function bowl() { const straight = Math.random() < 0.55, T = 0.75 - Math.min(0.2, balls * 0.012) + Math.random() * 0.15; ball = { k: 0, T, straight, off: straight ? 0 : (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 10) }; ph = "bowl"; aim = null; }
+        function play(x, y) {
+            if (state !== "play" || swing > 0) return; swing = 0.25; if (ph !== "bowl") return; const d = (ball.k - 1) * ball.T, ad = Math.abs(d);
+            aim = { x, y }; if (ad > 0.12) return; const q = 1 - ad / 0.12; let ang = Math.atan2(y - BATY, x - CX); if (!isFinite(ang)) ang = -Math.PI / 2;
+            const power = q > 0.82 ? 1.25 : 0.45 + q * 0.6; shot = { k: 0, ang, power, air: q > 0.82 }; ph = "shot"; beep(500, 0.05, "square", 0.04);
+        }
+        function outcome() {
+            let r = 0, out = false, txt;
+            if (shot) {
+                const dist = shot.power * BR; let nearest = Infinity, nf = null; for (const f of fielders) { const fa = Math.atan2(f.y - BATY, f.x - CX); let da = Math.abs(fa - shot.ang); da = Math.min(da, Math.PI * 2 - da); const fd = Math.hypot(f.x - CX, f.y - BATY); if (fd < dist + 30) { const gap = da * fd; if (gap < nearest) { nearest = gap; nf = f; } } }
+                if (shot.air && shot.power > 1.1) { r = 6; txt = TT("SIX!", "שש!"); }
+                else if (nearest < 18 && !shot.air && Math.random() < 0.35) { out = true; txt = TT("Caught!", "נתפס!"); }
+                else if (nearest < 30) { r = 1; txt = TT("1 run", "ריצה אחת"); }
+                else if (shot.power >= 0.9 || nearest > 70) { r = 4; txt = TT("FOUR!", "ארבע!"); }
+                else { r = 2; txt = TT("2 runs", "2 ריצות"); }
+            } else if (ball.straight) { out = true; txt = TT("Bowled!", "הבולר פגע!"); } else { txt = TT("Dot ball", "כדור ללא ריצות"); }
+            balls++; runs += r; if (out) wk++; log.push(out ? "W" : r);
+            msg = { s: txt, c: out ? "#ff6a6a" : r >= 4 ? "#ffe14d" : "#fff", a: 1.5 }; if (r === 6) tune([523, 659, 784, 1047, 1319], 0.07, "triangle", 0.05); else if (r === 4) tune([659, 880], 0.07, "triangle", 0.05); else if (out) beep(140, 0.4, "sawtooth", 0.04, -60);
+            Kit.stat("score", runs); Kit.stat("wk", `${wk}/3`); Kit.stat("overs", `${Math.floor(balls / 6)}.${balls % 6}`);
+            shot = null; ball = null; ph = "wait"; timer = 1.6; if (balls % 6 === 0) placeField();
+            if (wk >= 3 || balls >= 18) { state = "over"; Kit.save(runs); Kit.setBest(BEST, runs); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${runs} ${TT("runs", "ריצות")} · ${wk} ${TT("wickets", "ויקטים")}<br>${log.join(" ")}`; Kit.show("over"); }, 900); }
+        }
+        function update(dt) {
+            swing = Math.max(0, swing - dt); if (msg) msg.a -= dt; if (state !== "play") return;
+            if (ph === "wait") { timer -= dt; if (timer <= 0) bowl(); }
+            else if (ph === "bowl") { ball.k += dt / ball.T; if (ball.k > 1.25) outcome(); }
+            else if (ph === "shot") { shot.k += dt / 1.1; if (shot.k >= 1) outcome(); }
+        }
+        function draw() {
+            ctx.fillStyle = "#1a4a24"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#2a7a3a"; ctx.beginPath(); ctx.arc(CX, CY, BR, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
+            ctx.fillStyle = "#33883f"; ctx.beginPath(); ctx.arc(CX, CY, 110, 0, 7); ctx.fill(); ctx.setLineDash([6, 8]); ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = "#c9b47a"; ctx.fillRect(CX - 14, CY - 70, 28, 130);
+            for (const yy of [CY - 64, BATY + 8]) { ctx.fillStyle = "#f4e3c0"; for (let i = -1; i <= 1; i++) ctx.fillRect(CX + i * 5 - 1.5, yy - 10, 3, 12); }
+            for (const f of fielders) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(f.x, f.y, 8, 0, 7); ctx.fill(); ctx.fillStyle = "#1a3a8a"; ctx.beginPath(); ctx.arc(f.x, f.y, 5, 0, 7); ctx.fill(); }
+            Kit.text(ctx, "🏏", CX - 10, BATY + 2, 22);
+            if (ph === "bowl") { const k = Math.min(1.25, ball.k), y = CY - 64 + (BATY - CY + 64) * k, x = CX + ball.off * k * 0.5, bounce = k < 0.7 ? Math.sin((k / 0.7) * Math.PI) * 10 : Math.sin(((k - 0.7) / 0.3) * Math.PI * 0.5) * 6; ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); ctx.fillStyle = "#d22"; ctx.beginPath(); ctx.arc(x, y - bounce, 4.5, 0, 7); ctx.fill(); }
+            if (ph === "shot") { const d = shot.power * BR * Math.min(1, shot.k * 1.3), x = CX + Math.cos(shot.ang) * d, y = BATY + Math.sin(shot.ang) * d, h = shot.air ? Math.sin(shot.k * Math.PI) * 30 : 0; ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); ctx.fillStyle = "#d22"; ctx.beginPath(); ctx.arc(x, y - h, 4.5 + h * 0.1, 0, 7); ctx.fill(); }
+            if (aim) { ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(aim.x, aim.y, 10, 0, 7); ctx.stroke(); }
+            Kit.text(ctx, `${runs}/${wk}`, 24, 30, 24, "#fff", "left"); Kit.text(ctx, `${TT("Overs", "אוברים")} ${Math.floor(balls / 6)}.${balls % 6} / 3`, 24, 54, 14, "#cfe", "left");
+            if (state === "play" && balls === 0) Kit.text(ctx, TT("Tap where you want to hit, as the ball arrives", "הקישו לאן לחבוט, כשהכדור מגיע"), CX, H - 14, 15, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, CX, 40, 30, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); play(q.x, q.y); });
+        Kit.onKeys({ ArrowLeft: "l", ArrowUp: "u", ArrowRight: "r", Space: "u" }, (a) => play(a === "l" ? CX - 150 : a === "r" ? CX + 150 : CX, a === "u" ? BATY - 200 : BATY - 60));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ck = { get s() { return { state, runs, wk, balls }; }, auto() { if (ph === "bowl" && Math.abs((ball.k - 1) * ball.T) < 0.03 + Math.random() * 0.08) { const a = Math.random() * Math.PI * 2; play(CX + Math.cos(a) * 200, BATY + Math.sin(a) * 200); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Cricket</h2><p>Cricket is one of the most popular sports in the world, especially in India, England, Australia and Pakistan. In this batting game, you face 18 balls (three overs of six). The direction of your shot is wherever you tap on the field, and the timing of your tap decides how well you hit it. Perfectly timed shots go over the boundary rope for six runs. Good shots into a gap race to the boundary for four. Shots hit near a fielder get one or two runs, or might be caught. If you miss completely and the ball was on target for the stumps, you're bowled out. The fielders move after every over.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap the field</td><td>Choose where to hit</td></tr><tr><td>← ↑ →</td><td>Hit left, straight or right</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look at the field before each ball and pick a gap.</li><li>Not every ball needs a big shot: missing a wide ball is fine, it doesn't get you out.</li><li>Perfect timing is a guaranteed six, wherever you aim.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Cricket</h3><p>In cricket, the batter's job is to score runs without getting out. A ball that crosses the boundary along the ground scores four, and one that flies over it without bouncing scores six.</p><p>Fielders are spread around the ground, but there are always gaps. Good batters look at where the fielders are standing and aim between them. That's what 'finding the gaps' means.</p><p>The scorecard writes each ball as a number of runs, or W for a wicket. A score like 45/2 means 45 runs for 2 wickets lost.</p><p>New to the sport? Read <a href="/articles/cricket-explained-for-beginners">cricket explained for beginners</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HomeRun/homerun">Home Run Derby</a><a href="/Football/football">Noam Football</a><a href="/Tennis/tennis">Tennis</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

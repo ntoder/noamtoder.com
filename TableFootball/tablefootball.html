@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Table Football (foosball): a free online game against the computer. Drag to slide your four rods, tap to kick, and beat the CPU to 5 goals.">
+    <title>Table Football · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Table <span>Football</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>You</small></div><div class="stat"><b id="cpu">0</b><small>CPU</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="660" height="400"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Table Football</h2>
+                <p id="startText">You control the red team, attacking to the right. Drag up and down anywhere to slide all your rods together, and tap to make every red player kick. The ball bounces off players that aren't kicking, so you can also block. First to 5 goals wins!</p>
+                <button class="btn" id="startBtn">⚽ Kick off</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Full time!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag up/down to move your rods. Tap (or Space) to kick. Keyboard: ↑ ↓ to move.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Table Football: slide your rods up and down and tap to kick. First to 5 goals wins!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tablefootballBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const T = 40, B = H - 40, L = 30, R = W - 30, GH = 110, PR = 13, BR = 9, MID = (T + B) / 2;
+        const RODS = [{ x: 70, n: 1, gap: 0, team: 0 }, { x: 150, n: 2, gap: 130, team: 0 }, { x: 230, n: 3, gap: 100, team: 1 }, { x: 310, n: 5, gap: 64, team: 0 }, { x: 390, n: 5, gap: 64, team: 1 }, { x: 470, n: 3, gap: 100, team: 0 }, { x: 550, n: 2, gap: 130, team: 1 }, { x: 630, n: 1, gap: 0, team: 1 }].map((r) => ({ ...r, x: L + (r.x - 30) * (R - L) / 600, off: 0, kick: 0 }));
+        let state = "ready", ball, score, myOff = 0, kickT = 0, t = 0, msg = null, pause = 0, keyU = false, keyD = false;
+        Kit.stat("best", Kit.best(BEST));
+        const span = (r) => (r.n - 1) * r.gap, lim = (r) => (B - T) / 2 - span(r) / 2 - PR - 4;
+        const players = (r) => Array.from({ length: r.n }, (_, i) => ({ x: r.x, y: MID + r.off + (i - (r.n - 1) / 2) * r.gap }));
+        function drop(toward) { ball = { x: W / 2, y: MID + (Math.random() - 0.5) * 80, vx: (toward ?? (Math.random() < 0.5 ? -1 : 1)) * 60, vy: (Math.random() - 0.5) * 160 }; pause = 0.8; }
+        function start() { score = [0, 0]; myOff = 0; RODS.forEach((r) => (r.off = 0)); drop(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("cpu", 0); }
+        function kick() { if (state !== "play") return; kickT = 0.18; for (const r of RODS) if (r.team === 0) r.kick = 0.18; beep(300, 0.03, "square", 0.02); }
+        function goal(team) { score[team]++; Kit.stat("score", score[0]); Kit.stat("cpu", score[1]); msg = { s: team === 0 ? TT("GOAL! ⚽", "גול! ⚽") : TT("CPU scores", "המחשב הבקיע"), c: team === 0 ? "#7cff9a" : "#ffb0a0", a: 1.5 }; team === 0 ? tune([523, 659, 784, 1047], 0.07, "triangle", 0.05) : beep(180, 0.3, "sine", 0.04);
+            if (score[team] >= 5) { state = "over"; const sc = score[0] * 20 + (team === 0 ? 100 : 0) - score[1] * 5; Kit.save(Math.max(0, sc)); Kit.setBest(BEST, Math.max(0, sc)); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${team === 0 ? TT("You win!", "ניצחתם!") : TT("The CPU wins.", "המחשב ניצח.")} ${score[0]} – ${score[1]} · ${Math.max(0, sc)}`; Kit.show("over"); }, 900); } else drop(team === 0 ? 1 : -1); }
+        function update(dt) {
+            if (msg) msg.a -= dt; if (state !== "play") return;
+            if (keyU) myOff -= 300 * dt; if (keyD) myOff += 300 * dt;
+            for (const r of RODS) { r.kick = Math.max(0, r.kick - dt); if (r.team === 0) r.off = Math.max(-lim(r), Math.min(lim(r), myOff)); else { const ps = players(r); let best = ps[0], bd = Infinity; for (const p of ps) { const d = Math.abs(p.y - ball.y); if (d < bd && p.y - r.off - MID + ball.y > T && true) { bd = d; best = p; } } const want = r.off + (ball.y + (ball.x < r.x ? 0 : 0) - best.y) * 1; const sp = 150 + Math.min(60, (score[0] - score[1]) * 15); r.off += Math.sign(want - r.off) * Math.min(Math.abs(want - r.off), sp * dt); r.off = Math.max(-lim(r), Math.min(lim(r), r.off)); if (ball.x > r.x - 26 && ball.x < r.x + 4 && Math.abs(ball.y - best.y) < 22 && r.kick <= 0 && Math.random() < 0.2) r.kick = 0.2; } }
+            if (myOff < -200) myOff = -200; if (myOff > 200) myOff = 200;
+            if (pause > 0) { pause -= dt; return; }
+            const steps = 3, h = dt / steps;
+            for (let s = 0; s < steps; s++) {
+                ball.x += ball.vx * h; ball.y += ball.vy * h; ball.vx *= Math.pow(0.7, h); ball.vy *= Math.pow(0.7, h);
+                if (ball.y < T + BR) { ball.y = T + BR; ball.vy = Math.abs(ball.vy) * 0.85; } if (ball.y > B - BR) { ball.y = B - BR; ball.vy = -Math.abs(ball.vy) * 0.85; }
+                const inGoal = Math.abs(ball.y - MID) < GH / 2;
+                if (ball.x < L + BR) { if (inGoal) { goal(1); return; } ball.x = L + BR; ball.vx = Math.abs(ball.vx) * 0.85; }
+                if (ball.x > R - BR) { if (inGoal) { goal(0); return; } ball.x = R - BR; ball.vx = -Math.abs(ball.vx) * 0.85; }
+                for (const r of RODS) for (const p of players(r)) { const dx = ball.x - p.x, dy = ball.y - p.y, d = Math.hypot(dx, dy); if (d < PR + BR && d > 0) { const nx = dx / d, ny = dy / d; ball.x = p.x + nx * (PR + BR); ball.y = p.y + ny * (PR + BR); const dir = r.team === 0 ? 1 : -1; if (r.kick > 0) { const sp = 620 + Math.random() * 120; ball.vx = dir * sp * 0.92; ball.vy = ny * 260 + (Math.random() - 0.5) * 140; beep(700, 0.04, "square", 0.04); } else { const vn = ball.vx * nx + ball.vy * ny; if (vn < 0) { ball.vx -= 1.7 * vn * nx; ball.vy -= 1.7 * vn * ny; } } } }
+            }
+            if (Math.hypot(ball.vx, ball.vy) < 14) { ball.vx += (Math.random() - 0.5) * 60; ball.vy += (Math.random() - 0.5) * 60; }
+        }
+        function draw() {
+            ctx.fillStyle = "#3a2a1a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#2a8a3e"; ctx.fillRect(L, T, R - L, B - T);
+            ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.strokeRect(L, T, R - L, B - T); ctx.beginPath(); ctx.moveTo(W / 2, T); ctx.lineTo(W / 2, B); ctx.stroke(); ctx.beginPath(); ctx.arc(W / 2, MID, 40, 0, 7); ctx.stroke(); ctx.strokeRect(L, MID - 80, 50, 160); ctx.strokeRect(R - 50, MID - 80, 50, 160);
+            ctx.fillStyle = "#111"; ctx.fillRect(L - 18, MID - GH / 2, 18, GH); ctx.fillRect(R, MID - GH / 2, 18, GH);
+            for (const r of RODS) { ctx.fillStyle = "#bbb"; ctx.fillRect(r.x - 2.5, 4, 5, H - 8); ctx.fillStyle = r.team === 0 ? "#c22" : "#22c"; Kit.rr(ctx, r.x - 9, r.team === 0 ? H - 24 : 4, 18, 20, 5); ctx.fill(); for (const p of players(r)) { const k = r.kick > 0 ? Math.sin((r.kick / 0.18) * Math.PI) * 10 * (r.team === 0 ? 1 : -1) : 0; ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(p.x + 3, p.y + 3, PR, PR * 0.8, 0, 0, 7); ctx.fill(); ctx.fillStyle = r.team === 0 ? "#e8463a" : "#3d8bff"; ctx.beginPath(); ctx.ellipse(p.x, p.y, PR * 0.75, PR, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.fillRect(p.x - 3 + k, p.y - 4, 8, 8); ctx.fillStyle = "#f0c8a0"; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.fill(); } }
+            if (ball) { ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.arc(ball.x + 2, ball.y + 2, BR, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ball.x, ball.y, BR, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(ball.x, ball.y, 3, 0, 7); ctx.fill(); }
+            if (score) Kit.text(ctx, `${score[0]} – ${score[1]}`, W / 2, 24, 20, "#fff");
+            if (state === "play" && score[0] + score[1] === 0 && t < 99) Kit.text(ctx, TT("Drag up/down to move · tap to kick", "גררו למעלה/למטה לזוז · הקישו לבעיטה"), W / 2, H - 14, 14, "#ffe9c8");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, MID - 60, 34, msg.c); ctx.globalAlpha = 1; }
+        }
+        let dragY = null, base = 0, downT = 0;
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); dragY = q.y; base = myOff; downT = performance.now(); kick(); cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (dragY === null) return; const q = Kit.point(cv, e); myOff = base + (q.y - dragY) * 1.3; });
+        cv.addEventListener("pointerup", () => (dragY = null)); cv.addEventListener("pointercancel", () => (dragY = null));
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Space: "k", ArrowRight: "k" }, (k) => { if (k === "u") keyU = true; else if (k === "d") keyD = true; else kick(); }, (k) => { if (k === "u") keyU = false; if (k === "d") keyD = false; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.tf = { get s() { return { state, score }; }, auto() { if (!ball) return; let best = null; for (const r of RODS) if (r.team === 0 && r.x < ball.x + 40) { if (!best || Math.abs(r.x - ball.x) < Math.abs(best.x - ball.x)) best = r; } if (best) { const ps = players(best); const p = ps.reduce((a, b) => (Math.abs(b.y - ball.y) < Math.abs(a.y - ball.y) ? b : a)); myOff += (ball.y - p.y) * 0.5; if (Math.abs(ball.x - best.x) < 26 && ball.x > best.x - 30) kick(); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Table Football</h2><p>Table football, also called foosball, is played on a table with rows of little players fixed to rods. In this version, your four red rods move together: one goalkeeper, two defenders, five midfielders and three attackers. Drag up or down to slide them, and tap to make all your players kick at once. A kick sends the ball flying towards the CPU's goal, and it angles off depending on which part of the player it hits. Players that aren't kicking act as walls, so a well-placed rod can block a shot. The CPU's blue rods track the ball and kick when it comes close.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag up / down</td><td>Slide your rods</td></tr><tr><td>Tap / Space</td><td>Kick</td></tr><tr><td>↑ ↓ / W S</td><td>Slide (keyboard)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Line up a player with the ball before you tap kick.</li><li>Kicking at the wrong moment leaves gaps: sometimes it's better to block.</li><li>Shots that hit the edge of a player go off at an angle, which can get past the goalkeeper.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Table Football</h3><p>Because all your rods move together, the trick is choosing which rod matters right now. Look at the ball, find the nearest red player in front of it, and line that one up.</p><p>Real table football players learn moves like the 'pin shot', where they trap the ball under a player before shooting. Here, the best way to aim is to hit the ball slightly above or below the middle of a player.</p><p>Table football became popular across Europe in the 1920s and 1930s. One early patent for the game was filed in England in 1921 by Harold Searles Thornton.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/AirHockey/airhockey">Air Hockey</a><a href="/FiveASide/fiveaside">5-a-Side</a><a href="/Badminton/badminton">Badminton</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

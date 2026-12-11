@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Home Run Derby: a free baseball batting game. Time your swing against fastballs, change-ups and curveballs and hit as many home runs as you can before 10 outs.">
+    <title>Home Run Derby · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Home Run <span>Derby</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="outs">0/10</b><small>Outs</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Home Run Derby</h2>
+                <p id="startText">It's the Home Run Derby! Tap to swing just as the ball reaches the plate. Perfect timing sends it over the fence. Swing a little early or late and it goes foul, or gets caught. Anything that isn't a home run is an out. You get 10 outs. Three home runs in a row doubles your points!</p>
+                <button class="btn" id="startBtn">⚾ Play ball!</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Derby over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Bat again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap or press Space to swing. Change-ups are slower, curveballs bend. Score = distance ÷ 10 per home run.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Home Run Derby: time your swing to smash the pitch over the fence. 10 outs. Watch for change-ups!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "homerunBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PX = W / 2, PY = 150, HX = W / 2, HY = 470;
+        let state = "ready", ph = "wait", timer = 0, pitch = null, hit = null, swing = 0, outs = 0, hrs = 0, sc = 0, msg = null, t = 0, longest = 0, streak = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function start() { outs = 0; hrs = 0; sc = 0; longest = 0; streak = 0; ph = "wait"; timer = 1.2; pitch = null; hit = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("outs", "0/10"); }
+        function throwPitch() { const r = Math.random(), lvl = Math.min(1, hrs / 12); const type = r < 0.55 ? "fast" : r < 0.8 ? "change" : "curve"; const T = type === "fast" ? 0.62 - lvl * 0.12 : type === "change" ? 0.95 : 0.78; pitch = { k: 0, T, type, curve: type === "curve" ? (Math.random() < 0.5 ? -1 : 1) : 0 }; ph = "pitch"; beep(200, 0.05, "triangle", 0.02); }
+        function doSwing() {
+            if (state !== "play" || swing > 0) return; swing = 0.3; beep(140, 0.08, "sawtooth", 0.03, 100);
+            if (ph !== "pitch") return; const d = pitch.k - 1, ad = Math.abs(d) * pitch.T; // seconds off
+            if (ad < 0.11) { const q = 1 - ad / 0.11, dir = Math.max(-1, Math.min(1, d * pitch.T / 0.1)); const dist = Math.round(250 + q * 230 + Math.random() * 20); const fair = Math.abs(dir) < 0.8; hit = { k: 0, dir, dist, hr: fair && dist >= 330 }; ph = "hit"; tune([300, 450], 0.05, "square", 0.04); }
+        }
+        function result() {
+            if (hit && hit.hr) { hrs++; streak++; const pts = Math.round(hit.dist / 10) * (streak >= 3 ? 2 : 1); sc += pts; longest = Math.max(longest, hit.dist); msg = { s: `${TT("HOME RUN!", "הום ראן!")} ${hit.dist} ft${streak >= 3 ? " ×2" : ""}`, c: "#ffe14d", a: 1.6 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); }
+            else { outs++; streak = 0; msg = { s: hit ? (Math.abs(hit.dir) >= 0.8 ? TT("Foul ball - out", "כדור חוץ - אאוט") : `${TT("Caught", "נתפס")} (${hit.dist} ft)`) : TT("Strike - out", "סטרייק - אאוט"), c: "#ff9a8a", a: 1.4 }; beep(160, 0.2, "square", 0.03); }
+            Kit.stat("score", sc); Kit.stat("outs", `${outs}/10`); hit = null; pitch = null; ph = "wait"; timer = 1.4;
+            if (outs >= 10) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("Home runs", "הום ראנים")}: ${hrs} · ${TT("longest", "הארוך ביותר")}: ${longest} ft · ${sc}`; Kit.show("over"); }, 800); }
+        }
+        function update(dt) {
+            swing = Math.max(0, swing - dt); if (msg) msg.a -= dt; if (state !== "play") return;
+            if (ph === "wait") { timer -= dt; if (timer <= 0) throwPitch(); }
+            else if (ph === "pitch") { pitch.k += dt / pitch.T; if (pitch.k > 1.25) result(); }
+            else if (ph === "hit") { hit.k += dt / 1.3; if (hit.k >= 1) result(); }
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0e1a3a"); g.addColorStop(0.3, "#1a3a6a"); g.addColorStop(0.31, "#2a7a3a"); g.addColorStop(1, "#1e5a2a"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#1a2a4a"; ctx.fillRect(0, 70, W, 64); ctx.fillStyle = "#24345a"; for (let x = 0; x < W; x += 8) for (let y = 74; y < 130; y += 8) if ((x * 7 + y * 3) % 5 === 0) ctx.fillRect(x, y, 4, 4);
+            ctx.fillStyle = "#ffe14d"; ctx.fillRect(0, 134, W, 4); for (const lx of [60, W - 60]) { ctx.fillStyle = "#fff8c0"; ctx.fillRect(lx, 20, 6, 30); ctx.fillStyle = "rgba(255,255,220,.06)"; ctx.beginPath(); ctx.moveTo(lx, 40); ctx.lineTo(lx - 150, H); ctx.lineTo(lx + 150, H); ctx.fill(); }
+            ctx.fillStyle = "#b5813a"; ctx.beginPath(); ctx.moveTo(HX, HY - 170); ctx.lineTo(HX + 190, HY - 20); ctx.lineTo(HX, HY + 40); ctx.lineTo(HX - 190, HY - 20); ctx.fill();
+            ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(HX, HY); ctx.lineTo(0, HY - 300); ctx.moveTo(HX, HY); ctx.lineTo(W, HY - 300); ctx.stroke();
+            ctx.fillStyle = "#c8915a"; ctx.beginPath(); ctx.ellipse(PX, PY + 20, 40, 12, 0, 0, 7); ctx.fill();
+            Kit.text(ctx, ph === "pitch" && pitch.k < 0.1 ? "🤾" : "🧍", PX, PY + 6, 40);
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(HX - 18, HY); ctx.lineTo(HX + 18, HY); ctx.lineTo(HX + 18, HY + 8); ctx.lineTo(HX, HY + 18); ctx.lineTo(HX - 18, HY + 8); ctx.fill();
+            // strike zone hint
+            ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.strokeRect(HX - 30, HY - 80, 60, 60);
+            if (ph === "pitch") { const k = Math.min(1.25, pitch.k), x = PX + Math.sin(k * Math.PI * 0.9) * 40 * pitch.curve, y = PY + (HY - 50 - PY) * k, s = 4 + k * 10; ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, PY + 20 + (HY - PY) * k, s, s * 0.3, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, s, 0, 7); ctx.fill(); ctx.strokeStyle = "#d22"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x - s * 0.4, y, s * 0.6, -1, 1); ctx.stroke(); }
+            if (ph === "hit") { const k = hit.k, ang = -Math.PI / 2 + hit.dir * 0.9, d = Math.min(1, hit.dist / 400) * 380 * k, x = HX + Math.cos(ang) * d, y = HY - 50 + Math.sin(ang) * d - Math.sin(k * Math.PI) * 120, s = 12 - k * 8; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, Math.max(3, s), 0, 7); ctx.fill(); }
+            // batter
+            ctx.save(); ctx.translate(HX - 60, HY - 40); Kit.text(ctx, "🧢", 0, -46, 28); ctx.fillStyle = "#e8e8f0"; Kit.rr(ctx, -12, -30, 24, 50, 8); ctx.fill(); const ang = swing > 0 ? -2.4 + (1 - swing / 0.3) * 3.6 : -2.4; ctx.rotate(ang); ctx.fillStyle = "#c88a4a"; Kit.rr(ctx, 0, -4, 90, 9, 4); ctx.fill(); ctx.restore();
+            Kit.text(ctx, `${TT("Outs", "אאוטים")}: ${outs}/10 · ⚾ ${hrs}`, W / 2, H - 16, 15, "#e0ffe0");
+            if (state === "play" && hrs + outs === 0 && ph !== "hit") Kit.text(ctx, TT("Tap to swing as the ball reaches the plate", "הקישו כדי להניף כשהכדור מגיע לצלחת"), W / 2, 30, 16, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 210, 30, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", doSwing); Kit.onKeys({ Space: 1, Enter: 1, ArrowUp: 1 }, doSwing);
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.hr = { get s() { return { state, hrs, outs, sc }; }, auto() { if (ph === "pitch" && Math.abs(pitch.k - 1) * pitch.T < 0.05 + Math.random() * 0.06) doSwing(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Home Run Derby</h2><p>Home Run Derby is a batting contest from baseball, where hitters try to hit as many home runs as they can. Here, the pitcher throws three kinds of pitch: fastballs (quick), change-ups (they look like fastballs but arrive later) and curveballs (they bend sideways). Swing too early and the ball is pulled foul to the left; swing too late and it's sliced foul to the right. The closer your timing is to perfect, the further the ball flies, and it needs to go 330 feet to clear the fence. Each home run scores its distance divided by 10, doubled when you're on a streak of three or more.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Swing</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The pitch type isn't announced, so watch how quickly the ball grows as it comes towards you.</li><li>Change-ups trick you into swinging early, so wait a little longer for them.</li><li>Swinging when the ball is just over the white plate gives the longest hits.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Home Run Derby</h3><p>Batting is all about <b>timing</b>. A real fastball takes less than half a second to reach the batter, so hitters start their swing before the ball is even halfway there. That's why change-ups work: by the time you notice it's slow, you've already swung.</p><p>In the game, the window for a home run is roughly a tenth of a second either side of perfect. Try to watch the ball all the way in instead of guessing.</p><p>A curveball bends because it spins. The spinning ball drags air around with it, creating more pressure on one side, which pushes the ball sideways. This is called the <b>Magnus effect</b>.</p><p>Find out why balls bend in <a href="/articles/why-balls-curve-in-the-air">why balls curve in the air</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HoopShot/hoopshot">Hoop Shot</a><a href="/Penalty/penalty">Penalty Shootout</a><a href="/Cricket/cricket">Cricket</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

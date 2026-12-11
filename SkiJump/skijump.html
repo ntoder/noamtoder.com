@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ski Jump: a free winter sports game. Tap at the edge of the ramp for a perfect take-off, hold to lean and glide, and tap to land with a telemark. Three jumps, beat the K-point!">
+    <title>Ski Jump · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ski <span>Jump</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Points</small></div><div class="stat"><b id="jump">1/3</b><small>Jump</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="420"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ski Jump</h2>
+                <p id="startText">Race down the in-run and tap right at the edge of the ramp to take off. In the air, hold to lean forward and keep the lean marker in the green zone: that's when you glide best. Lean too far and you'll crash! Just before landing, tap to land in the telemark position for extra style points. Three jumps, and the red K-point at 120 m is the target.</p>
+                <button class="btn" id="startBtn">⛷️ Start jumping</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Competition over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Jump again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap at the end of the ramp. Hold to lean forward in the air. Tap again just before landing for a telemark.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ski Jump: tap at the very edge of the ramp, hold to lean into the wind, and tap again to land like a pro.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "skijumpBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const EX = 260, EY = 230, IX = 40, IY = 40, M = 8, KX = EX + 120 * M;
+        const hill = (x) => (x < EX ? IY + ((x - IX) / (EX - IX)) * (EY - IY) : EY + 14 + 330 * (1 - Math.exp(-(x - EX) / 420)) - Math.max(0, x - KX - 300) * 0.0);
+        let state = "ready", ph, s, jumpN, total, best, hold = false, t = 0, msg = null, cam = 0, res = [];
+        Kit.stat("best", Kit.best(BEST));
+        function newJump() { s = { x: IX + 10, y: IY, v: 0, vx: 0, vy: 0, lean: 0, tele: false, boost: 0, crash: false }; ph = "inrun"; cam = 0; }
+        function start() { jumpN = 1; total = 0; res = []; newJump(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("jump", "1/3"); }
+        function tap() {
+            if (state !== "play") return;
+            if (ph === "inrun") { const d = EX - s.x; if (d >= 0 && d < 70) { s.boost = 1 - d / 70; msg = { s: s.boost > 0.85 ? TT("Perfect take-off!", "המראה מושלמת!") : s.boost > 0.5 ? TT("Good take-off", "המראה טובה") : TT("Early take-off", "המראה מוקדמת"), c: "#fff", a: 1 }; } else s.boost = 0.15; takeoff(); beep(500, 0.08, "triangle", 0.04, 200); }
+            else if (ph === "fly" && s.y > hill(s.x) - 50) { s.tele = true; beep(800, 0.05, "triangle", 0.04); }
+        }
+        function takeoff() { const ang = Math.atan2(EY - IY, EX - IX) - 0.32 - s.boost * 0.22; s.vx = Math.cos(ang) * s.v; s.vy = Math.sin(ang) * s.v - s.boost * 60; s.lean = 0.3; ph = "fly"; }
+        function land() {
+            const m = Math.max(0, (s.x - EX) / M), crash = s.crash || Math.abs(s.lean - 0.55) > 0.65; let style = crash ? 0 : s.tele ? 20 : 12; const pts = Math.round(crash ? m * 0.5 : 60 + (m - 120) * 1.8 + style);
+            total += Math.max(0, pts); res.push(`${m.toFixed(1)} m`); Kit.stat("score", total);
+            msg = { s: crash ? TT("Crash! 💥", "נפילה! 💥") : `${m.toFixed(1)} m${s.tele ? " · Telemark!" : ""}`, c: crash ? "#ff6a6a" : m >= 120 ? "#ffe14d" : "#fff", a: 2 }; crash ? beep(120, 0.4, "sawtooth", 0.04, -60) : m >= 120 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : tune([523, 659], 0.08, "triangle", 0.04);
+            ph = "landed"; s.vy = 0; setTimeout(() => { if (state !== "play") return; if (jumpN >= 3) { state = "over"; Kit.save(total); Kit.setBest(BEST, total); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${res.join(" · ")}<br>${TT("Total points", "סך הנקודות")}: ${total}`; Kit.show("over"); } else { jumpN++; Kit.stat("jump", `${jumpN}/3`); newJump(); } }, 2000);
+        }
+        function update(dt) {
+            if (msg) msg.a -= dt * 0.7; if (state !== "play") return;
+            if (ph === "inrun") { s.v += 300 * dt; const a = Math.atan2(EY - IY, EX - IX); s.x += Math.cos(a) * s.v * dt; s.y = hill(s.x); if (s.x >= EX) { s.boost = 0.1; takeoff(); } }
+            else if (ph === "fly") {
+                s.lean += (hold ? 1.1 : -0.8) * dt; s.lean = Math.max(0, Math.min(1.4, s.lean)); const sp = Math.hypot(s.vx, s.vy), eff = Math.max(0, 1 - Math.abs(s.lean - 0.55) / 0.55);
+                const lift = Math.min(255, sp * sp * 0.0012 * eff * (1 + s.boost * 0.3)); s.vy += (300 - lift) * dt; s.vx -= sp * 0.02 * (1 - eff * 0.7) * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+                if (s.lean > 1.3) s.crash = true;
+                if (s.y >= hill(s.x)) { s.y = hill(s.x); land(); }
+            } else if (ph === "landed") { s.vx *= Math.pow(0.4, dt); s.x += s.vx * dt; s.y = hill(s.x); }
+            cam += (Math.max(0, s.x - W * 0.35) - cam) * Math.min(1, dt * 4);
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#3a6ab0"); g.addColorStop(1, "#b8d8f0"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#8aa8c8"; for (let i = 0; i < 6; i++) { const x = i * 260 - (cam * 0.3) % 260; ctx.beginPath(); ctx.moveTo(x - 160, H); ctx.lineTo(x, 180); ctx.lineTo(x + 160, H); ctx.fill(); } ctx.fillStyle = "#fff"; for (let i = 0; i < 6; i++) { const x = i * 260 - (cam * 0.3) % 260; ctx.beginPath(); ctx.moveTo(x - 36, 225); ctx.lineTo(x, 180); ctx.lineTo(x + 36, 225); ctx.fill(); }
+            ctx.save(); ctx.translate(-cam, 0);
+            ctx.fillStyle = "#f4f8ff"; ctx.beginPath(); ctx.moveTo(IX - 40, H); ctx.lineTo(IX - 40, IY); for (let x = IX; x <= cam + W + 20; x += 10) ctx.lineTo(x, hill(x)); ctx.lineTo(cam + W + 20, H); ctx.fill();
+            ctx.strokeStyle = "#5a6a7a"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(IX, IY + 6); ctx.lineTo(EX, EY + 6); ctx.stroke(); ctx.fillStyle = "#5a6a7a"; ctx.fillRect(EX - 6, EY + 6, 8, H);
+            for (let m = 60; m <= 160; m += 10) { const x = EX + m * M; ctx.fillStyle = m === 120 ? "#d22" : "#3a5ab0"; ctx.fillRect(x - 1, hill(x) - 14, 3, 14); if (m % 20 === 0 || m === 120) Kit.text(ctx, m === 120 ? "K120" : m, x, hill(x) - 20, 12, m === 120 ? "#d22" : "#234"); }
+            ctx.save(); ctx.translate(s.x, s.y - 4); const slope = ph === "fly" ? Math.atan2(s.vy, s.vx) : Math.atan2(hill(s.x + 2) - hill(s.x - 2), 4); ctx.rotate(slope);
+            ctx.strokeStyle = "#d22"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(22, 0); ctx.stroke();
+            const lean = ph === "fly" ? s.lean : 0.2; ctx.rotate(-0.6 + lean * 0.9); ctx.strokeStyle = "#1a3a8a"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, -26); ctx.stroke(); ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(0, -32, 6, 0, 7); ctx.fill();
+            ctx.restore(); ctx.restore();
+            if (ph === "fly") { ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, 20, H - 40, 160, 16, 8); ctx.fill(); ctx.fillStyle = "rgba(46,204,113,.7)"; ctx.fillRect(20 + 160 * (0.35 / 1.4), H - 38, 160 * (0.4 / 1.4), 12); ctx.fillStyle = s.lean > 1.1 ? "#ff4d5e" : "#fff"; ctx.beginPath(); ctx.arc(20 + 160 * (s.lean / 1.4), H - 32, 7, 0, 7); ctx.fill(); Kit.text(ctx, TT("lean", "הטיה"), 100, H - 50, 12, "#fff"); }
+            if (state === "play" && ph === "inrun") Kit.text(ctx, TT("Tap right at the end of the ramp!", "הקישו בדיוק בקצה הרמפה!"), W / 2, 30, 18, "#fff");
+            if (state === "play" && ph === "fly") Kit.text(ctx, s.y > hill(s.x) - 50 ? TT("Tap to land (telemark)!", "הקישו לנחיתה (טלמרק)!") : TT("Hold to lean forward · keep it in the green", "החזיקו כדי להטות קדימה · שמרו בירוק"), W / 2, 30, 17, "#fff");
+            Kit.text(ctx, `${TT("Jump", "קפיצה")} ${jumpN ?? 1}/3`, W - 16, H - 16, 15, "#234", "right");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 80, 30, msg.c); ctx.globalAlpha = 1; }
+        }
+        if (!s) { s = { x: IX + 10, y: IY, v: 0, lean: 0 }; ph = "inrun"; jumpN = 1; }
+        cv.addEventListener("pointerdown", (e) => { hold = true; tap(); cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointerup", () => (hold = false)); cv.addEventListener("pointercancel", () => (hold = false));
+        Kit.onKeys({ Space: 1, ArrowUp: 1, Enter: 1 }, () => { hold = true; tap(); }, () => (hold = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.sj = { get s() { return { state, ph, total, jumpN, x: Math.round(s.x), lean: +s.lean.toFixed(2) }; }, auto() { if (ph === "inrun" && EX - s.x < 12 && EX - s.x >= 0) tap(); if (ph === "fly") { hold = s.lean < 0.55; if (s.y > hill(s.x) - 40 && !s.tele) tap(); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ski Jump</h2><p>Ski jumping is a winter Olympic sport where athletes fly more than 100 metres through the air. In this game, each jump has three moments to get right. First, the take-off: tap as close to the end of the ramp as you can for a strong jump. Second, the flight: hold to lean your body forward over the skis. The right angle lets the air hold you up like a wing, while leaning too little or too much makes you drop faster, and leaning way too far makes you crash. Third, the landing: tap just before you touch down to land in a telemark, with one foot in front of the other, for style points. Points are based on distance compared with the K-point at 120 metres.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Take off, then telemark</td></tr><tr><td>Hold</td><td>Lean forward in the air</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Take off as late as you can, but before the edge.</li><li>Keep tapping or holding gently to stay in the green lean zone.</li><li>Don't forget the telemark: it's free points.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ski Jump</h3><p>Modern ski jumpers hold their skis in a <b>V shape</b> during flight. It was once considered bad style, but in the 1980s and 1990s jumpers discovered that it makes their body and skis work like a wing, giving more lift and longer jumps.</p><p>The <b>K-point</b> is a mark on the landing hill. Landing exactly on it scores 60 distance points, and every metre beyond it adds points, while falling short takes them away.</p><p>The telemark landing is named after Telemark, a region of Norway where modern skiing developed in the 1800s.</p><p>Learn how jumpers fly so far in <a href="/articles/the-physics-of-ski-jumping">the physics of ski jumping</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SkiSlope/skislope">Ski Slope</a><a href="/SnowballDuel/snowballduel">Snowball Duel</a><a href="/Curling/curling">Curling</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

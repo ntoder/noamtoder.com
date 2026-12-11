@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Long Drive: a free golf driving game with the classic three-tap swing meter. Tap for power, tap the accuracy line, beat the wind, and land your longest drive in the grid.">
+    <title>Long Drive · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Long <span>Drive</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Longest</small></div><div class="stat"><b id="balls">6</b><small>Balls</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="420"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Long Drive</h2>
+                <p id="startText">It's a long drive contest: you have 6 balls, and your longest drive that lands inside the grid counts. Tap once to start your swing. The bar fills up: tap again to set your power (the red line is 100%). The bar comes back down: tap a third time right on the green line for a straight shot. Early or late means a hook or a slice. Watch the wind!</p>
+                <button class="btn" id="startBtn">🏌️ Tee off</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Contest over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Three taps: start, power, accuracy. Going past the red line adds a little power but makes the shot wild.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Long Drive: the classic three-tap golf swing. Tap to start, tap for power, tap on the line for accuracy. Keep it in the grid!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "longdriveBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GRID = 26, GY = 300; // grid half-width in yards
+        let state = "ready", ph, m, power, acc, ball, balls, bestY, res, wind, t = 0, msg = null, cam = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function newBall() { ph = "idle"; m = 0; power = 0; acc = 0; ball = null; cam = 0; wind = Math.round((Math.random() * 2 - 1) * 12); }
+        function start() { balls = 6; bestY = 0; res = []; newBall(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("balls", 6); }
+        function tap() {
+            if (state !== "play") return;
+            if (ph === "idle") { ph = "up"; m = 0; beep(400, 0.03); }
+            else if (ph === "up") { power = m; ph = "down"; beep(600, 0.03); }
+            else if (ph === "down") { acc = m - 0.1; hitBall(); }
+        }
+        function hitBall() {
+            const pw = Math.min(1.05, power), err = acc, over = power > 1 ? (power - 1) * 3 : 0; const curve = err * 160 + (Math.random() - 0.5) * over * 40 + wind * 0.6;
+            const carry = 180 + pw * 170 - Math.abs(err) * 60 - over * 30 + wind * 0.8; ball = { k: 0, carry, curve, T: 2.6, roll: 20 + pw * 20 }; ph = "fly"; balls--; Kit.stat("balls", balls); beep(220, 0.12, "square", 0.04, 400);
+        }
+        function land() {
+            const total = ball.carry + ball.roll, side = ball.curve; const inGrid = Math.abs(side) <= GRID; const y = Math.round(total);
+            res.push(inGrid ? `${y}` : "✗"); if (inGrid) bestY = Math.max(bestY, y); Kit.stat("score", bestY);
+            msg = { s: inGrid ? `${y} ${TT("yards", "יארד")}` : TT("Out of the grid!", "מחוץ לרשת!"), c: inGrid ? (y >= 350 ? "#ffe14d" : "#fff") : "#ff8a8a", a: 2 }; inGrid ? (y >= 350 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : tune([523, 659], 0.08, "triangle", 0.04)) : beep(150, 0.3, "square", 0.03);
+            ph = "done"; setTimeout(() => { if (state !== "play") return; if (balls <= 0) { state = "over"; Kit.save(bestY); Kit.setBest(BEST, bestY); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${res.join(" · ")}<br>${TT("Longest drive in the grid", "החבטה הארוכה ברשת")}: ${bestY} ${TT("yards", "יארד")}`; Kit.show("over"); } else newBall(); }, 2000);
+        }
+        function update(dt) {
+            if (msg) msg.a -= dt * 0.7; if (state !== "play") return;
+            if (ph === "up") { m += dt * 0.95; if (m > 1.12) { power = 1.12; ph = "down"; } }
+            else if (ph === "down") { m -= dt * 1.25; if (m < -0.15) { acc = -0.25; hitBall(); } }
+            else if (ph === "fly") { ball.k += dt / ball.T; if (ball.k >= 1.25) { ball.k = 1.25; land(); } }
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, GY); g.addColorStop(0, "#6ab0f0"); g.addColorStop(1, "#d8f0ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            const yd = ball ? (ball.k <= 1 ? ball.carry * ball.k : ball.carry + ball.roll * Math.min(1, (ball.k - 1) * 4)) : 0; const PX = 1.55; cam += (Math.max(0, yd * PX - W * 0.5) - cam) * 0.12;
+            ctx.fillStyle = "#4a9a4a"; ctx.fillRect(0, GY, W, H - GY); ctx.save(); ctx.translate(-cam, 0);
+            for (let y = 0; y <= 450; y += 25) { const x = 60 + y * PX; ctx.fillStyle = y % 50 ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.7)"; ctx.fillRect(x - 1, GY, 2, 14); if (y % 50 === 0) Kit.text(ctx, y, x, GY + 28, 12, "#fff"); }
+            if (bestY) { Kit.text(ctx, "🚩", 60 + bestY * PX, GY - 6, 20); }
+            ctx.fillStyle = "#e8e8e8"; ctx.fillRect(56, GY - 4, 8, 4);
+            if (ball) { const k = Math.min(1, ball.k), x = 60 + yd * PX, h = Math.sin(k * Math.PI) * (90 + ball.carry * 0.35); ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, GY, 5, 2, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, GY - 4 - (ball.k < 1 ? h : 0), 4, 0, 7); ctx.fill(); }
+            else { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(60, GY - 8, 4, 0, 7); ctx.fill(); }
+            ctx.restore();
+            // golfer
+            const sw = ph === "up" ? m : ph === "down" ? m : ph === "fly" || ph === "done" ? -0.6 : 0; const gx = 40 - cam; if (gx > -40) { ctx.save(); ctx.translate(gx, GY - 36); ctx.strokeStyle = "#222"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-5, 34); ctx.moveTo(0, 0); ctx.lineTo(5, 34); ctx.stroke(); ctx.strokeStyle = "#3d8bff"; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -26); ctx.stroke(); ctx.fillStyle = "#e0b088"; ctx.beginPath(); ctx.arc(0, -34, 7, 0, 7); ctx.fill(); ctx.rotate(Math.PI * 0.15 - sw * 2.6); ctx.strokeStyle = "#555"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(18, 34); ctx.stroke(); ctx.restore(); }
+            // top-down mini map
+            const mx = W - 170, my = 16, mw = 150, mh = 90; ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, mx, my, mw, mh, 8); ctx.fill(); ctx.fillStyle = "#3a8a3a"; ctx.fillRect(mx + 8, my + mh / 2 - GRID * 1.2, mw - 16, GRID * 2.4); ctx.strokeStyle = "#fff"; ctx.setLineDash([3, 3]); ctx.strokeRect(mx + 8, my + mh / 2 - GRID * 1.2, mw - 16, GRID * 2.4); ctx.setLineDash([]);
+            if (ball) { const k = Math.min(1.25, ball.k), along = yd / 420, side = ball.curve * Math.pow(Math.min(1, k), 2); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(mx + 8 + along * (mw - 16), my + mh / 2 + side * 1.2, 3, 0, 7); ctx.fill(); }
+            Kit.text(ctx, `${TT("Wind", "רוח")} ${wind === 0 ? "0" : wind > 0 ? `${wind} ↘` : `${-wind} ↗`}`, mx + mw / 2, my + mh + 16, 13, "#1a3a5a");
+            // swing meter
+            const bx = 30, by = H - 60, bw = W - 60; ctx.fillStyle = "rgba(0,0,0,.45)"; Kit.rr(ctx, bx, by, bw, 30, 15); ctx.fill(); const z = (v) => bx + bw * (0.1 + v * 0.8);
+            ctx.fillStyle = "#ffb02e"; if (ph === "up") ctx.fillRect(z(0), by + 4, z(Math.min(1.12, m)) - z(0), 22); if (ph === "down" || ph === "fly" || ph === "done") ctx.fillRect(z(0), by + 4, z(Math.min(1.12, power)) - z(0), 22);
+            ctx.fillStyle = "#ff4d5e"; ctx.fillRect(z(1) - 1, by + 2, 3, 26); ctx.fillStyle = "#7cff9a"; ctx.fillRect(z(0.1) - 2, by + 2, 4, 26); ctx.fillStyle = "#fff"; if (ph === "up" || ph === "down") ctx.fillRect(z(m) - 2, by - 4, 4, 38);
+            Kit.text(ctx, ph === "idle" ? TT("Tap to start your swing", "הקישו כדי להתחיל את התנופה") : ph === "up" ? TT("Tap for power (red = 100%)", "הקישו לכוח (אדום = 100%)") : ph === "down" ? TT("Tap on the green line!", "הקישו על הקו הירוק!") : "", W / 2, by - 14, 15, "#1a2a3a");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 140, 32, msg.c === "#fff" ? "#1a2a3a" : msg.c === "#ffe14d" ? "#b07a00" : "#c33"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", tap); Kit.onKeys({ Space: 1, Enter: 1 }, tap);
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.ld = { get s() { return { state, bestY, balls, ph }; }, auto() { if (ph === "idle") tap(); else if (ph === "up" && m > 0.95 + Math.random() * 0.05) tap(); else if (ph === "down" && Math.abs(m - 0.1) < 0.03) tap(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Long Drive</h2><p>Long Drive is a golf game built around the classic 'three-click' swing meter, used in golf video games since the 1980s. The first tap starts the backswing. The second sets the power: stop the bar at the red line for a full swing, or just past it for a risky 'overswing'. The third sets the accuracy: tap exactly on the green line and the ball flies straight, tap early or late and it curves left or right. Wind pushes the ball sideways too. In long drive competitions, distance only counts if the ball finishes inside the grid, a strip of fairway, so a huge drive that curves out scores nothing.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space ×3</td><td>Start, power, accuracy</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The bar moves faster on the way down: be ready for the accuracy tap.</li><li>A straight 330 beats a wild 380 that lands out of the grid.</li><li>Against a strong wind, aim to tap slightly early or late to curve back into it.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Long Drive</h3><p>In the real sport of long driving, players hit drives of more than 400 yards. The ball must land and stay in a grid around 50 yards wide.</p><p>A golf ball curves because of spin. Hit the ball with the clubface slightly open and it spins sideways, so the air pushes it right (for a right-handed player) in a <b>slice</b>. A closed face curves it left in a <b>hook</b>.</p><p>The dimples on a golf ball help it fly further. They make a thin layer of turbulent air cling to the ball, which reduces drag. A smooth ball would only travel around half as far.</p><p>The science of hooks and slices is in <a href="/articles/why-balls-curve-in-the-air">why balls curve in the air</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MiniGolf/minigolf">Mini Golf</a><a href="/Archery/archery">Archery</a><a href="/Javelin/javelin">Javelin</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
