@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Magic Square: a free maths puzzle. Place the numbers so every row, column and diagonal has the same sum. 3×3 squares with different number sets, then the 4×4 challenge.">
+    <title>Magic Square · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Magic <span>Square</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Solved</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Magic Square</h2>
+                <p id="startText">Put each number from the tray into the grid so that every row, every column and both diagonals add up to the magic total shown at the top. Tap a number, then tap a square (or the other way round). Tap a placed number to remove it. The sums around the edge turn green when a line is right.</p>
+                <button class="btn" id="startBtn">✨ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a number then a square. Tap a filled square to clear it. Green sums are correct.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Magic Square: place the numbers so every row, column and diagonal adds up to the same total.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "magicsquareBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LO = [[2, 7, 6], [9, 5, 1], [4, 3, 8]], DU = [[16, 3, 2, 13], [5, 10, 11, 8], [9, 6, 7, 12], [4, 15, 14, 1]];
+        let state = "ready", N, S, OX, OY = 70, sol, val, given, nums, target, pick = null, sel = null, solved = 0, t = 0, msg = null, done = false;
+        Kit.stat("best", Kit.best(BEST));
+        const sym = (m) => { let g = m.map((r) => [...r]); const k = Math.floor(Math.random() * 8); for (let i = 0; i < k % 4; i++) g = g[0].map((_, c) => g.map((r) => r[c]).reverse()); if (k >= 4) g = g.map((r) => r.reverse()); return g; };
+        function gen() {
+            const big = solved >= 6; N = big ? 4 : 3; S = big ? 90 : 110; OX = (W - N * S) / 2;
+            const a = big ? 1 : [1, 1, 2, 5, 10, 3][Math.min(5, solved)], d = big ? 1 : [1, 1, 2, 5, 5, 4][Math.min(5, solved)];
+            sol = sym(big ? DU : LO).map((r) => r.map((v) => a + (v - 1) * d)); target = sol[0].reduce((x, y) => x + y, 0);
+            given = sol.map((r) => r.map(() => false)); let k = big ? 7 - Math.min(2, solved - 6) : [3, 2, 2, 2, 1, 1][Math.min(5, solved)]; while (k > 0) { const r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N); if (!given[r][c]) { given[r][c] = true; k--; } }
+            val = sol.map((r, i) => r.map((v, j) => (given[i][j] ? v : 0))); nums = sol.flat().sort((x, y) => x - y); pick = null; sel = null; done = false;
+        }
+        const used = () => val.flat().filter(Boolean);
+        const tray = () => { const left = nums.filter((n) => !given.flat().some((g, i) => g && sol.flat()[i] === n)); const per = Math.min(left.length, 8), bw = Math.min(54, (W - 30) / per - 6); return left.map((n, i) => ({ n, x: W / 2 - (per * (bw + 6)) / 2 + (i % per) * (bw + 6), y: OY + N * S + 70 + Math.floor(i / per) * 58, w: bw, h: 50, used: val.flat().includes(n) && !given.flat().some((g, j) => g && sol.flat()[j] === n) })); };
+        function lines() { const L = []; for (let i = 0; i < N; i++) { L.push(val[i]); L.push(val.map((r) => r[i])); } L.push(val.map((r, i) => r[i])); L.push(val.map((r, i) => r[N - 1 - i])); return L; }
+        function check() { if (val.flat().some((v) => !v)) return; if (!lines().every((l) => l.reduce((a, b) => a + b, 0) === target)) { msg = { s: TT("Not magic yet…", "עוד לא קסום…"), c: "#ffb0a0", a: 1.2 }; return; } done = true; solved++; Kit.stat("score", solved); Kit.save(solved); Kit.setBest(BEST, solved); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("Magic! ✨", "קסם! ✨"), c: "#ffe14d", a: 1.6 }; tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.05); setTimeout(() => { if (state === "play") gen(); }, 1600); }
+        function place(r, c, n) { if (given[r][c]) return; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (!given[i][j] && val[i][j] === n) val[i][j] = 0; val[r][c] = n; beep(300 + n * 15, 0.04, "triangle", 0.03); check(); }
+        function start() { solved = 0; gen(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function draw() {
+            ctx.fillStyle = "#1a1230"; ctx.fillRect(0, 0, W, H); if (!sol) { solved = 0; gen(); }
+            Kit.text(ctx, `${TT("Every line must add up to", "כל קו חייב להסתכם ב-")} ${target}`, W / 2, 36, 20, "#ffe14d");
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * S, y = OY + r * S, isS = sel && sel[0] === r && sel[1] === c; ctx.fillStyle = done ? "#3a6a2a" : given[r][c] ? "#3a2a5a" : isS ? "#4a3a8a" : "#2a2048"; Kit.rr(ctx, x + 3, y + 3, S - 6, S - 6, 12); ctx.fill(); if (val[r][c]) Kit.text(ctx, val[r][c], x + S / 2, y + S / 2 + 3, S * 0.38, given[r][c] ? "#fff" : "#c8a8ff"); }
+            const sum = (a) => (a.every(Boolean) ? a.reduce((x, y) => x + y, 0) : null), col = (s) => (s === null ? "#665" : s === target ? "#7cff9a" : "#ff8a8a");
+            for (let i = 0; i < N; i++) { const rs = sum(val[i]), cs = sum(val.map((r) => r[i])); Kit.text(ctx, rs ?? "·", OX + N * S + 22, OY + i * S + S / 2 + 2, 16, col(rs)); Kit.text(ctx, cs ?? "·", OX + i * S + S / 2, OY + N * S + 20, 16, col(cs)); }
+            const d1 = sum(val.map((r, i) => r[i])), d2 = sum(val.map((r, i) => r[N - 1 - i])); Kit.text(ctx, d1 ?? "↘", OX + N * S + 22, OY + N * S + 20, 16, col(d1)); Kit.text(ctx, d2 ?? "↙", OX - 22, OY + N * S + 20, 16, col(d2));
+            for (const b of tray()) { ctx.fillStyle = pick === b.n ? "#ffe14d" : b.used ? "#2a2540" : "#4a3a7a"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, b.n, b.x + b.w / 2, b.y + b.h / 2 + 2, 20, pick === b.n ? "#222" : b.used ? "#665" : "#fff"); }
+            Kit.text(ctx, `${TT("Solved", "נפתרו")}: ${solved}`, W / 2, H - 14, 14, "#aab");
+            if (msg && msg.a > 0) { msg.a -= 0.02; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H / 2 - 50, W, 80); Kit.text(ctx, msg.s, W / 2, H / 2 - 8, 30, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || done) return; const q = Kit.point(cv, e); for (const b of tray()) if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) { if (sel) { place(sel[0], sel[1], b.n); sel = null; pick = null; } else pick = pick === b.n ? null : b.n; return; } const c = Math.floor((q.x - OX) / S), r = Math.floor((q.y - OY) / S); if (r < 0 || c < 0 || r >= N || c >= N || given[r][c]) return; if (pick !== null) { place(r, c, pick); pick = null; } else if (val[r][c]) { val[r][c] = 0; beep(250, 0.03); } else sel = [r, c]; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.ms = { get s() { return { state, solved, N, target }; }, cheat() { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!given[r][c]) place(r, c, sol[r][c]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Magic Square</h2><p>A magic square is a grid of numbers where every row, every column and both main diagonals add up to the same total, called the magic constant. The most famous 3×3 magic square uses the numbers 1 to 9, and every line adds up to 15. In this game, the first puzzles use 1 to 9, then other sets of numbers like even numbers or counting in fives, so you need to think rather than remember. After six squares, you move up to 4×4 with the numbers 1 to 16, where every line adds up to 34.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap number + square</td><td>Place a number</td></tr><tr><td>Tap a filled square</td><td>Remove it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>In a 3×3 magic square, the middle number is always the middle number of the set (5 for 1 to 9).</li><li>The magic total is always three times the middle number.</li><li>Even numbers go in the corners of the 1-to-9 square, odd ones on the edges.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Magic Square</h3><p>For a 3×3 square using 1 to 9, the total of all numbers is 45. Split equally over three rows, each row must make 15. That's why the magic constant is 15.</p><p>The centre square is part of four lines (a row, a column and two diagonals), more than any other square. That's why it must hold the middle value.</p><p>The oldest known magic square is the Lo Shu square from ancient China. Legend says it appeared on the shell of a turtle that came out of a river. The 4×4 square in this game is based on one in a famous 1514 engraving by the artist Albrecht Dürer.</p><p>Discover the history and maths in <a href="/articles/magic-squares-explained">magic squares explained</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MakeTen/maketen">Make Ten</a><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/Sudoku/sudoku">Sudoku</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

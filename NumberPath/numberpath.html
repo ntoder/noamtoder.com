@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Number Path: a free Numbrix-style logic puzzle. Draw a single path through every square, counting up from 1, so that every yellow clue number lands on the right step.">
+    <title>Number Path · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Number <span>Path</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Solved</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Number Path</h2>
+                <p id="startText">Start on the square with 1 and drag to draw a path. Each square you enter gets the next number. The path moves up, down, left or right (never diagonally), must visit every square exactly once, and must pass through each yellow number at exactly that step. Drag back along your path to undo.</p>
+                <button class="btn" id="startBtn">🐍 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag from 1 to draw. Drag or tap back onto your path to rewind. The green box shows the end of your path.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Number Path: draw one path from 1 to the last number through every square, passing each given number at the right step.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "numberpathBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", N, S, OX, OY = 20, sol, clue, path = [], solved = 0, t = 0, msg = null, done = false, drawing = false;
+        const BTN = { clear: { x: 30, y: H - 60, w: 200, h: 46 }, skip: { x: W - 230, y: H - 60, w: 200, h: 46 } };
+        Kit.stat("best", Kit.best(BEST));
+        const D4 = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+        function ham() { for (let tries = 0; tries < 200; tries++) { const seen = Array.from({ length: N }, () => Array(N).fill(false)); let r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N); const p = [[r, c]]; seen[r][c] = true; const deg = (r, c) => D4.filter(([a, b]) => r + a >= 0 && c + b >= 0 && r + a < N && c + b < N && !seen[r + a][c + b]).length; while (p.length < N * N) { const opts = D4.map(([a, b]) => [r + a, c + b]).filter(([a, b]) => a >= 0 && b >= 0 && a < N && b < N && !seen[a][b]); if (!opts.length) break; opts.sort((x, y) => deg(...x) - deg(...y) || Math.random() - 0.5); [r, c] = opts[0]; seen[r][c] = true; p.push([r, c]); } if (p.length === N * N) return p; } return null; }
+        function gen() { N = solved < 3 ? 5 : solved < 7 ? 6 : 7; S = Math.floor(Math.min(W - 40, H - 110) / N); OX = (W - N * S) / 2; sol = ham(); clue = Array.from({ length: N }, () => Array(N).fill(0)); sol.forEach(([r, c], i) => { if (i === 0 || i === N * N - 1 || Math.random() < (N === 5 ? 0.38 : 0.3)) clue[r][c] = i + 1; }); path = []; done = false; }
+        const idx = (r, c) => path.findIndex(([a, b]) => a === r && b === c);
+        function start() { solved = 0; gen(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function stepTo(r, c) {
+            if (r < 0 || c < 0 || r >= N || c >= N) return; const i = idx(r, c);
+            if (!path.length) { if (clue[r][c] === 1) { path.push([r, c]); beep(500, 0.03); } else { msg = { s: TT("Start at 1", "התחילו ב-1"), c: "#ffb0a0", a: 1 }; } return; }
+            if (i >= 0) { if (i < path.length - 1) { path.length = i + 1; beep(260, 0.02); } return; }
+            const [lr, lc] = path[path.length - 1]; if (Math.abs(lr - r) + Math.abs(lc - c) !== 1) return; const n = path.length + 1; if (clue[r][c] && clue[r][c] !== n) { beep(150, 0.05, "square", 0.02); return; }
+            for (let rr = 0; rr < N; rr++) for (let cc = 0; cc < N; cc++) if (clue[rr][cc] === n && (rr !== r || cc !== c)) { beep(150, 0.05, "square", 0.02); return; }
+            path.push([r, c]); beep(300 + n * 8, 0.02, "triangle", 0.02);
+            if (path.length === N * N) { done = true; solved++; Kit.stat("score", solved); Kit.save(solved); Kit.setBest(BEST, solved); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("Complete path! 🐍", "המסלול הושלם! 🐍"), c: "#ffe14d", a: 1.6 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state === "play") gen(); }, 1600); }
+        }
+        function draw() {
+            ctx.fillStyle = "#0f2a24"; ctx.fillRect(0, 0, W, H); if (!sol) { solved = 0; gen(); }
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * S, y = OY + r * S, i = idx(r, c); ctx.fillStyle = done ? "#2a6a4a" : i >= 0 ? `hsl(${160 + (i / (N * N)) * 120}, 50%, 30%)` : "#173a32"; ctx.fillRect(x + 1, y + 1, S - 2, S - 2); }
+            if (path.length > 1) { ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.beginPath(); path.forEach(([r, c], i) => { const x = OX + c * S + S / 2, y = OY + r * S + S / 2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); }
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * S + S / 2, y = OY + r * S + S / 2, i = idx(r, c); if (clue[r][c]) { ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(x, y, S * 0.32, 0, 7); ctx.fill(); Kit.text(ctx, clue[r][c], x, y + 2, S * 0.3, "#222"); } else if (i >= 0) Kit.text(ctx, i + 1, x, y + 2, S * 0.28, "#fff"); }
+            if (path.length && !done) { const [r, c] = path[path.length - 1]; ctx.strokeStyle = "#7cff9a"; ctx.lineWidth = 3; ctx.strokeRect(OX + c * S + 3, OY + r * S + 3, S - 6, S - 6); }
+            for (const [b, s] of [[BTN.clear, TT("Clear", "ניקוי")], [BTN.skip, TT("New puzzle", "חידה חדשה")]]) { ctx.fillStyle = "#1a5a4a"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 1, 17, "#fff"); }
+            Kit.text(ctx, `${path.length} / ${N * N} · ${TT("Solved", "נפתרו")}: ${solved}`, W / 2, H - 76, 14, "#9dc");
+            if (msg && msg.a > 0) { msg.a -= 0.02; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H / 2 - 50, W, 80); Kit.text(ctx, msg.s, W / 2, H / 2 - 8, 30, msg.c); ctx.globalAlpha = 1; }
+        }
+        const cell = (q) => [Math.floor((q.y - OY) / S), Math.floor((q.x - OX) / S)];
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || done) return; const q = Kit.point(cv, e), inB = (b) => q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h; if (inB(BTN.clear)) { path = []; return; } if (inB(BTN.skip)) { gen(); return; } drawing = true; const [r, c] = cell(q); if (!path.length) stepTo(r, c); else { const i = idx(r, c); if (i >= 0) path.length = i + 1; else stepTo(r, c); } cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drawing || done) return; const q = Kit.point(cv, e), [r, c] = cell(q); const fx = (q.x - OX) / S - c, fy = (q.y - OY) / S - r; if (fx < 0.15 || fx > 0.85 || fy < 0.15 || fy > 0.85) return; const last = path[path.length - 1]; if (!last || last[0] !== r || last[1] !== c) stepTo(r, c); });
+        addEventListener("pointerup", () => (drawing = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.np = { get s() { return { state, solved, N, len: path.length }; }, cheat() { path = []; for (const [r, c] of sol) stepTo(r, c); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Number Path</h2><p>Number Path is based on Numbrix, a puzzle created by Marilyn vos Savant. The grid has some numbers already filled in, and your job is to fill in the rest so the numbers make a continuous path: 1 next to 2, 2 next to 3 and so on, up to the last square. Here you do it by drawing: start at 1 and trace the path with your finger. The game counts for you, and won't let you reach a yellow clue at the wrong step. Grids grow from 5×5 to 7×7.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Draw the path</td></tr><tr><td>Drag back / tap the path</td><td>Undo back to that square</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look at the gap between two clues: 7 and 11 need a route exactly four steps long.</li><li>Corners and edges are easy to trap: don't leave a square you can never come back to.</li><li>If two clues are only one step apart, they must be next to each other.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Number Path</h3><p>Count the distance between clues. If 8 is at one spot and 12 is at another, your path has to cover exactly four steps between them. That often leaves only one possible route.</p><p>Squares in a corner only have two neighbours, so the path must come in one way and leave the other. Planning around corners early saves a lot of undoing.</p><p>Puzzles like this are about finding a <b>Hamiltonian path</b>, a route that visits every point exactly once. Mathematicians have studied these since the 1800s, and they're surprisingly hard for computers to find in big grids.</p><p>Get better at puzzles like this with <a href="/articles/how-to-solve-logic-puzzles">how to solve logic puzzles</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/ColorLinks/colorlinks">Color Links</a><a href="/Snake/snake">Snake</a><a href="/Bridges/bridges">Bridges</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

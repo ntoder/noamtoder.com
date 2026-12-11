@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Peg Solitaire: the classic 33-hole English board puzzle, free online. Jump pegs to remove them and try to leave just one peg in the centre hole. Undo as often as you like.">
+    <title>Peg Solitaire · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Peg <span>Solitaire</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="pegs">32</b><small>Pegs</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Peg Solitaire</h2>
+                <p id="startText">The board starts full except for the centre hole. Tap a peg, then tap an empty hole two spaces away in a straight line: the peg jumps over its neighbour, and the neighbour is removed. Keep going until no more jumps are possible. Leaving one peg is a great result, and one peg in the very centre is perfect!</p>
+                <button class="btn" id="startBtn">🟠 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>No more moves</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Try again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a peg, then a highlighted hole. Tapping a hole that only one peg can reach makes the jump straight away. Undo with Z.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Peg Solitaire: jump pegs over each other to remove them. Can you finish with just one peg, in the centre?
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pegsolitaireBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 7, S = 60, OX = (W - N * S) / 2, OY = 40, BTN = { undo: { x: 40, y: 480, w: 180, h: 50 }, reset: { x: W - 220, y: 480, w: 180, h: 50 } };
+        const valid = (r, c) => r >= 0 && c >= 0 && r < N && c < N && !((r < 2 || r > 4) && (c < 2 || c > 4));
+        let state = "ready", g, sel = null, hist = [], t = 0, msg = null, anim = null;
+        Kit.stat("best", Kit.best(BEST));
+        const count = () => g.flat().filter((v) => v === 1).length;
+        function reset() { g = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => (valid(r, c) ? 1 : -1))); g[3][3] = 0; sel = null; hist = []; Kit.stat("score", 0); Kit.stat("pegs", 32); }
+        function start() { reset(); state = "play"; Kit.hide("start"); Kit.hide("over"); }
+        function movesFrom(r, c) { const out = []; for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const r2 = r + dr * 2, c2 = c + dc * 2; if (valid(r2, c2) && g[r + dr][c + dc] === 1 && g[r2][c2] === 0) out.push([r2, c2]); } return out; }
+        const anyMoves = () => { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c] === 1 && movesFrom(r, c).length) return true; return false; };
+        const scoreNow = () => { const left = count(); return (32 - left) * 10 + (left === 1 ? 200 + (g[3][3] === 1 ? 100 : 0) : 0); };
+        function jump(r, c, r2, c2) { hist.push(g.map((row) => [...row])); g[r][c] = 0; g[(r + r2) / 2][(c + c2) / 2] = 0; g[r2][c2] = 1; anim = { r: (r + r2) / 2, c: (c + c2) / 2, a: 1 }; beep(500 + (32 - count()) * 15, 0.05, "triangle", 0.04); Kit.stat("score", scoreNow()); Kit.stat("pegs", count());
+            if (!anyMoves()) { const left = count(), sc = scoreNow(); state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); left === 1 ? tune([523, 659, 784, 1047, 1319], 0.09, "triangle", 0.05) : beep(300, 0.3, "sine", 0.04); setTimeout(() => { $("overText").innerHTML = left === 1 ? (g[3][3] === 1 ? TT("Perfect! One peg, right in the centre! 🏆", "מושלם! יתד אחת, בדיוק במרכז! 🏆") : TT("Brilliant! Only one peg left!", "מבריק! נשארה רק יתד אחת!")) + ` · ${sc}` : `${TT("No more moves.", "אין עוד מהלכים.")} ${left} ${TT("pegs left", "יתדות נשארו")} · ${sc}`; Kit.show("over"); }, 600); } }
+        function click(x, y) {
+            if (state !== "play") return; const inB = (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+            if (inB(BTN.undo)) { if (hist.length) { g = hist.pop(); sel = null; Kit.stat("score", scoreNow()); Kit.stat("pegs", count()); beep(300, 0.04); } return; } if (inB(BTN.reset)) { reset(); return; }
+            const c = Math.floor((x - OX) / S), r = Math.floor((y - OY) / S); if (!valid(r, c)) { sel = null; return; }
+            if (g[r][c] === 1) { sel = movesFrom(r, c).length ? [r, c] : null; if (!sel) beep(150, 0.05, "square", 0.02); else beep(700, 0.02); return; }
+            if (g[r][c] === 0 && sel) { if (movesFrom(sel[0], sel[1]).some(([a, b]) => a === r && b === c)) { jump(sel[0], sel[1], r, c); sel = null; } else { const opts = []; for (let rr = 0; rr < N; rr++) for (let cc = 0; cc < N; cc++) if (g[rr][cc] === 1 && movesFrom(rr, cc).some(([a, b]) => a === r && b === c)) opts.push([rr, cc]); if (opts.length === 1) { jump(opts[0][0], opts[0][1], r, c); sel = null; } } }
+            else if (g[r][c] === 0) { const opts = []; for (let rr = 0; rr < N; rr++) for (let cc = 0; cc < N; cc++) if (g[rr][cc] === 1 && movesFrom(rr, cc).some(([a, b]) => a === r && b === c)) opts.push([rr, cc]); if (opts.length === 1) jump(opts[0][0], opts[0][1], r, c); }
+        }
+        function draw() {
+            ctx.fillStyle = "#2a1a10"; ctx.fillRect(0, 0, W, H); if (!g) reset();
+            ctx.fillStyle = "#8a5a2a"; ctx.beginPath(); ctx.arc(W / 2, OY + N * S / 2, N * S / 2 + 12, 0, 7); ctx.fill(); ctx.fillStyle = "#a8743a"; ctx.beginPath(); ctx.arc(W / 2, OY + N * S / 2, N * S / 2, 0, 7); ctx.fill();
+            const tg = sel ? movesFrom(sel[0], sel[1]) : [];
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { if (!valid(r, c)) continue; const x = OX + c * S + S / 2, y = OY + r * S + S / 2; ctx.fillStyle = "#6a3f18"; ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.fill();
+                if (tg.some(([a, b]) => a === r && b === c)) { ctx.strokeStyle = "#7cff9a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 16, 0, 7); ctx.stroke(); }
+                if (g[r][c] === 1) { const isSel = sel && sel[0] === r && sel[1] === c; const gr = ctx.createRadialGradient(x - 6, y - 8, 2, x, y, 20); gr.addColorStop(0, isSel ? "#fff3a0" : "#ffcf8a"); gr.addColorStop(1, isSel ? "#e0a000" : "#c2361e"); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y - (isSel ? 4 : 0), 20, 0, 7); ctx.fill(); } }
+            if (anim && anim.a > 0) { anim.a -= 0.05; const x = OX + anim.c * S + S / 2, y = OY + anim.r * S + S / 2; ctx.globalAlpha = anim.a; ctx.fillStyle = "#c2361e"; ctx.beginPath(); ctx.arc(x, y - (1 - anim.a) * 30, Math.max(0, 20 * anim.a), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+            for (const [b, s] of [[BTN.undo, TT("↶ Undo", "↶ ביטול")], [BTN.reset, TT("↺ Restart", "↺ מההתחלה")]]) { ctx.fillStyle = "#4a3020"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 1, 18, "#ffe9c8"); }
+            Kit.text(ctx, `${TT("Pegs left", "יתדות שנשארו")}: ${count()}`, W / 2, H - 16, 15, "#e8c8a0");
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); click(q.x, q.y); });
+        Kit.onKeys({ KeyZ: "u", Backspace: "u" }, () => click(BTN.undo.x + 5, BTN.undo.y + 5));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.ps = { get s() { return { state, left: count() }; }, auto() { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c] === 1) { const m = movesFrom(r, c); if (m.length) { jump(r, c, m[0][0], m[0][1]); return; } } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Peg Solitaire</h2><p>Peg Solitaire is a puzzle for one person that has been played for over 300 years. This version uses the English board, a cross shape with 33 holes. All the holes start filled except the centre. A move is a jump: a peg leaps over a neighbouring peg into an empty hole directly beyond it, and the peg it jumped over is taken off the board. Diagonal jumps aren't allowed. The goal is to remove as many pegs as possible. Ending with a single peg is hard, and ending with that last peg in the centre hole is the classic perfect solution. You score 10 points per peg removed, plus 200 for one peg left and 100 more if it's in the centre.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a peg, then a hole</td><td>Jump</td></tr><tr><td>↶ Undo / Z</td><td>Take back a move</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Try not to leave pegs stranded alone in the corners of the cross.</li><li>Clear one arm of the cross at a time.</li><li>Use Undo freely: experimenting is how you learn the patterns.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Peg Solitaire</h3><p>A useful idea is to think in 'packages': groups of moves that clear a 3×2 block of pegs and leave the board tidy. Experienced players solve the English board by chaining these packages together.</p><p>The perfect solution takes 31 jumps, since each jump removes exactly one peg and you start with 32. Some solutions use 'multiple jumps' with the same peg one after another, which counts as one move in some rules.</p><p>Mathematicians have studied this puzzle a lot. A clever colouring argument shows that, from the standard start, only five holes can ever hold the last peg.</p><p>Get better at puzzles like this with <a href="/articles/how-to-solve-logic-puzzles">how to solve logic puzzles</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Hanoi/hanoi">Tower of Hanoi</a><a href="/LightsOut/lightsout">Lights Out</a><a href="/SlidePuzzle/slidepuzzle">Slide Puzzle</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

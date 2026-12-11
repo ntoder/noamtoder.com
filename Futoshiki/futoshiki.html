@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Futoshiki: a free online inequality number puzzle. Fill each row and column with the numbers 1 to N once, so that every &lt; and &gt; sign between squares is true.">
+    <title>Futoshiki · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Futo<span>shiki</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Solved</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Futoshiki</h2>
+                <p id="startText">Fill every square with a number from 1 up to the size of the grid. Each number can appear only once in every row and every column. The yellow signs between squares must be true: < means the left number is smaller, ∧ means the top number is smaller, and so on. Tap a square, then tap a number below.</p>
+                <button class="btn" id="startBtn">🔢 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a square, then a number (or type it). ⌫ clears. Red numbers break a rule.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Futoshiki: fill the grid so every row and column has each number once, and every < and > sign is true.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "futoshikiBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", N, S, G, OX, OY = 24, sol, given, val, hz, vt, sel = null, solved = 0, t = 0, msg = null, done = false;
+        Kit.stat("best", Kit.best(BEST));
+        function latin(n) { const p = [...Array(n).keys()].sort(() => Math.random() - 0.5), rows = [...Array(n).keys()].sort(() => Math.random() - 0.5), cols = [...Array(n).keys()].sort(() => Math.random() - 0.5); return rows.map((r) => cols.map((c) => p[(r + c) % n] + 1)); }
+        function gen() {
+            N = solved < 3 ? 4 : solved < 8 ? 5 : 6; G = 26; S = Math.floor((Math.min(W - 40, 430) - G * (N - 1)) / N); OX = (W - (N * S + (N - 1) * G)) / 2;
+            sol = latin(N); hz = sol.map((row, r) => row.slice(0, -1).map((v, c) => (Math.random() < 0.38 ? (v < row[c + 1] ? "<" : ">") : ""))); vt = sol.slice(0, -1).map((row, r) => row.map((v, c) => (Math.random() < 0.32 ? (v < sol[r + 1][c] ? "^" : "v") : "")));
+            given = sol.map((row) => row.map(() => false)); let k = N === 4 ? 2 : N === 5 ? 3 : 4; while (k > 0) { const r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N); if (!given[r][c]) { given[r][c] = true; k--; } }
+            val = sol.map((row, r) => row.map((v, c) => (given[r][c] ? v : 0))); sel = null; done = false;
+        }
+        const cx = (c) => OX + c * (S + G), cy = (r) => OY + r * (S + G), PADY = () => cy(N) + 6;
+        function errs() { const E = val.map((row) => row.map(() => false)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const v = val[r][c]; if (!v) continue; for (let k = 0; k < N; k++) { if (k !== c && val[r][k] === v) E[r][c] = true; if (k !== r && val[k][c] === v) E[r][c] = true; } if (c < N - 1 && hz[r][c] && val[r][c + 1]) { const ok = hz[r][c] === "<" ? v < val[r][c + 1] : v > val[r][c + 1]; if (!ok) E[r][c] = E[r][c + 1] = true; } if (r < N - 1 && vt[r][c] && val[r + 1][c]) { const ok = vt[r][c] === "^" ? v < val[r + 1][c] : v > val[r + 1][c]; if (!ok) E[r][c] = E[r + 1][c] = true; } } return E; }
+        function check() { if (val.flat().some((v) => !v)) return; if (errs().flat().some(Boolean)) return; done = true; solved++; Kit.stat("score", solved); Kit.save(solved); Kit.setBest(BEST, solved); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("Solved! ✨", "נפתר! ✨"), a: 1.6 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state === "play") gen(); }, 1600); }
+        function put(v) { if (!sel || done) return; const [r, c] = sel; if (given[r][c]) return; val[r][c] = v; beep(v ? 400 + v * 60 : 250, 0.04, "triangle", 0.03); check(); }
+        function start() { solved = 0; gen(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        const pad = () => { const n = N + 1, bw = Math.min(64, (W - 40) / n - 6); return [...Array(n).keys()].map((i) => ({ v: i < N ? i + 1 : 0, x: W / 2 - (n * (bw + 6)) / 2 + i * (bw + 6), y: PADY() + 8, w: bw, h: 52 })); };
+        function draw() {
+            ctx.fillStyle = "#151a30"; ctx.fillRect(0, 0, W, H); if (!sol) { solved = 0; gen(); }
+            const E = errs();
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = cx(c), y = cy(r), isS = sel && sel[0] === r && sel[1] === c; ctx.fillStyle = done ? "#2a7a4a" : isS ? "#3d5aa8" : given[r][c] ? "#2c3358" : "#232846"; Kit.rr(ctx, x, y, S, S, 8); ctx.fill(); if (val[r][c]) Kit.text(ctx, val[r][c], x + S / 2, y + S / 2 + 2, S * 0.55, E[r][c] ? "#ff6a6a" : given[r][c] ? "#fff" : "#9fd8ff");
+                if (c < N - 1 && hz[r][c]) Kit.text(ctx, hz[r][c], x + S + G / 2, y + S / 2 + 2, 24, "#ffe14d"); if (r < N - 1 && vt[r][c]) Kit.text(ctx, vt[r][c] === "^" ? "∧" : "∨", x + S / 2, y + S + G / 2 + 2, 24, "#ffe14d"); }
+            for (const b of pad()) { ctx.fillStyle = "#2c3160"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, b.v || "⌫", b.x + b.w / 2, b.y + b.h / 2 + 2, 22, "#fff"); }
+            Kit.text(ctx, `${TT("Solved", "נפתרו")}: ${solved} · ${N}×${N}`, W / 2, H - 14, 14, "#aab");
+            if (msg && msg.a > 0) { msg.a -= 0.02; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H / 2 - 50, W, 80); Kit.text(ctx, msg.s, W / 2, H / 2 - 8, 36, "#ffe14d"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); for (const b of pad()) if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) return put(b.v); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (q.x >= cx(c) && q.x <= cx(c) + S && q.y >= cy(r) && q.y <= cy(r) + S) { sel = [r, c]; return; } });
+        addEventListener("keydown", (e) => { if (state !== "play") return; const n = parseInt(e.key); if (n >= 1 && n <= N) put(n); else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") put(0); else if (sel && e.key.startsWith("Arrow")) { const [r, c] = sel, d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]; sel = [Math.max(0, Math.min(N - 1, r + d[0])), Math.max(0, Math.min(N - 1, c + d[1]))]; e.preventDefault(); } else if (!sel && e.key.startsWith("Arrow")) sel = [0, 0]; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.fu = { get s() { return { state, solved, N }; }, cheat() { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { sel = [r, c]; if (!given[r][c]) put(sol[r][c]); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Futoshiki</h2><p>Futoshiki means 'not equal' in Japanese. Like Sudoku, every row and every column must contain each number exactly once. Instead of many given numbers, you get inequality signs between neighbouring squares, which tell you which of the two numbers is bigger. Signs between rows use ∧ and ∨: the pointy end always points to the smaller number. Puzzles start at 4×4, grow to 5×5 after three wins and to 6×6 after eight.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap square + number</td><td>Fill it in</td></tr><tr><td>1 – 6</td><td>Type a number</td></tr><tr><td>Arrows</td><td>Move between squares</td></tr><tr><td>⌫ / Backspace</td><td>Clear</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A square that is bigger than a neighbour can never be 1, and one that's smaller can never be the highest number.</li><li>Follow chains: if a < b < c, then a is at most N−2.</li><li>When a row only has one place left for a number, put it there.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Futoshiki</h3><p>The smartest first move is to look for long chains of signs. In a 4×4 grid, a chain of three signs in a row (a < b < c < d) fixes all four numbers at once: 1, 2, 3, 4.</p><p>Remember the pointy end of a sign always points at the smaller number. It works the same whether the sign goes across (< >) or up and down (∧ ∨).</p><p>The puzzles here are generated by computer and checked by the rules, so any filling that obeys every rule counts as solved.</p><p>Get better at puzzles like this with <a href="/articles/how-to-solve-logic-puzzles">how to solve logic puzzles</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Sudoku/sudoku">Sudoku</a><a href="/Mathdoku/mathdoku">Mathdoku</a><a href="/Skyscrapers/skyscrapers">Skyscrapers</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

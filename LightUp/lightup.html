@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Light Up (Akari): a free Japanese logic puzzle. Place bulbs to light every white square, follow the wall numbers, and never let two bulbs see each other. New puzzles every time.">
+    <title>Light Up · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Light <span>Up</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Solved</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Light Up</h2>
+                <p id="startText">Tap a white square to place a 💡 bulb. A bulb lights its own square and shines along its row and column until it hits a dark wall. Light up every white square, but two bulbs must never shine on each other. A number on a wall tells you exactly how many bulbs touch it (above, below, left and right). Tap a square twice to mark it with a dot, meaning 'no bulb here'.</p>
+                <button class="btn" id="startBtn">💡 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap: bulb → dot → empty. Red means a rule is broken. Wall numbers turn green when they're satisfied.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Light Up (Akari): place bulbs so every white square is lit. Bulbs shine along rows and columns until a wall, and can't light each other. Numbers say how many bulbs touch that wall.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "lightupBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", N, S, OX, OY = 20, wall, num, mark, solved = 0, t = 0, msg = null, done = false;
+        const BTN = { clear: { x: 30, y: H - 60, w: 200, h: 46 }, skip: { x: W - 230, y: H - 60, w: 200, h: 46 } };
+        Kit.stat("best", Kit.best(BEST));
+        const D4 = [[0, 1], [1, 0], [0, -1], [-1, 0]], ok = (r, c) => r >= 0 && c >= 0 && r < N && c < N;
+        function gen() {
+            N = solved < 3 ? 7 : solved < 7 ? 8 : 10; S = Math.floor(Math.min(W - 40, H - 100) / N); OX = (W - N * S) / 2;
+            wall = Array.from({ length: N }, () => Array(N).fill(false)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (Math.random() < 0.2) { wall[r][c] = true; wall[N - 1 - r][N - 1 - c] = true; }
+            const lights = Array.from({ length: N }, () => Array(N).fill(false)), litA = Array.from({ length: N }, () => Array(N).fill(false));
+            const cells = []; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!wall[r][c]) cells.push([r, c]); cells.sort(() => Math.random() - 0.5);
+            for (const [r, c] of cells) if (!litA[r][c]) { lights[r][c] = true; litA[r][c] = true; for (const [dr, dc] of D4) { let rr = r + dr, cc = c + dc; while (ok(rr, cc) && !wall[rr][cc]) { litA[rr][cc] = true; rr += dr; cc += dc; } } }
+            num = Array.from({ length: N }, () => Array(N).fill(-1)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (wall[r][c] && Math.random() < 0.65) { let k = 0; for (const [dr, dc] of D4) if (ok(r + dr, c + dc) && lights[r + dr][c + dc]) k++; num[r][c] = k; }
+            mark = Array.from({ length: N }, () => Array(N).fill(0)); done = false;
+        }
+        function lit() { const L = Array.from({ length: N }, () => Array(N).fill(0)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (mark[r][c] === 1) { L[r][c]++; for (const [dr, dc] of D4) { let rr = r + dr, cc = c + dc; while (ok(rr, cc) && !wall[rr][cc]) { L[rr][cc]++; rr += dr; cc += dc; } } } return L; }
+        function bad(L) { const B = Array.from({ length: N }, () => Array(N).fill(false)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { if (mark[r][c] === 1 && L[r][c] > 1) B[r][c] = true; if (num[r][c] >= 0) { let k = 0, free = 0; for (const [dr, dc] of D4) if (ok(r + dr, c + dc) && !wall[r + dr][c + dc]) { if (mark[r + dr][c + dc] === 1) k++; } if (k > num[r][c]) B[r][c] = true; } } return B; }
+        function check() { const L = lit(), B = bad(L); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { if (!wall[r][c] && !L[r][c]) return false; if (B[r][c]) return false; if (num[r][c] >= 0) { let k = 0; for (const [dr, dc] of D4) if (ok(r + dr, c + dc) && mark[r + dr][c + dc] === 1) k++; if (k !== num[r][c]) return false; } } return true; }
+        function start() { solved = 0; gen(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function click(x, y) {
+            if (state !== "play" || done) return; const inB = (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+            if (inB(BTN.clear)) { mark = mark.map((r) => r.map(() => 0)); return; } if (inB(BTN.skip)) { gen(); beep(300, 0.04); return; }
+            const c = Math.floor((x - OX) / S), r = Math.floor((y - OY) / S); if (!ok(r, c) || wall[r][c]) return; mark[r][c] = (mark[r][c] + 1) % 3; beep(mark[r][c] === 1 ? 800 : 400, 0.03, "triangle", 0.03);
+            if (check()) { done = true; solved++; Kit.stat("score", solved); Kit.save(solved); Kit.setBest(BEST, solved); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("Solved! 💡", "נפתר! 💡"), a: 1.6 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state === "play") gen(); }, 1600); }
+        }
+        function draw() {
+            ctx.fillStyle = "#12142a"; ctx.fillRect(0, 0, W, H); if (!wall) { solved = 0; gen(); }
+            const L = lit(), B = bad(L);
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * S, y = OY + r * S;
+                if (wall[r][c]) { ctx.fillStyle = B[r][c] ? "#6a1a2a" : "#2a2d4a"; ctx.fillRect(x, y, S, S); if (num[r][c] >= 0) { let k = 0; for (const [dr, dc] of D4) if (ok(r + dr, c + dc) && mark[r + dr][c + dc] === 1) k++; Kit.text(ctx, num[r][c], x + S / 2, y + S / 2 + 2, S * 0.5, k === num[r][c] ? "#7cff9a" : "#fff"); } continue; }
+                ctx.fillStyle = L[r][c] ? (done ? "#fff6a8" : "#f6e27a") : "#e8e8f0"; ctx.fillRect(x, y, S, S); ctx.strokeStyle = "#9a9ab0"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1);
+                if (mark[r][c] === 1) { Kit.text(ctx, "💡", x + S / 2, y + S / 2 + 2, S * 0.62); if (B[r][c]) { ctx.strokeStyle = "#e33"; ctx.lineWidth = 3; ctx.strokeRect(x + 3, y + 3, S - 6, S - 6); } }
+                else if (mark[r][c] === 2) { ctx.fillStyle = "#555"; ctx.beginPath(); ctx.arc(x + S / 2, y + S / 2, 3.5, 0, 7); ctx.fill(); } }
+            for (const [b, s] of [[BTN.clear, TT("Clear", "ניקוי")], [BTN.skip, TT("New puzzle", "חידה חדשה")]]) { ctx.fillStyle = "#2c3160"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 1, 17, "#fff"); }
+            Kit.text(ctx, `${TT("Solved", "נפתרו")}: ${solved} · ${N}×${N}`, W / 2, H - 76, 14, "#aab");
+            if (msg && msg.a > 0) { msg.a -= 0.02; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H / 2 - 50, W, 80); Kit.text(ctx, msg.s, W / 2, H / 2 - 8, 36, "#ffe14d"); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); click(q.x, q.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.lu = { get s() { return { state, solved, N }; }, solve() { const lights = []; /* brute force via generator replay is not stored; use simple backtracking */ const cells = []; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!wall[r][c]) cells.push([r, c]); mark = mark.map((r) => r.map(() => 0)); let steps = 0; const bt = (i) => { if (++steps > 200000) return false; if (i === cells.length) return check(); const [r, c] = cells[i]; mark[r][c] = 1; const L = lit(), B = bad(L); if (!B.flat().some(Boolean) && bt(i + 1)) return true; mark[r][c] = 0; return bt(i + 1); }; bt(0); if (check()) { mark[cells[0][0]][cells[0][1]] = (mark[cells[0][0]][cells[0][1]] + 2) % 3; click(OX + cells[0][1] * S + 2, OY + cells[0][0] * S + 2); } return check(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Light Up</h2><p>Light Up, also called Akari, is a logic puzzle published by the Japanese company Nikoli, famous for Sudoku. The grid has white squares and dark walls. Your job is to place light bulbs so that every white square is lit. Bulbs shine in straight lines up, down, left and right until a wall stops them. Two bulbs must never be in each other's line of light. Some walls have numbers: that's how many bulbs must be placed in the squares directly next to it. Each puzzle is new, and grids grow from 7×7 to 10×10 as you solve more.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a square</td><td>Bulb, then dot, then empty</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with walls numbered 4: all four neighbours must be bulbs.</li><li>A wall numbered 0 means none of its neighbours can have a bulb: mark them with dots.</li><li>A white square that can only be lit from one place must have a bulb there.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Light Up</h3><p>Logic puzzles like Light Up never need guessing if you look carefully. Each step follows from a rule: numbered walls, the 'no two bulbs see each other' rule, and the need to light every square.</p><p>Look for squares that are 'trapped': a white square boxed in by walls on most sides can only be lit by a bulb on itself or in its one open line.</p><p>The puzzles here are made by a computer, so occasionally there might be more than one correct answer. Any arrangement that follows all the rules counts as solved.</p><p>Get better at puzzles like this with <a href="/articles/how-to-solve-logic-puzzles">how to solve logic puzzles</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/LightsOut/lightsout">Lights Out</a><a href="/Sudoku/sudoku">Sudoku</a><a href="/PictureCross/picturecross">Picture Cross</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

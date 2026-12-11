@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Binary Puzzle (Takuzu): a free logic puzzle with suns and moons. Never three of the same in a row, equal numbers in every row and column, and no two identical lines.">
+    <title>Binary Puzzle · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Binary <span>Puzzle</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Solved</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Binary Puzzle</h2>
+                <p id="startText">Fill every square with a ☀️ sun or a 🌙 moon. Three rules: never three of the same next to each other in a row or column, every row and column has the same number of suns and moons, and no two rows (or two columns) can be exactly the same. Tap a square to switch between sun, moon and empty.</p>
+                <button class="btn" id="startBtn">☀️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap: sun → moon → empty. Squares with a small dot were given at the start. Red outlines show broken rules.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Binary Puzzle (Takuzu): fill the grid with suns and moons. No three the same in a row, equal numbers in every line, and no two lines alike.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "binarypuzzleBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", N, S, OX, OY = 24, sol, val, given, solved = 0, t = 0, msg = null, done = false;
+        const BTN = { clear: { x: 30, y: H - 60, w: 200, h: 46 }, skip: { x: W - 230, y: H - 60, w: 200, h: 46 } };
+        Kit.stat("best", Kit.best(BEST));
+        function okLine(a) { const n = a.length; for (let i = 0; i + 2 < n; i++) if (a[i] && a[i] === a[i + 1] && a[i] === a[i + 2]) return false; const k1 = a.filter((v) => v === 1).length, k2 = a.filter((v) => v === 2).length; return k1 <= n / 2 && k2 <= n / 2; }
+        function fill(g, i) { if (i === N * N) { const rows = g.map((r) => r.join("")), cols = [...Array(N).keys()].map((c) => g.map((r) => r[c]).join("")); return new Set(rows).size === N && new Set(cols).size === N; } const r = Math.floor(i / N), c = i % N; for (const v of Math.random() < 0.5 ? [1, 2] : [2, 1]) { g[r][c] = v; if (!okLine(g[r]) || !okLine(g.map((x) => x[c]))) continue; if (c === N - 1) { const k = g[r].join(""); if (g.slice(0, r).some((x) => x.join("") === k)) continue; } if (r === N - 1) { const k = g.map((x) => x[c]).join(""); let dup = false; for (let cc = 0; cc < c; cc++) if (g.map((x) => x[cc]).join("") === k) dup = true; if (dup) continue; } if (fill(g, i + 1)) return true; } g[r][c] = 0; return false; }
+        function gen() { N = solved < 3 ? 6 : solved < 8 ? 8 : 10; S = Math.floor(Math.min(W - 40, H - 110) / N); OX = (W - N * S) / 2; for (let k = 0; k < 20; k++) { sol = Array.from({ length: N }, () => Array(N).fill(0)); if (fill(sol, 0)) break; } given = sol.map((r) => r.map(() => Math.random() < (N === 6 ? 0.42 : 0.36))); val = sol.map((r, i) => r.map((v, j) => (given[i][j] ? v : 0))); done = false; }
+        function errs() { const E = val.map((r) => r.map(() => false)); const mark = (cells) => cells.forEach(([r, c]) => (E[r][c] = true));
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const v = val[r][c]; if (!v) continue; if (c + 2 < N && val[r][c + 1] === v && val[r][c + 2] === v) mark([[r, c], [r, c + 1], [r, c + 2]]); if (r + 2 < N && val[r + 1][c] === v && val[r + 2][c] === v) mark([[r, c], [r + 1, c], [r + 2, c]]); }
+            for (let i = 0; i < N; i++) { for (const v of [1, 2]) { if (val[i].filter((x) => x === v).length > N / 2) mark(val[i].map((_, c) => [i, c]).filter(([r, c]) => val[r][c] === v)); if (val.map((r) => r[i]).filter((x) => x === v).length > N / 2) mark(val.map((_, r) => [r, i]).filter(([r, c]) => val[r][c] === v)); } } return E; }
+        function check() { if (val.flat().some((v) => !v) || errs().flat().some(Boolean)) return; const rows = val.map((r) => r.join("")), cols = [...Array(N).keys()].map((c) => val.map((r) => r[c]).join("")); if (new Set(rows).size < N || new Set(cols).size < N) { msg = { s: TT("Two lines are identical!", "שתי שורות זהות!"), c: "#ffb0a0", a: 1.5 }; return; } done = true; solved++; Kit.stat("score", solved); Kit.save(solved); Kit.setBest(BEST, solved); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("Solved! ☀️🌙", "נפתר! ☀️🌙"), c: "#ffe14d", a: 1.6 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state === "play") gen(); }, 1600); }
+        function start() { solved = 0; gen(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function click(x, y) { if (state !== "play" || done) return; const inB = (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; if (inB(BTN.clear)) { val = val.map((r, i) => r.map((v, j) => (given[i][j] ? v : 0))); return; } if (inB(BTN.skip)) { gen(); return; } const c = Math.floor((x - OX) / S), r = Math.floor((y - OY) / S); if (r < 0 || c < 0 || r >= N || c >= N || given[r][c]) return; val[r][c] = (val[r][c] + 1) % 3; beep(val[r][c] === 1 ? 700 : val[r][c] === 2 ? 450 : 250, 0.03, "triangle", 0.03); check(); }
+        function draw() {
+            ctx.fillStyle = "#14182e"; ctx.fillRect(0, 0, W, H); if (!sol) { solved = 0; gen(); } const E = errs();
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * S, y = OY + r * S, v = val[r][c]; ctx.fillStyle = done ? "#24543a" : given[r][c] ? "#252b4c" : "#1c2140"; ctx.fillRect(x, y, S, S); ctx.strokeStyle = "#323a66"; ctx.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1);
+                if (v) { ctx.fillStyle = v === 1 ? "#ffcc33" : "#7a8cff"; ctx.beginPath(); ctx.arc(x + S / 2, y + S / 2, S * 0.34, 0, 7); ctx.fill(); if (v === 2) { ctx.fillStyle = given[r][c] ? "#252b4c" : done ? "#24543a" : "#1c2140"; ctx.beginPath(); ctx.arc(x + S / 2 + S * 0.14, y + S / 2 - S * 0.08, S * 0.28, 0, 7); ctx.fill(); } else if (given[r][c]) { ctx.strokeStyle = "#ffcc33"; ctx.lineWidth = 2; for (let a = 0; a < 8; a++) { ctx.beginPath(); ctx.moveTo(x + S / 2 + Math.cos(a * 0.785) * S * 0.38, y + S / 2 + Math.sin(a * 0.785) * S * 0.38); ctx.lineTo(x + S / 2 + Math.cos(a * 0.785) * S * 0.46, y + S / 2 + Math.sin(a * 0.785) * S * 0.46); ctx.stroke(); } } if (E[r][c]) { ctx.strokeStyle = "#ff4d5e"; ctx.lineWidth = 3; ctx.strokeRect(x + 3, y + 3, S - 6, S - 6); } if (given[r][c]) { ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.arc(x + 7, y + 7, 2.5, 0, 7); ctx.fill(); } } }
+            for (const [b, s] of [[BTN.clear, TT("Clear", "ניקוי")], [BTN.skip, TT("New puzzle", "חידה חדשה")]]) { ctx.fillStyle = "#2c3160"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 1, 17, "#fff"); }
+            Kit.text(ctx, `${TT("Solved", "נפתרו")}: ${solved} · ${N}×${N}`, W / 2, H - 76, 14, "#aab");
+            if (msg && msg.a > 0) { msg.a -= 0.02; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H / 2 - 50, W, 80); Kit.text(ctx, msg.s, W / 2, H / 2 - 8, 30, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); click(q.x, q.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.bp = { get s() { return { state, solved, N }; }, cheat() { val = sol.map((r) => [...r]); const r0 = given.findIndex((r) => r.some((g) => !g)), c0 = given[r0].findIndex((g) => !g); val[r0][c0] = (sol[r0][c0] + 2) % 3; click(OX + c0 * S + 3, OY + r0 * S + 3); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Binary Puzzle</h2><p>Binary Puzzle, also called Takuzu or Binairo, is usually played with 0s and 1s, which is where the name 'binary' comes from. Here, the 0s and 1s are moons and suns. The rules are simple but lead to surprisingly deep logic: no more than two of the same symbol next to each other, an equal number of each symbol in every row and column, and every row and column must be different from all the others. Puzzles start at 6×6, then grow to 8×8 and 10×10.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a square</td><td>Sun → moon → empty</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Two suns next to each other? The squares on both sides must be moons.</li><li>A sun, a gap, then a sun? The gap must be a moon.</li><li>When a row already has half its suns, the rest are moons.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Binary Puzzle</h3><p>Look for pairs first: whenever two of the same symbol sit side by side, the squares at both ends must be the other symbol. That one trick solves a big part of most puzzles.</p><p>Next, look for 'sandwiches': two of the same with one empty square between them. The middle must be the other symbol, otherwise you'd have three in a row.</p><p>Computers store everything as binary: long strings of 0s and 1s. Every photo, game and song on your device is made of them.</p><p>Get better at puzzles like this with <a href="/articles/how-to-solve-logic-puzzles">how to solve logic puzzles</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BinaryBits/binarybits">Binary Bits</a><a href="/LightUp/lightup">Light Up</a><a href="/PictureCross/picturecross">Picture Cross</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

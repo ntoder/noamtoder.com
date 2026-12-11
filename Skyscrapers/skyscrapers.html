@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Skyscrapers: a free online logic puzzle. Place buildings of heights 1 to N so each row and column has one of each, and the clues around the edge match how many buildings can be seen.">
+    <title>Skyscrapers · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Sky<span>scrapers</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Solved</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Skyscrapers</h2>
+                <p id="startText">Every square holds a skyscraper with a height from 1 to the size of the grid. Each row and column has exactly one building of each height. The numbers around the edge say how many buildings you can see when you look along that row or column from that side: taller buildings hide shorter ones behind them. Tap a square, then a height.</p>
+                <button class="btn" id="startBtn">🏙️ Start building</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a square, then a number (or type it). Edge clues turn green when correct, red when wrong.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Skyscrapers: fill the city with buildings of heights 1..N, one of each per row and column. The numbers around the edge tell you how many buildings you can see from that side.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "skyscrapersBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", N, S, OX, OY, sol, val, given, clue, sel = null, solved = 0, t = 0, msg = null, done = false;
+        Kit.stat("best", Kit.best(BEST));
+        function latin(n) { const p = [...Array(n).keys()].sort(() => Math.random() - 0.5), rows = [...Array(n).keys()].sort(() => Math.random() - 0.5), cols = [...Array(n).keys()].sort(() => Math.random() - 0.5); return rows.map((r) => cols.map((c) => p[(r + c) % n] + 1)); }
+        const vis = (arr) => { let m = 0, k = 0; for (const v of arr) if (v > m) { m = v; k++; } return k; };
+        const lines = (g) => ({ top: [...Array(N).keys()].map((c) => g.map((r) => r[c])), bottom: [...Array(N).keys()].map((c) => g.map((r) => r[c]).reverse()), left: g.map((r) => [...r]), right: g.map((r) => [...r].reverse()) });
+        function gen() {
+            N = solved < 3 ? 4 : solved < 8 ? 5 : 6; S = Math.floor((Math.min(W, 470) - 100) / N); OX = (W - N * S) / 2; OY = 50; sol = latin(N);
+            const L = lines(sol); clue = {}; for (const side of ["top", "bottom", "left", "right"]) clue[side] = L[side].map((a) => (Math.random() < (N === 4 ? 0.85 : 0.75) ? vis(a) : 0));
+            given = sol.map((r) => r.map(() => false)); let k = N - 3; while (k > 0) { const r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N); if (!given[r][c]) { given[r][c] = true; k--; } }
+            val = sol.map((row, r) => row.map((v, c) => (given[r][c] ? v : 0))); sel = null; done = false;
+        }
+        function errs() { const E = val.map((row) => row.map(() => false)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const v = val[r][c]; if (!v) continue; for (let k = 0; k < N; k++) { if (k !== c && val[r][k] === v) E[r][c] = true; if (k !== r && val[k][c] === v) E[r][c] = true; } } return E; }
+        function clueOk() { const L = lines(val), out = {}; for (const s in L) out[s] = L[s].map((a, i) => !clue[s][i] || a.some((v) => !v) ? null : vis(a) === clue[s][i]); return out; }
+        function check() { if (val.flat().some((v) => !v) || errs().flat().some(Boolean)) return; const C = clueOk(); if (Object.values(C).flat().some((x) => x === false)) { msg = { s: TT("Check the edge numbers", "בדקו את המספרים בשוליים"), c: "#ffb0a0", a: 1.4 }; return; } done = true; solved++; Kit.stat("score", solved); Kit.save(solved); Kit.setBest(BEST, solved); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("Solved! 🏙️", "נפתר! 🏙️"), c: "#ffe14d", a: 1.6 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state === "play") gen(); }, 1600); }
+        function put(v) { if (!sel || done) return; const [r, c] = sel; if (given[r][c]) return; val[r][c] = v; beep(v ? 300 + v * 70 : 250, 0.04, "triangle", 0.03); check(); }
+        function start() { solved = 0; gen(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        const pad = () => { const n = N + 1, bw = Math.min(64, (W - 40) / n - 6); return [...Array(n).keys()].map((i) => ({ v: i < N ? i + 1 : 0, x: W / 2 - (n * (bw + 6)) / 2 + i * (bw + 6), y: OY + N * S + 52, w: bw, h: 52 })); };
+        const shade = (v) => `hsl(${210 - v * 25}, 60%, ${30 + v * 8}%)`;
+        function draw() {
+            ctx.fillStyle = "#101428"; ctx.fillRect(0, 0, W, H); if (!sol) { solved = 0; gen(); }
+            const E = errs(), C = clueOk();
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * S, y = OY + r * S, v = val[r][c], isS = sel && sel[0] === r && sel[1] === c; ctx.fillStyle = done ? "#2a6a4a" : "#1c2240"; ctx.fillRect(x, y, S, S); if (v) { const h = (v / N) * (S - 14); ctx.fillStyle = shade(v); ctx.fillRect(x + 8, y + S - 6 - h, S - 16, h); ctx.fillStyle = "rgba(255,240,160,.5)"; for (let wy = y + S - 6 - h + 6; wy < y + S - 12; wy += 9) for (let wx = x + 13; wx < x + S - 14; wx += 9) ctx.fillRect(wx, wy, 4, 4); Kit.text(ctx, v, x + S / 2, y + 16, 16, E[r][c] ? "#ff6a6a" : given[r][c] ? "#fff" : "#9fd8ff"); } ctx.strokeStyle = isS ? "#ffe14d" : "#3a4270"; ctx.lineWidth = isS ? 3 : 1; ctx.strokeRect(x + 1, y + 1, S - 2, S - 2); }
+            const pos = { top: (i) => [OX + i * S + S / 2, OY - 20], bottom: (i) => [OX + i * S + S / 2, OY + N * S + 22], left: (i) => [OX - 22, OY + i * S + S / 2], right: (i) => [OX + N * S + 22, OY + i * S + S / 2] };
+            for (const s in clue) clue[s].forEach((v, i) => { if (!v) return; const [x, y] = pos[s](i); Kit.text(ctx, v, x, y + 2, 20, C[s][i] === false ? "#ff6a6a" : C[s][i] ? "#7cff9a" : "#ffe14d"); });
+            for (const b of pad()) { ctx.fillStyle = "#2c3160"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, b.v || "⌫", b.x + b.w / 2, b.y + b.h / 2 + 2, 22, "#fff"); }
+            Kit.text(ctx, `${TT("Solved", "נפתרו")}: ${solved} · ${N}×${N}`, W / 2, H - 14, 14, "#aab");
+            if (msg && msg.a > 0) { msg.a -= 0.02; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H / 2 - 50, W, 80); Kit.text(ctx, msg.s, W / 2, H / 2 - 8, 30, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); for (const b of pad()) if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) return put(b.v); const c = Math.floor((q.x - OX) / S), r = Math.floor((q.y - OY) / S); if (r >= 0 && c >= 0 && r < N && c < N) sel = [r, c]; });
+        addEventListener("keydown", (e) => { if (state !== "play") return; const n = parseInt(e.key); if (n >= 1 && n <= N) put(n); else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") put(0); else if (e.key.startsWith("Arrow")) { const [r, c] = sel || [0, 0], d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]; sel = [Math.max(0, Math.min(N - 1, r + d[0])), Math.max(0, Math.min(N - 1, c + d[1]))]; e.preventDefault(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.sk2 = { get s() { return { state, solved, N }; }, cheat() { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { sel = [r, c]; if (!given[r][c]) put(sol[r][c]); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Skyscrapers</h2><p>Skyscrapers is a logic puzzle that mixes the rules of Sudoku with a bit of 3D thinking. Imagine standing at the edge of the city and looking down a street: you can see a building only if it's taller than every building in front of it. The clue on that side is how many buildings you can see. A clue of 1 means the tallest building is right at the front. A clue equal to the grid size means the buildings go up in order: 1, 2, 3 and so on. Grids start at 4×4 and get bigger as you solve more.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap square + number</td><td>Place a building</td></tr><tr><td>1 – 6</td><td>Type a height</td></tr><tr><td>Arrows</td><td>Move</td></tr><tr><td>⌫ / Backspace</td><td>Clear</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A clue of 1 means the tallest building is first in that line.</li><li>A clue equal to N means the line goes 1, 2, 3 … N in order.</li><li>Opposite clues add up to at most N + 1.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Skyscrapers</h3><p>Start with the extreme clues. A 1 tells you exactly where the tallest building goes. A clue of N fills a whole line.</p><p>The tallest building is always visible from both ends of its row and column. Use that to place it.</p><p>A clue of 2 with the tallest building in the first square is impossible, because you'd see only one building. So a 2 means the tallest building is in the second square or later.</p><p>Get better at puzzles like this with <a href="/articles/how-to-solve-logic-puzzles">how to solve logic puzzles</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Futoshiki/futoshiki">Futoshiki</a><a href="/Sudoku/sudoku">Sudoku</a><a href="/Mathdoku/mathdoku">Mathdoku</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

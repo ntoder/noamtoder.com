@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Tents: a free &#x27;Tents and Trees&#x27; logic puzzle. Place one tent next to each tree, keep tents from touching even diagonally, and match the row and column counts.">
+    <title>Tents · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Te<span>nts</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Solved</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Tents</h2>
+                <p id="startText">Every 🌳 tree needs exactly one ⛺ tent, placed directly above, below, left or right of it. Tents can never touch each other, not even at the corners. The numbers at the top and left say how many tents are in each column and row. Tap a square to place a tent, tap again to mark it as grass, and once more to clear it.</p>
+                <button class="btn" id="startBtn">⛺ Start camping</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Well done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap: tent → grass → empty. Counts turn green when right. Touching tents get a red outline.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tents: pitch one tent next to every tree. Tents never touch each other, not even diagonally, and the numbers say how many tents are in each row and column.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tentsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", N, S, OX, OY = 46, tree, mark, rowN, colN, solved = 0, t = 0, msg = null, done = false;
+        const BTN = { clear: { x: 30, y: H - 60, w: 200, h: 46 }, skip: { x: W - 230, y: H - 60, w: 200, h: 46 } };
+        Kit.stat("best", Kit.best(BEST));
+        const D4 = [[0, 1], [1, 0], [0, -1], [-1, 0]], ok = (r, c) => r >= 0 && c >= 0 && r < N && c < N;
+        function gen() {
+            N = solved < 3 ? 6 : solved < 7 ? 7 : 8; S = Math.floor(Math.min(W - 90, H - 150) / N); OX = (W - N * S) / 2 + 14;
+            const tent = Array.from({ length: N }, () => Array(N).fill(false)); tree = Array.from({ length: N }, () => Array(N).fill(false)); const want = Math.round(N * N / 5);
+            for (let k = 0, placed = 0; k < 500 && placed < want; k++) { const r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N); if (tent[r][c] || tree[r][c]) continue; let near = false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (ok(r + a, c + b) && tent[r + a][c + b]) near = true; if (near) continue; const opts = D4.map(([a, b]) => [r + a, c + b]).filter(([a, b]) => ok(a, b) && !tent[a][b] && !tree[a][b]); if (!opts.length) continue; const [tr, tc] = opts[Math.floor(Math.random() * opts.length)]; tent[r][c] = true; tree[tr][tc] = true; placed++; }
+            rowN = tent.map((r) => r.filter(Boolean).length); colN = [...Array(N).keys()].map((c) => tent.filter((r) => r[c]).length); mark = Array.from({ length: N }, () => Array(N).fill(0)); done = false;
+        }
+        const isT = (r, c) => ok(r, c) && mark[r][c] === 1;
+        function touching() { const B = mark.map((r) => r.map(() => false)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (isT(r, c)) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if ((a || b) && isT(r + a, c + b)) B[r][c] = true; return B; }
+        function matching() { const tents = [], trees = []; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { if (isT(r, c)) tents.push([r, c]); if (tree[r][c]) trees.push([r, c]); } if (tents.length !== trees.length) return false; const owner = new Map(); const tryT = (i, seen) => { for (const [a, b] of D4) { const k = (tents[i][0] + a) * 99 + tents[i][1] + b; if (!ok(tents[i][0] + a, tents[i][1] + b) || !tree[tents[i][0] + a][tents[i][1] + b] || seen.has(k)) continue; seen.add(k); if (!owner.has(k) || tryT(owner.get(k), seen)) { owner.set(k, i); return true; } } return false; }; return tents.every((_, i) => tryT(i, new Set())); }
+        function check() { for (let i = 0; i < N; i++) { if (mark[i].filter((v) => v === 1).length !== rowN[i]) return; if (mark.filter((r) => r[i] === 1).length !== colN[i]) return; } if (touching().flat().some(Boolean)) return; if (!matching()) { msg = { s: TT("Every tree needs its own tent", "לכל עץ צריך אוהל משלו"), c: "#ffb0a0", a: 1.4 }; return; } done = true; solved++; Kit.stat("score", solved); Kit.save(solved); Kit.setBest(BEST, solved); Kit.stat("best", Kit.best(BEST)); msg = { s: TT("Campsite ready! ⛺", "אתר הקמפינג מוכן! ⛺"), c: "#ffe14d", a: 1.6 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state === "play") gen(); }, 1600); }
+        function start() { solved = 0; gen(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function click(x, y) { if (state !== "play" || done) return; const inB = (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; if (inB(BTN.clear)) { mark = mark.map((r) => r.map(() => 0)); return; } if (inB(BTN.skip)) { gen(); return; } const c = Math.floor((x - OX) / S), r = Math.floor((y - OY) / S); if (!ok(r, c) || tree[r][c]) return; mark[r][c] = (mark[r][c] + 1) % 3; beep(mark[r][c] === 1 ? 600 : 350, 0.03, "triangle", 0.03); check(); }
+        function draw() {
+            ctx.fillStyle = "#1e3a1a"; ctx.fillRect(0, 0, W, H); if (!tree) { solved = 0; gen(); } const B = touching();
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const x = OX + c * S, y = OY + r * S; ctx.fillStyle = done ? "#5aa04a" : mark[r][c] === 2 ? "#4a8a3a" : "#6ab04a"; ctx.fillRect(x + 1, y + 1, S - 2, S - 2);
+                if (tree[r][c]) Kit.text(ctx, "🌳", x + S / 2, y + S / 2 + 3, S * 0.7); else if (mark[r][c] === 1) { Kit.text(ctx, "⛺", x + S / 2, y + S / 2 + 3, S * 0.66); if (B[r][c]) { ctx.strokeStyle = "#ff3a3a"; ctx.lineWidth = 3; ctx.strokeRect(x + 3, y + 3, S - 6, S - 6); } } else if (mark[r][c] === 2) { ctx.fillStyle = "#2a5a20"; ctx.beginPath(); ctx.arc(x + S / 2, y + S / 2, 3, 0, 7); ctx.fill(); } }
+            for (let i = 0; i < N; i++) { const rk = mark[i].filter((v) => v === 1).length, ck = mark.filter((r) => r[i] === 1).length; Kit.text(ctx, rowN[i], OX - 18, OY + i * S + S / 2 + 2, 18, rk === rowN[i] ? "#7cff9a" : rk > rowN[i] ? "#ff7a7a" : "#fff"); Kit.text(ctx, colN[i], OX + i * S + S / 2, OY - 16, 18, ck === colN[i] ? "#7cff9a" : ck > colN[i] ? "#ff7a7a" : "#fff"); }
+            for (const [b, s] of [[BTN.clear, TT("Clear", "ניקוי")], [BTN.skip, TT("New puzzle", "חידה חדשה")]]) { ctx.fillStyle = "#2a5a2a"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2 + 1, 17, "#fff"); }
+            Kit.text(ctx, `${TT("Solved", "נפתרו")}: ${solved} · ${N}×${N}`, W / 2, H - 76, 14, "#bdb");
+            if (msg && msg.a > 0) { msg.a -= 0.02; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H / 2 - 50, W, 80); Kit.text(ctx, msg.s, W / 2, H / 2 - 8, 28, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); click(q.x, q.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.tn = { get s() { return { state, solved, N }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Tents</h2><p>Tents (also called 'Tents and Trees') is a logic puzzle about planning a campsite. Each tree must have its own tent next to it, one step up, down, left or right. Tents are not allowed to touch each other in any direction, including diagonally. The numbers around the grid show exactly how many tents belong in each row and column. Mark squares that can't have a tent as grass to keep track of your thinking. Grids grow from 6×6 to 8×8.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a square</td><td>Tent → grass → empty</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Rows and columns with a 0 can be filled with grass straight away.</li><li>Any square that isn't next to a tree can never have a tent.</li><li>If a tree has only one free neighbour, its tent goes there.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Tents</h3><p>Start by marking all the 'impossible' squares as grass: rows and columns marked 0, and every square not directly beside a tree. This often leaves only a few choices.</p><p>Once you place a tent, all eight squares around it become grass, because tents can't touch. That rule does a lot of the work for you.</p><p>The puzzles are made by a computer and checked by the rules, so any arrangement where every tree has its own neighbouring tent and all the numbers match is a correct answer.</p><p>Get better at puzzles like this with <a href="/articles/how-to-solve-logic-puzzles">how to solve logic puzzles</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/LightUp/lightup">Light Up</a><a href="/MineFinder/minefinder">Mine Finder</a><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
