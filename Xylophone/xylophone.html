@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Xylophone: a free musical memory and ear-training game. Repeat growing melodies on a colourful eight-bar xylophone, then try sound-only rounds, or switch to free play.">
+    <title>Xylophone · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Xylo<span>phone</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="round">1</b><small>Round</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="540"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Xylophone</h2>
+                <p id="startText">The xylophone plays a short tune, lighting up each bar as it goes. Then it's your turn: tap the bars in the same order. Every round the tune gets a little longer. From round 6, some tunes are played with sound only, and you'll need to work them out by ear for double points! You can also tap 🎵 Free play to make up your own music.</p>
+                <button class="btn" id="startBtn">🎶 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Encore!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the bars (or press 1–8 or A–K) to play. Long bars are low notes, short bars are high notes.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Xylophone: listen to a little tune and play it back. Later tunes are played with sound only, so you have to use your ears!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "xylophoneBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const NOTES = [523.25, 587.33, 659.25, 698.46, 783.99, 880, 987.77, 1046.5], NAMES = ["C", "D", "E", "F", "G", "A", "B", "C"], HE = ["דו", "רה", "מי", "פה", "סול", "לה", "סי", "דו"], COLS = ["#e8463a", "#ff8a1a", "#ffd23e", "#2ecc71", "#26c6da", "#3d8bff", "#7a5af8", "#e85ab0"];
+        let state = "ready", seq = [], pos = 0, ph = "idle", playI = 0, playT = 0, lit = [], sc = 0, round = 0, lives = 3, t = 0, msg = null, ac = null, free = false, earOnly = false;
+        Kit.stat("best", Kit.best(BEST));
+        const bar = (i) => { const w = (W - 40) / 8, h = 300 - i * 18; return { x: 20 + i * w + 3, y: 120 + (300 - h) / 2, w: w - 6, h }; };
+        function ding(i) { if (Kit.muted) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(); o.type = "sine"; o2.type = "sine"; o.frequency.value = NOTES[i]; o2.frequency.value = NOTES[i] * 3.99; const g2 = ac.createGain(); g2.gain.value = 0.12; o.connect(g); o2.connect(g2).connect(g); g.connect(ac.destination); const now = ac.currentTime; g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.35, now + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9); o.start(now); o2.start(now); o.stop(now + 1); o2.stop(now + 1); } catch (e) {} lit[i] = 0.35; }
+        function newRound() { round++; earOnly = round > 5 && round % 2 === 0; const len = 2 + Math.floor(round / 2); if (!seq.length || round === 1) seq = []; while (seq.length < len) { let n; do n = Math.floor(Math.random() * 8); while (seq.length && Math.abs(n - seq[seq.length - 1]) > 4); seq.push(n); } if (seq.length > len) seq.length = len; ph = "listen"; playI = 0; playT = 0.8; pos = 0; Kit.stat("round", round); }
+        function start() { seq = []; sc = 0; round = 0; lives = 3; free = false; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); newRound(); }
+        function hit(i) { ding(i); if (state !== "play" || free || ph !== "play") return; if (i === seq[pos]) { pos++; if (pos === seq.length) { const pts = seq.length * 10 * (earOnly ? 2 : 1); sc += pts; Kit.stat("score", sc); msg = { s: `${earOnly ? TT("Great ear! ", "שמיעה מעולה! ") : ""}+${pts}`, c: "#7cff9a", a: 1.4 }; ph = "wait"; playT = 1.2; } } else { lives--; Kit.stat("lives", "❤️".repeat(lives) || "—"); msg = { s: TT("Oops! Listen again…", "אופס! הקשיבו שוב…"), c: "#ffb0a0", a: 1.4 }; beep(150, 0.2, "square", 0.03); if (lives <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("You reached round", "הגעתם לסיבוב")} ${round} · ${sc}`; Kit.show("over"); }, 700); return; } ph = "listen"; playI = 0; playT = 1.4; pos = 0; } }
+        function update(dt) { for (let i = 0; i < 8; i++) lit[i] = Math.max(0, (lit[i] || 0) - dt); if (msg) msg.a -= dt * 0.8; if (state !== "play" || free) return; if (ph === "listen") { playT -= dt; if (playT <= 0) { if (playI < seq.length) { const n = seq[playI]; ding(n); if (earOnly) lit[n] = 0; playI++; playT = Math.max(0.32, 0.6 - round * 0.02); } else { ph = "play"; } } } else if (ph === "wait") { playT -= dt; if (playT <= 0) newRound(); } }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2a1a3a"); g.addColorStop(1, "#1a1028"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#6a4020"; ctx.fillRect(14, 180, W - 28, 12); ctx.fillRect(14, 360, W - 28, 12);
+            for (let i = 0; i < 8; i++) { const b = bar(i), l = lit[i] || 0; ctx.fillStyle = COLS[i]; ctx.globalAlpha = 0.75 + l; Kit.rr(ctx, b.x, b.y + (l ? 3 : 0), b.w, b.h, 8); ctx.fill(); ctx.globalAlpha = 1; if (l) { ctx.fillStyle = `rgba(255,255,255,${l * 1.6})`; Kit.rr(ctx, b.x, b.y + 3, b.w, b.h, 8); ctx.fill(); } ctx.fillStyle = "rgba(0,0,0,.35)"; for (const yy of [b.y + 22, b.y + b.h - 22]) { ctx.beginPath(); ctx.arc(b.x + b.w / 2, yy, 4, 0, 7); ctx.fill(); } Kit.text(ctx, document.documentElement.lang === "he" ? HE[i] : NAMES[i], b.x + b.w / 2, b.y + b.h / 2, 14, "rgba(255,255,255,.9)"); }
+            Kit.text(ctx, "🥢", W - 40, 60, 34);
+            const status = free ? TT("Free play: make your own music!", "נגינה חופשית: הלחינו מוזיקה משלכם!") : ph === "listen" ? (earOnly ? TT("👂 Listen carefully (sound only)…", "👂 הקשיבו היטב (רק צליל)…") : TT("Watch and listen…", "צפו והקשיבו…")) : ph === "play" ? `${TT("Your turn", "התור שלכם")}: ${pos}/${seq.length}` : "";
+            Kit.text(ctx, status, W / 2, 50, 20, ph === "play" ? "#ffe14d" : "#fff"); if (state === "play" && !free) Kit.text(ctx, `${TT("Round", "סיבוב")} ${round} · ${seq.length} ${TT("notes", "תווים")}`, W / 2, 82, 14, "#b9a");
+            ctx.fillStyle = free ? "#2ecc71" : "#3a2a4a"; Kit.rr(ctx, W / 2 - 80, H - 60, 160, 44, 12); ctx.fill(); Kit.text(ctx, free ? TT("▶ Back to game", "▶ חזרה למשחק") : TT("🎵 Free play", "🎵 נגינה חופשית"), W / 2, H - 37, 15, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 450, 24, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); if (q.y > H - 60 && Math.abs(q.x - W / 2) < 80 && state === "play") { free = !free; if (!free) { ph = "listen"; playI = 0; playT = 0.8; pos = 0; } return; } for (let i = 0; i < 8; i++) { const b = bar(i); if (q.x >= b.x - 3 && q.x <= b.x + b.w + 3 && q.y >= b.y - 20 && q.y <= b.y + b.h + 20) return hit(i); } });
+        addEventListener("keydown", (e) => { const n = "12345678".indexOf(e.key); if (n >= 0) hit(n); const k = "asdfghjk".indexOf(e.key.toLowerCase()); if (k >= 0 && n < 0) hit(k); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.xy = { get s() { return { state, round, sc, ph }; }, auto() { if (ph === "play") hit(seq[pos]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Xylophone</h2><p>A xylophone is a percussion instrument made of wooden bars of different lengths. Longer bars vibrate more slowly and make lower notes; shorter bars vibrate faster and make higher notes. This one has eight bars playing a C major scale: C, D, E, F, G, A, B and C again, an octave higher (in Hebrew, do, re, mi, fa, sol, la, si, do). The game is a musical memory challenge that slowly turns into ear training: on sound-only rounds, you have to hear whether each note goes up or down, and by how much.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a bar / 1–8</td><td>Play a note</td></tr><tr><td>🎵 Free play</td><td>Play anything you like</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Sing the tune quietly to yourself as it plays.</li><li>For sound-only rounds, notice whether each note goes up or down from the last one.</li><li>Tunes never jump more than four bars between notes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Xylophone</h3><p>Musicians call the skill of recognising notes by ear 'relative pitch'. You don't need to know the exact note names: just hearing how far up or down each step goes is enough to play a tune back.</p><p>The word xylophone comes from Greek: 'xylon' means wood and 'phone' means sound. Metal versions are called glockenspiels or metallophones.</p><p>Memory games like this get easier with practice because your brain learns to group notes into little patterns, the same way you remember phone numbers in chunks.</p><p>Learn the names of the notes in <a href="/articles/how-to-read-music">how to read music</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PianoPlay/pianoplay">Piano Play</a><a href="/ColorEcho/colorecho">Color Echo</a><a href="/BeatMaker/beatmaker">Beat Maker</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

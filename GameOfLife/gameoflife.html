@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Game of Life: Conway&#x27;s famous cellular automaton, free in your browser. Draw cells, load gliders, spaceships, pulsars and the glider gun, and watch life evolve generation by generation.">
+    <title>Game of Life · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Game of <span>Life</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Generation</small></div><div class="stat"><b id="pop">0</b><small>Alive</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Game of Life</h2>
+                <p id="startText">Each square is a cell that is either alive or dead. Every generation, all the cells update at once: a live cell with 2 or 3 live neighbours survives, a dead cell with exactly 3 live neighbours comes to life, and every other cell dies or stays dead. Draw some cells (or pick a pattern), press ▶ and watch what happens!</p>
+                <button class="btn" id="startBtn">🧬 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Life ended</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap or drag on the grid to draw. ▶ play/pause, ⏭ one step, 🐢 🐇 speed, 🎲 random, 🧽 clear. Your best is the longest-lived run.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Game of Life: draw cells, press play, and watch patterns grow, move and die by four simple rules.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "gameoflifeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 40, S = (W - 20) / N, OX = 10, OY = 10, BY = OY + N * S + 10;
+        const PAT = { glider: [[0, 1], [1, 2], [2, 0], [2, 1], [2, 2]], lwss: [[0, 1], [0, 4], [1, 0], [2, 0], [2, 4], [3, 0], [3, 1], [3, 2], [3, 3]], pulsar: (() => { const p = [], q = [2, 3, 4, 8, 9, 10]; for (const a of q) for (const b of [0, 5, 7, 12]) { p.push([b, a]); p.push([a, b]); } return p; })(), rpent: [[0, 1], [0, 2], [1, 0], [1, 1], [2, 1]], gun: [[5, 1], [5, 2], [6, 1], [6, 2], [5, 11], [6, 11], [7, 11], [4, 12], [8, 12], [3, 13], [9, 13], [3, 14], [9, 14], [6, 15], [4, 16], [8, 16], [5, 17], [6, 17], [7, 17], [6, 18], [3, 21], [4, 21], [5, 21], [3, 22], [4, 22], [5, 22], [2, 23], [6, 23], [1, 25], [2, 25], [6, 25], [7, 25], [3, 35], [4, 35], [3, 36], [4, 36]] };
+        let state = "ready", g, run = false, gen = 0, acc = 0, speed = 8, t = 0, best = 0, drawVal = null, age;
+        Kit.stat("best", Kit.best(BEST));
+        const empty = () => Array.from({ length: N }, () => new Uint8Array(N));
+        function clear() { g = empty(); age = empty(); gen = 0; run = false; stat(); }
+        function stat() { const pop = g.reduce((a, r) => a + r.reduce((x, y) => x + y, 0), 0); Kit.stat("score", gen); Kit.stat("pop", pop); return pop; }
+        function place(name) { clear(); const p = PAT[name]; const h = Math.max(...p.map((c) => c[0])), w = Math.max(...p.map((c) => c[1])); const r0 = Math.floor((N - h) / 2), c0 = Math.floor((N - w) / 2); for (const [r, c] of p) g[r0 + r][c0 + c] = 1; stat(); }
+        function random() { clear(); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) g[r][c] = Math.random() < 0.28 ? 1 : 0; stat(); }
+        function step() { const n = empty(); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { let k = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) k += g[(r + a + N) % N][(c + b + N) % N]; const v = g[r][c] ? (k === 2 || k === 3 ? 1 : 0) : k === 3 ? 1 : 0; n[r][c] = v; age[r][c] = v ? Math.min(255, age[r][c] + 1) : 0; } g = n; gen++; const pop = stat(); if (gen > best && pop > 0) best = gen; if (!pop && run) { run = false; finish(); } }
+        function finish() { if (gen > 10) { Kit.save(gen); Kit.setBest(BEST, gen); Kit.stat("best", Kit.best(BEST)); } }
+        function start() { state = "play"; Kit.hide("start"); Kit.hide("over"); if (!g || !stat()) place("rpent"); }
+        const BTN = [["play", () => (run ? "⏸" : "▶")], ["step", () => "⏭"], ["slow", () => "🐢"], ["fast", () => "🐇"], ["rand", () => "🎲"], ["clear", () => "🧽"]], PB = [["glider", "Glider", "רחפן"], ["lwss", "Spaceship", "חללית"], ["pulsar", "Pulsar", "פולסר"], ["rpent", "R-pentomino", "R-פנטומינו"], ["gun", "Glider gun", "תותח רחפנים"]];
+        const bpos = (i) => ({ x: 10 + i * ((W - 20) / 6), y: BY, w: (W - 20) / 6 - 6, h: 44 }), ppos = (i) => ({ x: 10 + i * ((W - 20) / 5), y: BY + 52, w: (W - 20) / 5 - 6, h: 38 });
+        function draw() {
+            ctx.fillStyle = "#0b1020"; ctx.fillRect(0, 0, W, H); if (!g) { clear(); place("glider"); }
+            ctx.fillStyle = "#121a30"; ctx.fillRect(OX, OY, N * S, N * S);
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c]) { const a = age[r][c]; ctx.fillStyle = a <= 1 ? "#7cff9a" : a < 6 ? "#3dd6ff" : "#a66bff"; ctx.fillRect(OX + c * S + 0.5, OY + r * S + 0.5, S - 1, S - 1); }
+            ctx.strokeStyle = "rgba(255,255,255,.04)"; ctx.lineWidth = 1; for (let i = 0; i <= N; i += 5) { ctx.beginPath(); ctx.moveTo(OX + i * S, OY); ctx.lineTo(OX + i * S, OY + N * S); ctx.moveTo(OX, OY + i * S); ctx.lineTo(OX + N * S, OY + i * S); ctx.stroke(); }
+            BTN.forEach(([k, f], i) => { const b = bpos(i); ctx.fillStyle = k === "play" && run ? "#2ecc71" : "#2c3160"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, f(), b.x + b.w / 2, b.y + b.h / 2 + 2, 22, "#fff"); });
+            PB.forEach(([k, en, hb], i) => { const b = ppos(i); ctx.fillStyle = "#1e2a4a"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 8); ctx.fill(); Kit.text(ctx, TT(en, hb), b.x + b.w / 2, b.y + b.h / 2 + 1, 12, "#cde"); });
+            Kit.text(ctx, `${TT("Generation", "דור")} ${gen} · ${TT("speed", "מהירות")} ${speed}/s`, W / 2, H - 12, 13, "#8ab");
+        }
+        const inB = (b, q) => q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); for (let i = 0; i < BTN.length; i++) if (inB(bpos(i), q)) { const k = BTN[i][0]; if (k === "play") { run = !run; if (!run) finish(); } if (k === "step") { run = false; step(); } if (k === "slow") speed = Math.max(1, Math.round(speed / 2)); if (k === "fast") speed = Math.min(60, speed * 2); if (k === "rand") random(); if (k === "clear") { finish(); clear(); } beep(500, 0.03); return; } for (let i = 0; i < PB.length; i++) if (inB(ppos(i), q)) { finish(); place(PB[i][0]); beep(600, 0.03); return; } const c = Math.floor((q.x - OX) / S), r = Math.floor((q.y - OY) / S); if (r >= 0 && c >= 0 && r < N && c < N) { drawVal = g[r][c] ? 0 : 1; g[r][c] = drawVal; age[r][c] = 0; stat(); cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (drawVal === null) return; const q = Kit.point(cv, e), c = Math.floor((q.x - OX) / S), r = Math.floor((q.y - OY) / S); if (r >= 0 && c >= 0 && r < N && c < N && g[r][c] !== drawVal) { g[r][c] = drawVal; stat(); } });
+        addEventListener("pointerup", () => (drawVal = null));
+        Kit.onKeys({ Space: "p", KeyN: "s", KeyR: "r", KeyC: "c" }, (k) => { if (state !== "play") return; if (k === "p") { run = !run; if (!run) finish(); } if (k === "s") step(); if (k === "r") random(); if (k === "c") clear(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (run && state === "play") { acc += dt * speed; while (acc >= 1) { acc -= 1; step(); } } else acc = 0; draw(); }).start();
+        if (window.__test) window.__test.gl = { get s() { return { state, gen, pop: g ? g.reduce((a, r) => a + r.reduce((x, y) => x + y, 0), 0) : 0 }; }, go() { speed = 60; run = true; }, place };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Game of Life</h2><p>The Game of Life was invented by the British mathematician John Conway in 1970. It isn't a game you win: it's a tiny universe with simple rules, and you set it going and watch. Each cell looks at its eight neighbours. Too few neighbours and it dies of loneliness, too many and it dies of overcrowding, and exactly three neighbours bring an empty cell to life. From these rules come surprising things: patterns that blink, patterns that glide across the screen, and even 'guns' that fire gliders forever. The grid wraps around, so things leaving one edge come back on the other. Colours show age: green cells are newborn, blue are young, and purple have been alive a while.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / drag</td><td>Draw or erase cells</td></tr><tr><td>Space</td><td>Play / pause</td></tr><tr><td>N</td><td>One step</td></tr><tr><td>R</td><td>Random</td></tr><tr><td>C</td><td>Clear</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The R-pentomino is just five cells, but it takes over a thousand generations to settle down.</li><li>A glider moves one square diagonally every four generations.</li><li>Try drawing your initials and see what they turn into!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Game of Life</h3><p>The Game of Life is an example of a <b>cellular automaton</b>: a grid of cells that each follow simple rules based on their neighbours. Scientists use similar models to study how forest fires spread, how crystals grow and how patterns form on animal skins.</p><p>Amazingly, people have built working computers inside the Game of Life, using streams of gliders as signals. In theory, it can calculate anything a real computer can.</p><p>Things to watch for: 'still lifes' that never change (like a 2×2 block), 'oscillators' that repeat (like the pulsar), and 'spaceships' that travel (like the glider).</p><p>Discover gliders, guns and more in <a href="/articles/conways-game-of-life-explained">Conway’s Game of Life explained</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SandBox/sandbox">Sand Box</a><a href="/PixelPaint/pixelpaint">Pixel Paint</a><a href="/LightsOut/lightsout">Lights Out</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

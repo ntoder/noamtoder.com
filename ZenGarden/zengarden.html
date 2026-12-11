@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Zen Garden: a free, relaxing sand garden toy. Rake swirling patterns, place stones, plants and lanterns, and watch cherry blossom petals drift by.">
+    <title>Zen Garden · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Zen <span>Garden</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Gardens</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Zen Garden</h2>
+                <p id="startText">This is your own Japanese rock garden. Drag your finger to rake lines in the sand. Pick a stone, plant or lantern from the bottom and tap the sand to place it (tap it again to remove it). Change the rake width with the ≡ button. When you're happy, tap 🆕 to save your garden and start a fresh one. There's no timer and no way to lose.</p>
+                <button class="btn" id="startBtn">🪨 Enter the garden</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Peaceful</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag to rake. Choose an item and tap to place or remove it. 🆕 saves your garden and smooths the sand.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Zen Garden: rake patterns in the sand and place stones, moss and lanterns. No score to chase, just calm.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "zengardenBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GH = H - 80, ITEMS = ["🪨", "🌿", "🏮", "🌸", "🎋", "🐸"];
+        let state = "ready", sand, sctx, tool = "rake", width = 1, things = [], last = null, strokes = 0, made = 0, t = 0, chime = 0, petals = [];
+        Kit.stat("best", Kit.best(BEST));
+        function smooth() { sand = document.createElement("canvas"); sand.width = W; sand.height = GH; sctx = sand.getContext("2d"); sctx.fillStyle = "#e6d6b4"; sctx.fillRect(0, 0, W, GH); for (let i = 0; i < 3000; i++) { sctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,.18)" : "rgba(150,120,80,.12)"; sctx.fillRect(Math.random() * W, Math.random() * GH, 1.5, 1.5); } strokes = 0; }
+        function start() { if (!sand) smooth(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", made); }
+        function rake(a, b) { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, k = [3, 5, 7][width]; for (let i = -(k - 1) / 2; i <= (k - 1) / 2; i++) { const o = i * 7; sctx.lineCap = "round"; sctx.strokeStyle = "rgba(160,130,90,.55)"; sctx.lineWidth = 3; sctx.beginPath(); sctx.moveTo(a.x + nx * o, a.y + ny * o); sctx.lineTo(b.x + nx * o, b.y + ny * o); sctx.stroke(); sctx.strokeStyle = "rgba(255,250,235,.6)"; sctx.lineWidth = 1.5; sctx.beginPath(); sctx.moveTo(a.x + nx * (o + 2.5), a.y + ny * (o + 2.5)); sctx.lineTo(b.x + nx * (o + 2.5), b.y + ny * (o + 2.5)); sctx.stroke(); } strokes++; if (strokes % 25 === 0) beep(180 + Math.random() * 40, 0.25, "sine", 0.008); }
+        const TB = [["rake", "🧹"], ...ITEMS.map((e) => [e, e]), ["wide", () => ["≡", "☰", "▤"][width]], ["new", "🆕"]];
+        const tb = (i) => ({ x: 6 + i * ((W - 12) / TB.length), y: GH + 14, w: (W - 12) / TB.length - 4, h: 50 });
+        function draw() {
+            ctx.fillStyle = "#3a2a1a"; ctx.fillRect(0, 0, W, H); if (!sand) smooth(); ctx.drawImage(sand, 0, 0);
+            for (const th of things) { ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(th.x + 4, th.y + th.s * 0.32, th.s * 0.45, th.s * 0.16, 0, 0, 7); ctx.fill(); Kit.text(ctx, th.e, th.x, th.y, th.s); }
+            for (const p of petals) { p.x += p.vx; p.y += p.vy; p.r += 0.03; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = "rgba(255,180,200,.8)"; ctx.beginPath(); ctx.ellipse(0, 0, 4, 2.5, 0, 0, 7); ctx.fill(); ctx.restore(); } petals = petals.filter((p) => p.y < GH + 10);
+            if (Math.random() < 0.02) petals.push({ x: Math.random() * W, y: -10, vx: 0.3 + Math.random() * 0.4, vy: 0.4 + Math.random() * 0.4, r: 0 });
+            ctx.strokeStyle = "#5a3a1a"; ctx.lineWidth = 8; ctx.strokeRect(4, 4, W - 8, GH - 4);
+            TB.forEach(([k, e], i) => { const b = tb(i); ctx.fillStyle = tool === k ? "#c8a060" : "#5a4028"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, typeof e === "function" ? e() : e, b.x + b.w / 2, b.y + b.h / 2 + 2, 22, "#fff"); });
+            if (state === "play" && strokes === 0 && !things.length) Kit.text(ctx, TT("Drag to rake the sand · pick an item and tap to place it", "גררו כדי לגרוף את החול · בחרו פריט והקישו כדי להניח"), W / 2, GH / 2, 15, "#7a5a3a");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); for (let i = 0; i < TB.length; i++) { const b = tb(i); if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) { const k = TB[i][0]; if (k === "wide") width = (width + 1) % 3; else if (k === "new") { if (strokes > 60 || things.length > 3) { made++; Kit.stat("score", made); Kit.save(made); Kit.setBest(BEST, made); Kit.stat("best", Kit.best(BEST)); tune([523, 659, 784, 1047], 0.15, "sine", 0.03); } smooth(); things = []; } else tool = k; beep(700, 0.02, "sine", 0.02); return; } } if (q.y > GH) return; if (tool === "rake") { last = q; cv.setPointerCapture(e.pointerId); } else { const hit = things.findIndex((th) => Math.hypot(th.x - q.x, th.y - q.y) < th.s * 0.5); if (hit >= 0) things.splice(hit, 1); else { things.push({ e: tool, x: q.x, y: q.y, s: tool === "🪨" ? 40 + Math.random() * 24 : 34 }); beep(tool === "🪨" ? 160 : 880, 0.15, "sine", 0.03); } } });
+        cv.addEventListener("pointermove", (e) => { if (!last) return; const q = Kit.point(cv, e); if (q.y > GH - 4) return; if (Math.hypot(q.x - last.x, q.y - last.y) > 4) { rake(last, q); last = q; } });
+        addEventListener("pointerup", () => (last = null));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.zg = { get s() { return { state, strokes, items: things.length }; }, demo() { let p = { x: 40, y: 60 }; for (let r = 0; r < 5; r++) for (let i = 0; i < 40; i++) { const q = { x: 40 + i * 10, y: 60 + r * 60 + Math.sin(i * 0.3) * 14 }; if (i) rake(p, q); p = q; } for (let a = 0; a < 6.3; a += 0.15) { const q = { x: 300 + Math.cos(a) * 70, y: 300 + Math.sin(a) * 70 }; rake(p, q); p = q; } things.push({ e: "🪨", x: 300, y: 300, s: 56 }, { e: "🌿", x: 120, y: 380, s: 34 }, { e: "🏮", x: 400, y: 120, s: 34 }); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Zen Garden</h2><p>Zen gardens, or karesansui ('dry landscape') gardens, have been made in Japan for hundreds of years, often at Buddhist temples. Instead of water, they use raked gravel or sand: straight lines can stand for calm water, and circles around rocks look like ripples. Monks rake the patterns carefully, and the slow, steady work is meant to help the mind feel calm and focused. This digital garden is a quiet place to relax: rake patterns, arrange stones and plants, and start again whenever you like.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Rake the sand</td></tr><tr><td>Choose an item, then tap</td><td>Place or remove it</td></tr><tr><td>≡</td><td>Change rake width</td></tr><tr><td>🆕</td><td>Save and start fresh</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Rake circles around a stone to make it look like a rock in a pond.</li><li>Long, straight lines across the garden feel very calm.</li><li>Try using only three stones: less is often more.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Zen Garden</h3><p>In a traditional zen garden, every rock is chosen and placed carefully. Groups of three, five or seven rocks are common, and gardeners often avoid making things perfectly symmetrical.</p><p>One of the most famous zen gardens is at Ryōan-ji temple in Kyoto, Japan. It has 15 rocks arranged so that from any spot on the viewing platform, you can only ever see 14 of them at once.</p><p>Slow, repetitive activities like raking sand, colouring or drawing patterns can help people feel calmer. That's one reason relaxing games are popular.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SandBox/sandbox">Sand Box</a><a href="/Kaleidoscope/kaleidoscope">Kaleidoscope</a><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

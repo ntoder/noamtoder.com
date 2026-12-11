@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pizza Maker: a free cooking game for kids. Read the order, add sauce, cheese and the exact number of toppings, bake the pizza and serve eight hungry customers.">
+    <title>Pizza Maker · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Pizza <span>Maker</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="order">1/8</b><small>Order</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Pizza Maker</h2>
+                <p id="startText">Customers are hungry! Each order card shows whether they want sauce and cheese, and exactly how many of each topping. Tap Sauce and Cheese to add them. Then tap a topping button and tap the pizza to place one at a time (tap a topping on the pizza to remove it). When it's ready, press Bake & serve. Perfect pizzas earn a big bonus!</p>
+                <button class="btn" id="startBtn">🍕 Open the pizzeria</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Closing time!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a topping, then tap the pizza to place it. Tap a placed topping to remove it. The red number shows how many you've added.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pizza Maker: read each order, add the sauce, cheese and exactly the right toppings, then bake and serve!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pizzamakerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const TOP = [["🍄", "mushrooms", "פטריות"], ["🫒", "olives", "זיתים"], ["🫑", "peppers", "פלפלים"], ["🍅", "tomatoes", "עגבניות"], ["🌽", "sweetcorn", "תירס"], ["🍍", "pineapple", "אננס"]];
+        const PX = W / 2, PY = 250, PR = 120, ORDERS = 8, FACES = ["🧑", "👩", "👦", "👧", "👨", "👵", "🧔", "👩‍🦱"];
+        let state = "ready", n = 0, order, pizza, tool = null, sc = 0, timer = 0, phase = "make", bake = 0, msg = null, t = 0, served = [];
+        Kit.stat("best", Kit.best(BEST));
+        function newOrder() { n++; if (n > ORDERS) return end(); const k = Math.min(3, 1 + Math.floor(n / 3)), tops = [...TOP.keys()].sort(() => Math.random() - 0.5).slice(0, k); order = { sauce: Math.random() < 0.85, cheese: Math.random() < 0.85, t: Object.fromEntries(tops.map((i) => [i, 2 + Math.floor(Math.random() * (n < 4 ? 3 : 5))])), face: FACES[(n - 1) % FACES.length] }; pizza = { sauce: false, cheese: false, items: [] }; tool = null; phase = "make"; timer = 40; bake = 0; Kit.stat("order", `${n}/${ORDERS}`); }
+        function start() { n = 0; sc = 0; served = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newOrder(); }
+        const count = (i) => pizza.items.filter((x) => x.i === i).length;
+        function judge() { let pts = 0, perfect = true; if (pizza.sauce === order.sauce) pts += 20; else perfect = false; if (pizza.cheese === order.cheese) pts += 20; else perfect = false; for (let i = 0; i < TOP.length; i++) { const want = order.t[i] || 0, got = count(i); if (want === got) { if (want) pts += 25; } else { perfect = false; pts -= Math.abs(want - got) * 8; } } pts = Math.max(0, pts); if (perfect) pts += 40 + Math.round(timer * 2); sc += pts; Kit.stat("score", sc); served.push(perfect ? "😋" : pts > 40 ? "🙂" : "😕"); msg = { s: perfect ? `${TT("Perfect pizza!", "פיצה מושלמת!")} +${pts}` : `+${pts} · ${TT("not quite right", "לא בדיוק מה שהוזמן")}`, c: perfect ? "#7cff9a" : "#ffe14d", a: 1.8 }; perfect ? tune([523, 659, 784, 1047], 0.07, "triangle", 0.05) : beep(330, 0.15, "triangle", 0.03); setTimeout(() => state === "play" && newOrder(), 1800); }
+        function end() { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${served.join(" ")}<br>${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }
+        function update(dt) { if (msg) msg.a -= dt * 0.6; if (state !== "play") return; if (phase === "make") { timer -= dt; if (timer <= 0) { timer = 0; phase = "bake"; bake = 0; } } else if (phase === "bake") { bake += dt; if (bake >= 1.6) { phase = "done"; judge(); } } }
+        const TB = (i) => ({ x: 12 + (i % 4) * ((W - 24) / 4), y: 410 + Math.floor(i / 4) * 60, w: (W - 24) / 4 - 8, h: 52 });
+        const TOOLS = [["sauce", "🥫", TT("Sauce", "רוטב")], ["cheese", "🧀", TT("Cheese", "גבינה")], ...TOP.map((x, i) => [i, x[0], ""])];
+        function draw() {
+            ctx.fillStyle = "#f6e3c4"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#e8cfa4"; for (let x = 0; x < W; x += 40) for (let y = 0; y < H; y += 40) if ((x + y) % 80 === 0) ctx.fillRect(x, y, 40, 40);
+            if (!order) { order = { sauce: true, cheese: true, t: { 0: 3, 1: 4 }, face: "🧑" }; pizza = { sauce: true, cheese: true, items: [] }; }
+            ctx.fillStyle = "#fff"; Kit.rr(ctx, 10, 10, W - 20, 92, 14); ctx.fill(); ctx.strokeStyle = "#c8a878"; ctx.lineWidth = 2; Kit.rr(ctx, 10, 10, W - 20, 92, 14); ctx.stroke();
+            Kit.text(ctx, order.face, 44, 56, 40); const he = document.documentElement.lang === "he"; const parts = []; parts.push(order.sauce ? TT("🥫 sauce", "🥫 רוטב") : TT("no sauce", "בלי רוטב")); parts.push(order.cheese ? TT("🧀 cheese", "🧀 גבינה") : TT("no cheese", "בלי גבינה"));
+            Kit.text(ctx, parts.join(" · "), 84, 34, 15, "#5a3a1a", "left"); const tops = Object.entries(order.t).map(([i, k]) => `${k} ${TOP[i][0]}`).join("   "); Kit.text(ctx, tops, 84, 66, 22, "#222", "left");
+            ctx.fillStyle = "#eee"; ctx.fillRect(84, 88, W - 110, 6); ctx.fillStyle = timer > 10 ? "#2ecc71" : "#e8463a"; ctx.fillRect(84, 88, (W - 110) * (timer / 40), 6);
+            if (phase === "bake" || phase === "done") { ctx.fillStyle = "#3a2a2a"; Kit.rr(ctx, PX - PR - 30, PY - PR - 30, PR * 2 + 60, PR * 2 + 60, 20); ctx.fill(); ctx.fillStyle = `rgba(255,${120 + Math.sin(t * 10) * 30},40,.5)`; Kit.rr(ctx, PX - PR - 20, PY - PR - 20, PR * 2 + 40, PR * 2 + 40, 16); ctx.fill(); }
+            const baked = Math.min(1, bake / 1.6); ctx.fillStyle = `rgb(${232 - baked * 40},${190 - baked * 50},${120 - baked * 40})`; ctx.beginPath(); ctx.arc(PX, PY, PR, 0, 7); ctx.fill();
+            if (pizza.sauce) { ctx.fillStyle = "#c8321e"; ctx.beginPath(); ctx.arc(PX, PY, PR - 14, 0, 7); ctx.fill(); }
+            if (pizza.cheese) { ctx.fillStyle = `rgba(255,${220 - baked * 30},120,.85)`; for (let i = 0; i < 14; i++) { const a = i * 2.4, d = (i % 5) * 18 + 10; ctx.beginPath(); ctx.ellipse(PX + Math.cos(a) * d, PY + Math.sin(a) * d, 36, 24, a, 0, 7); ctx.fill(); } }
+            for (const it of pizza.items) Kit.text(ctx, TOP[it.i][0], it.x, it.y, 26);
+            TOOLS.forEach(([k, e, l], i) => { const b = TB(i), on = tool === k || (k === "sauce" && pizza.sauce) || (k === "cheese" && pizza.cheese); ctx.fillStyle = tool === k ? "#ffb02e" : on ? "#f8d8a0" : "#fff"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); ctx.strokeStyle = "#c8a878"; ctx.lineWidth = 2; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.stroke(); Kit.text(ctx, e, b.x + (l ? 22 : b.w / 2), b.y + b.h / 2 + 2, 26); if (l) Kit.text(ctx, l, b.x + b.w / 2 + 14, b.y + b.h / 2 + 2, 13, "#5a3a1a"); else if (count(k)) Kit.text(ctx, count(k), b.x + b.w - 12, b.y + 12, 13, "#c2361e"); });
+            const bb = { x: W / 2 - 90, y: H - 62, w: 180, h: 50 }; ctx.fillStyle = phase === "make" ? "#e8463a" : "#a88"; Kit.rr(ctx, bb.x, bb.y, bb.w, bb.h, 14); ctx.fill(); Kit.text(ctx, phase === "make" ? TT("🔥 Bake & serve", "🔥 לאפות ולהגיש") : TT("Baking…", "נאפה…"), W / 2, bb.y + 26, 18, "#fff");
+            Kit.text(ctx, `${TT("Order", "הזמנה")} ${Math.min(n, ORDERS)}/${ORDERS}`, 20, H - 36, 13, "#7a5a3a", "left"); Kit.text(ctx, tool === null ? TT("Pick a topping…", "בחרו תוספת…") : TT("…then tap the pizza", "…ואז הקישו על הפיצה"), W - 20, H - 36, 13, "#7a5a3a", "right");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, PY - 24, W, 48); Kit.text(ctx, msg.s, W / 2, PY, 22, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || phase !== "make") return; const q = Kit.point(cv, e); for (let i = 0; i < TOOLS.length; i++) { const b = TB(i); if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) { const k = TOOLS[i][0]; if (k === "sauce") { pizza.sauce = !pizza.sauce; beep(300, 0.1, "sine", 0.03, 100); } else if (k === "cheese") { pizza.cheese = !pizza.cheese; beep(400, 0.06, "triangle", 0.03); } else tool = tool === k ? null : k; return; } } if (q.y > H - 62 && Math.abs(q.x - W / 2) < 90) { phase = "bake"; bake = 0; beep(200, 0.4, "sawtooth", 0.03, 100); return; } const d = Math.hypot(q.x - PX, q.y - PY); if (d < PR - 10) { if (typeof tool === "number") { const near = pizza.items.findIndex((it) => Math.hypot(it.x - q.x, it.y - q.y) < 16); if (near >= 0) { pizza.items.splice(near, 1); beep(250, 0.03); } else { pizza.items.push({ i: tool, x: q.x, y: q.y }); beep(520, 0.03, "triangle", 0.03); } } else if (tool === null) { const near = pizza.items.findIndex((it) => Math.hypot(it.x - q.x, it.y - q.y) < 16); if (near >= 0) pizza.items.splice(near, 1); } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.pz = { get s() { return { state, n, sc }; }, make() { if (phase !== "make") return; pizza.sauce = order.sauce; pizza.cheese = order.cheese; pizza.items = []; for (const [i, k] of Object.entries(order.t)) for (let j = 0; j < k; j++) { const a = Math.random() * 7, d = Math.random() * 90; pizza.items.push({ i: +i, x: PX + Math.cos(a) * d, y: PY + Math.sin(a) * d }); } phase = "bake"; bake = 0; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Pizza Maker</h2><p>Pizza Maker is a counting and attention game in a busy pizza kitchen. Eight customers arrive one after another, each with their own order. Some want no sauce or no cheese, and later orders ask for three different toppings in different amounts. You get points for every part of the order you get right, and lose points for every topping too many or too few. A pizza that matches the order exactly earns a bonus, plus extra points for being quick. If the timer runs out, the pizza goes into the oven as it is!</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a topping, then the pizza</td><td>Add it</td></tr><tr><td>Tap a placed topping</td><td>Remove it</td></tr><tr><td>Bake & serve</td><td>Finish the order</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Check the little red number on each topping button before you bake.</li><li>Do sauce and cheese first, then the toppings.</li><li>Spread toppings out so it's easy to count them.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Pizza Maker</h3><p>The trick to a perfect pizza is checking your work: count each topping on the pizza and compare it to the order card before you press bake.</p><p>Pizza as we know it comes from Naples in Italy. The famous Margherita pizza, with tomato, mozzarella and basil, has the colours of the Italian flag.</p><p>Real pizza ovens can reach over 400 degrees Celsius, which cooks a thin pizza in just 60 to 90 seconds.</p><p>Find out why the crust turns golden in <a href="/articles/why-food-turns-brown-when-cooked">why food turns brown when you cook it</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BurgerChef/burgerchef">Burger Chef</a><a href="/PancakeFlip/pancakeflip">Pancake Flip</a><a href="/CakeDecorator/cakedecorator">Cake Decorator</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Kaleidoscope: a free symmetry drawing toy. Draw inside the circle and your lines are copied 6, 8, 12 or 16 times with mirror reflections and rainbow colours.">
+    <title>Kaleidoscope · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Kaleido<span>scope</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Artworks</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Kaleidoscope</h2>
+                <p id="startText">Draw anywhere inside the circle. Every stroke is copied around the centre, like the mirrors inside a real kaleidoscope, and the colour slowly changes as you draw. Change the number of copies, the brush size, the mirror effect and the glow with the buttons. Tap New to start a fresh artwork.</p>
+                <button class="btn" id="startBtn">🌈 Start drawing</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Beautiful!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag to draw. ✳️ changes the number of copies, 🪞 turns mirroring on or off, ✨ adds glow, 🆕 starts again.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Kaleidoscope: draw with your finger and every line is copied around the circle in beautiful symmetry.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "kaleidoscopeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CX = W / 2, CY = W / 2, R = W / 2 - 10, SYM = [6, 8, 12, 16], SZ = [2, 5, 10];
+        let state = "ready", art, actx, sym = 1, sz = 1, hue = 0, last = null, made = 0, inked = 0, t = 0, glow = true, mirror = true;
+        Kit.stat("best", Kit.best(BEST));
+        function fresh() { art = document.createElement("canvas"); art.width = W; art.height = W; actx = art.getContext("2d"); actx.fillStyle = "#06060f"; actx.fillRect(0, 0, W, W); inked = 0; }
+        function start() { if (!art) fresh(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", made); }
+        function seg(a, b) { const n = SYM[sym]; actx.save(); actx.translate(CX, CY); actx.lineCap = "round"; actx.lineWidth = SZ[sz]; actx.strokeStyle = `hsl(${hue % 360}, 90%, 62%)`; if (glow) { actx.shadowColor = actx.strokeStyle; actx.shadowBlur = 8; } for (let i = 0; i < n; i++) { actx.save(); actx.rotate((i / n) * Math.PI * 2); for (const m of mirror ? [1, -1] : [1]) { actx.save(); actx.scale(1, m); actx.beginPath(); actx.moveTo(a.x - CX, a.y - CY); actx.lineTo(b.x - CX, b.y - CY); actx.stroke(); actx.restore(); } actx.restore(); } actx.restore(); hue += 1.2; inked++; }
+        const BT = [["sym", () => `✳️ ${SYM[sym]}`], ["size", () => ["•", "●", "⬤"][sz]], ["mirror", () => (mirror ? "🪞 ✓" : "🪞 ✗")], ["glow", () => (glow ? "✨ ✓" : "✨ ✗")], ["new", () => TT("🆕 New", "🆕 חדש")]], BY = W + 8;
+        const bp = (i) => ({ x: 8 + i * ((W - 16) / BT.length), y: BY, w: (W - 16) / BT.length - 6, h: 46 });
+        function draw() {
+            ctx.fillStyle = "#14142a"; ctx.fillRect(0, 0, W, H); if (!art) fresh();
+            ctx.save(); ctx.beginPath(); ctx.arc(CX, CY, R, 0, 7); ctx.clip(); ctx.drawImage(art, 0, 0); ctx.restore(); ctx.strokeStyle = "#3a3a6a"; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(CX, CY, R + 3, 0, 7); ctx.stroke();
+            if (!inked && state === "play") Kit.text(ctx, TT("Draw anywhere in the circle", "ציירו בכל מקום בתוך העיגול"), CX, CY, 18, "#aab");
+            BT.forEach(([k, f], i) => { const b = bp(i); ctx.fillStyle = "#2c2c5a"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, f(), b.x + b.w / 2, b.y + b.h / 2 + 2, 16, "#fff"); });
+            Kit.text(ctx, `${TT("Artworks", "יצירות")}: ${made}`, W / 2, H - 12, 13, "#8a8ab8");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); for (let i = 0; i < BT.length; i++) { const b = bp(i); if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) { const k = BT[i][0]; if (k === "sym") sym = (sym + 1) % SYM.length; if (k === "size") sz = (sz + 1) % SZ.length; if (k === "mirror") mirror = !mirror; if (k === "glow") glow = !glow; if (k === "new") { if (inked > 40) { made++; Kit.stat("score", made); Kit.save(made); Kit.setBest(BEST, made); Kit.stat("best", Kit.best(BEST)); tune([523, 659, 784], 0.06, "triangle", 0.04); } fresh(); } beep(600, 0.03); return; } } if (Math.hypot(q.x - CX, q.y - CY) < R) { last = q; cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (!last) return; const q = Kit.point(cv, e); if (Math.hypot(q.x - last.x, q.y - last.y) > 2) { seg(last, q); last = q; } });
+        addEventListener("pointerup", () => (last = null));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.ks = { get s() { return { state, inked, made }; }, scribble() { let p = { x: CX + 40, y: CY }; for (let i = 0; i < 120; i++) { const q = { x: CX + Math.cos(i * 0.21) * (40 + i * 1.3), y: CY + Math.sin(i * 0.33) * (30 + i * 1.1) }; seg(p, q); p = q; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Kaleidoscope</h2><p>A real kaleidoscope is a tube with two or three mirrors inside, set at an angle. Coloured beads at the end are reflected again and again, making a symmetrical pattern that changes every time you turn it. This digital kaleidoscope does the same with your drawing: each line is copied around the centre 6, 8, 12 or 16 times. With mirroring on, every copy is also flipped, which makes the patterns look like snowflakes and flowers. Each finished artwork you start fresh after counts towards your total.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Draw</td></tr><tr><td>✳️ / 🪞 / ✨</td><td>Change copies, mirror, glow</td></tr><tr><td>🆕</td><td>Start a new artwork</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Short, curvy strokes near the centre make flower-like patterns.</li><li>Long strokes out to the edge make stars.</li><li>Try drawing slowly to get smooth colour changes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Kaleidoscope</h3><p>The kaleidoscope was invented in 1816 by the Scottish scientist Sir David Brewster, who was studying how light reflects and bends. Its name comes from Greek words meaning 'observer of beautiful forms'.</p><p>The number of copies decides the kind of symmetry. With 6 copies, your pattern has six-fold symmetry, just like a snowflake. With 8, it looks more like a flower or a stained-glass window.</p><p>Symmetry appears all over nature: in flowers, starfish, butterflies and crystals. Artists and designers use it to make patterns feel balanced and calm.</p><p>Explore symmetry in the real world in <a href="/articles/symmetry-in-nature">symmetry in nature</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Spirograph/spirograph">Spirograph</a><a href="/SymmetryPaint/symmetrypaint">Symmetry Paint</a><a href="/Snowflake/snowflake">Snowflake Maker</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ant Colony: a free ant simulation. Watch ants follow pheromone trails between their nest and food, drop food anywhere, draw walls, and see trails form and fade.">
+    <title>Ant Colony · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ant <span>Colony</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Food</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ant Colony</h2>
+                <p id="startText">160 ants leave their nest to look for food. No ant knows where the food is, but whenever one finds some, it carries it home and leaves a scent trail. Other ants follow the trails, which get stronger the more ants use them. Tap to drop food anywhere, choose Wall to draw obstacles, and watch the colony find its way!</p>
+                <button class="btn" id="startBtn">🐜 Start the colony</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Busy ants!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Food tool: tap to drop sweets. Wall tool: drag to build. Erase: drag to remove walls. Your best is the most food delivered.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ant Colony: watch ants find food by following each other's scent trails. Drop food, build walls, and see how the colony adapts.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "antcolonyBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GW = 125, GH = 100, CS = W / GW, AH = GH * CS, NEST = { x: W * 0.2, y: AH * 0.5 };
+        let state = "ready", ants = [], home, food, wall, foodAmt, delivered = 0, tool = "food", t = 0, img, off, octx, lastSave = 0, saved = 0, drag = false;
+        Kit.stat("best", Kit.best(BEST));
+        const idx = (x, y) => Math.floor(y / CS) * GW + Math.floor(x / CS), inside = (x, y) => x > 2 && y > 2 && x < W - 2 && y < AH - 2;
+        function reset() { home = new Float32Array(GW * GH); food = new Float32Array(GW * GH); wall = new Uint8Array(GW * GH); foodAmt = new Uint16Array(GW * GH); ants = Array.from({ length: 160 }, () => ({ x: NEST.x, y: NEST.y, a: Math.random() * 7, carry: false, life: 0 })); delivered = 0; addFood(W * 0.78, AH * 0.3); addFood(W * 0.7, AH * 0.78); off = document.createElement("canvas"); off.width = GW; off.height = GH; octx = off.getContext("2d"); img = octx.createImageData(GW, GH); Kit.stat("score", 0); }
+        function addFood(x, y) { for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (i * i + j * j <= 9) { const cx = Math.floor(x / CS) + i, cy = Math.floor(y / CS) + j; if (cx >= 0 && cy >= 0 && cx < GW && cy < GH && !wall[cy * GW + cx]) foodAmt[cy * GW + cx] = 20; } }
+        function paintWall(x, y, v) { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const cx = Math.floor(x / CS) + i, cy = Math.floor(y / CS) + j; if (cx >= 0 && cy >= 0 && cx < GW && cy < GH) { if (Math.hypot(cx * CS - NEST.x, cy * CS - NEST.y) < 18) continue; wall[cy * GW + cx] = v; if (v) foodAmt[cy * GW + cx] = 0; } } }
+        function start() { if (!home) reset(); state = "play"; Kit.hide("start"); Kit.hide("over"); }
+        function sense(a, ang, map) { const x = a.x + Math.cos(a.a + ang) * 10, y = a.y + Math.sin(a.a + ang) * 10; if (!inside(x, y)) return -1; const i = idx(x, y); if (wall[i]) return -1; return map[i] + (a.carry ? 0 : foodAmt[i] * 5); }
+        function step(dt) {
+            for (let i = 0; i < home.length; i++) { home[i] *= 0.996; food[i] *= 0.992; }
+            for (const a of ants) {
+                a.life += dt; const map = a.carry ? home : food, L = sense(a, -0.5, map), C = sense(a, 0, map), R = sense(a, 0.5, map);
+                if (C >= L && C >= R) {} else if (L > R) a.a -= 0.35; else a.a += 0.35; a.a += (Math.random() - 0.5) * 0.5;
+                if (a.carry && Math.hypot(a.x - NEST.x, a.y - NEST.y) < 60) a.a += Math.atan2(Math.sin(Math.atan2(NEST.y - a.y, NEST.x - a.x) - a.a), Math.cos(Math.atan2(NEST.y - a.y, NEST.x - a.x) - a.a)) * 0.3;
+                const sp = 55 * dt, nx = a.x + Math.cos(a.a) * sp, ny = a.y + Math.sin(a.a) * sp; if (!inside(nx, ny) || wall[idx(nx, ny)]) { a.a += Math.PI * (0.6 + Math.random() * 0.8); continue; } a.x = nx; a.y = ny;
+                const k = idx(a.x, a.y), str = Math.max(0.1, 1 - a.life * 0.04); if (a.carry) food[k] = Math.min(1, food[k] + 0.25 * str); else home[k] = Math.min(1, home[k] + 0.25 * str);
+                if (!a.carry && foodAmt[k]) { foodAmt[k]--; a.carry = true; a.a += Math.PI; a.life = 0; }
+                else if (a.carry && Math.hypot(a.x - NEST.x, a.y - NEST.y) < 14) { a.carry = false; a.a += Math.PI; a.life = 0; delivered++; Kit.stat("score", delivered); if (delivered % 50 === 0) beep(700, 0.05, "triangle", 0.03); }
+                else if (Math.hypot(a.x - NEST.x, a.y - NEST.y) < 14) a.life = 0;
+            }
+            if (delivered > saved && t - lastSave > 60) { lastSave = t; saved = delivered; Kit.save(delivered); Kit.setBest(BEST, delivered); Kit.stat("best", Kit.best(BEST)); }
+        }
+        const TB = [["food", "🍬", TT("Food", "מזון")], ["wall", "🧱", TT("Wall", "קיר")], ["erase", "🧽", TT("Erase", "מחק")], ["reset", "🔄", TT("Reset", "איפוס")]], tb = (i) => ({ x: 10 + i * ((W - 20) / 4), y: AH + 12, w: (W - 20) / 4 - 8, h: 46 });
+        function draw() {
+            if (!home) reset();
+            const d = img.data; for (let i = 0; i < GW * GH; i++) { const h = home[i], f = food[i]; if (wall[i]) { d[i * 4] = 90; d[i * 4 + 1] = 70; d[i * 4 + 2] = 50; } else if (foodAmt[i]) { d[i * 4] = 120; d[i * 4 + 1] = 220; d[i * 4 + 2] = 90; } else { d[i * 4] = 64 + f * 180; d[i * 4 + 1] = 48 + h * 40 + f * 120; d[i * 4 + 2] = 36 + h * 200; } d[i * 4 + 3] = 255; } octx.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(off, 0, 0, W, AH);
+            ctx.fillStyle = "#3a2210"; ctx.beginPath(); ctx.arc(NEST.x, NEST.y, 16, 0, 7); ctx.fill(); ctx.fillStyle = "#1a0e06"; ctx.beginPath(); ctx.arc(NEST.x, NEST.y, 7, 0, 7); ctx.fill();
+            for (const a of ants) { ctx.fillStyle = a.carry ? "#9cff6a" : "#111"; ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.a); ctx.fillRect(-3, -1.2, 6, 2.4); ctx.restore(); }
+            ctx.fillStyle = "#1a120a"; ctx.fillRect(0, AH, W, H - AH);
+            TB.forEach(([k, e, l], i) => { const b = tb(i); ctx.fillStyle = tool === k ? "#c8a060" : "#3a2a1a"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, `${e} ${l}`, b.x + b.w / 2, b.y + b.h / 2 + 2, 15, "#fff"); });
+            Kit.text(ctx, `${TT("Food delivered", "מזון שהובא")}: ${delivered} · ${TT("blue = home trail, orange = food trail", "כחול = שביל הביתה, כתום = שביל למזון")}`, W / 2, H - 12, 12, "#c8a878");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); for (let i = 0; i < 4; i++) { const b = tb(i); if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) { const k = TB[i][0]; if (k === "reset") reset(); else tool = k; beep(500, 0.03); return; } } if (q.y >= AH) return; if (tool === "food") { addFood(q.x, q.y); beep(800, 0.04, "triangle", 0.03); } else { drag = true; paintWall(q.x, q.y, tool === "wall" ? 1 : 0); cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const q = Kit.point(cv, e); if (q.y < AH) paintWall(q.x, q.y, tool === "wall" ? 1 : 0); });
+        addEventListener("pointerup", () => (drag = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (state === "play") { const h = Math.min(dt, 0.05); step(h); } draw(); }).start();
+        if (window.__test) window.__test.ac = { get s() { return { state, delivered, carrying: ants.filter((a) => a.carry).length }; }, fast(n) { for (let i = 0; i < n; i++) step(0.033); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ant Colony</h2><p>Real ants talk to each other using smells called pheromones. When a forager finds food, it carries a piece back to the nest and leaves a trail of pheromone along the way. Other ants follow the trail, find the food, and add their own scent on the way back, so busy trails get stronger. Trails also slowly fade, so when food runs out, the colony stops going there. In this simulation, blue shows the scent of 'home' and orange shows the scent of 'food'. Ants carrying food glow green. Every ant follows the same simple rules, yet the colony as a whole finds food and builds efficient paths.</p></section>
+        <section><h3>How to play</h3><table><tr><td>🍬 Food + tap</td><td>Drop food</td></tr><tr><td>🧱 Wall + drag</td><td>Build a wall</td></tr><tr><td>🧽 Erase + drag</td><td>Remove walls</td></tr><tr><td>🔄</td><td>Reset the colony</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Put a wall between the nest and the food and watch the ants find a way round.</li><li>Food close to the nest gets found very quickly.</li><li>When a food pile runs out, watch its trail slowly fade away.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ant Colony</h3><p>This is an example of <b>emergence</b>: complex group behaviour that comes from many individuals following simple rules. No ant is in charge, yet the colony acts as if it has a plan.</p><p>Computer scientists copied this idea in 'ant colony optimisation', a method for finding short routes, used for planning delivery trucks and data networks.</p><p>Trails tend to become shorter over time because ants on a short path return sooner and lay scent more often, so the short path's trail grows strongest.</p><p>Find out how real ants do it in <a href="/articles/how-ants-find-food">how ants find food</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/GameOfLife/gameoflife">Game of Life</a><a href="/Ecosystem/ecosystem">Ecosystem</a><a href="/BeeGarden/beegarden">Bee Garden</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

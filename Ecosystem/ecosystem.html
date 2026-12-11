@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ecosystem: a free predator and prey simulation. Rabbits eat grass, foxes hunt rabbits, and you adjust the balance to keep both species alive. Watch the population graph rise and fall.">
+    <title>Ecosystem · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Eco<span>system</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Days</small></div><div class="stat"><b id="rab">40</b><small>Rabbits</small></div><div class="stat"><b id="fox">6</b><small>Foxes</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="500" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ecosystem</h2>
+                <p id="startText">Rabbits eat grass and have babies when they're well fed. Foxes hunt rabbits and have cubs when they've eaten enough. Too many foxes and the rabbits disappear; too few rabbits and the foxes starve. Use the buttons to add animals or change how fast the grass grows, and try to keep both species alive for as many days as you can!</p>
+                <button class="btn" id="startBtn">🌿 Start nature</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Nature report</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">🐇 adds rabbits, 🦊 adds foxes, 🌱 changes grass growth, ⏩ speeds up time, 🔄 starts over. The graph shows rabbits (white) and foxes ×4 (orange).</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ecosystem: grass, rabbits and foxes. Keep the balance of nature so both animals survive as long as possible.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ecosystemBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const FH = 330, GW = 50, GH = 33, CS = W / GW;
+        let state = "ready", grass, rabbits = [], foxes = [], day = 0, hist = [], growth = 1, t = 0, histT = 0, msg = null, best = 0, ended = false, speed = 1;
+        Kit.stat("best", Kit.best(BEST));
+        const R = (x = Math.random() * W, y = Math.random() * FH) => ({ x, y, a: Math.random() * 7, e: 6 + Math.random() * 4, age: 0 }), F = (x = Math.random() * W, y = Math.random() * FH) => ({ x, y, a: Math.random() * 7, e: 14 + Math.random() * 4, age: 0 });
+        function reset() { grass = new Float32Array(GW * GH).fill(0.6); rabbits = Array.from({ length: 40 }, () => R()); foxes = Array.from({ length: 6 }, () => F()); day = 0; hist = []; ended = false; Kit.stat("score", 0); stat(); }
+        function stat() { Kit.stat("rab", rabbits.length); Kit.stat("fox", foxes.length); }
+        function start() { reset(); state = "play"; Kit.hide("start"); Kit.hide("over"); }
+        function move(a, sp, dt) { a.x += Math.cos(a.a) * sp * dt; a.y += Math.sin(a.a) * sp * dt; if (a.x < 4 || a.x > W - 4) { a.a = Math.PI - a.a; a.x = Math.max(4, Math.min(W - 4, a.x)); } if (a.y < 4 || a.y > FH - 4) { a.a = -a.a; a.y = Math.max(4, Math.min(FH - 4, a.y)); } }
+        function step(dt) {
+            day += dt; for (let i = 0; i < grass.length; i++) grass[i] = Math.min(1, grass[i] + 0.02 * growth * dt);
+            const born = [];
+            for (const r of rabbits) { r.age += dt; r.e -= 0.8 * dt; r.a += (Math.random() - 0.5) * 2 * dt * 3; let fear = null; for (const f of foxes) if (Math.hypot(f.x - r.x, f.y - r.y) < 40) { fear = f; break; } if (fear) r.a = Math.atan2(r.y - fear.y, r.x - fear.x) + (Math.random() - 0.5) * 0.6; move(r, fear ? 52 : 30, dt); const gi = Math.floor(r.y / CS) * GW + Math.floor(r.x / CS); if (grass[gi] > 0.2) { const eat = Math.min(grass[gi], 0.6 * dt); grass[gi] -= eat; r.e += eat * 4; } if (r.e > 14 && rabbits.length + born.length < 250) { r.e -= 7; born.push(R(r.x, r.y)); } }
+            rabbits = rabbits.filter((r) => r.e > 0 && r.age < 25).concat(born);
+            const fb = [];
+            for (const f of foxes) { f.age += dt; f.e -= 1.7 * dt; let tgt = null, bd = 110; for (const r of rabbits) { const d = Math.hypot(r.x - f.x, r.y - f.y); if (d < bd) { bd = d; tgt = r; } } if (tgt) f.a = Math.atan2(tgt.y - f.y, tgt.x - f.x); else f.a += (Math.random() - 0.5) * 3 * dt; move(f, tgt ? 56 : 34, dt); if (tgt && bd < 8) { tgt.e = -1; f.e += 8; } if (f.e > 30 && foxes.length + fb.length < 80) { f.e -= 15; fb.push(F(f.x, f.y)); } }
+            rabbits = rabbits.filter((r) => r.e > 0); foxes = foxes.filter((f) => f.e > 0 && f.age < 45).concat(fb);
+            stat(); Kit.stat("score", Math.floor(day));
+            if (!ended && (!rabbits.length || !foxes.length)) { ended = true; const d = Math.floor(day); msg = { s: !rabbits.length ? TT(`The rabbits died out after ${d} days`, `הארנבים נכחדו אחרי ${d} ימים`) : TT(`The foxes died out after ${d} days`, `השועלים נכחדו אחרי ${d} ימים`), a: 4 }; beep(200, 0.4, "sine", 0.04); if (d > best) best = d; Kit.save(d); Kit.setBest(BEST, d); Kit.stat("best", Kit.best(BEST)); }
+        }
+        const TB = [["r", "🐇 +10"], ["f", "🦊 +3"], ["gm", "🌱 −"], ["gp", "🌱 +"], ["sp", () => `⏩ ×${speed}`], ["new", "🔄"]], tb = (i) => ({ x: 6 + i * ((W - 12) / 6), y: H - 52, w: (W - 12) / 6 - 6, h: 44 });
+        function draw() {
+            if (!grass) reset();
+            for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const g = grass[y * GW + x]; ctx.fillStyle = `rgb(${Math.round(150 - g * 90)},${Math.round(120 + g * 70)},${Math.round(60 - g * 20)})`; ctx.fillRect(x * CS, y * CS, CS + 1, CS + 1); }
+            ctx.font = "14px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; for (const r of rabbits) ctx.fillText("🐇", r.x, r.y); ctx.font = "18px system-ui"; for (const f of foxes) ctx.fillText("🦊", f.x, f.y);
+            const gy = FH + 8, gh = H - 70 - gy; ctx.fillStyle = "#14202a"; ctx.fillRect(0, FH, W, H - FH); ctx.fillStyle = "#1c2a36"; Kit.rr(ctx, 8, gy, W - 16, gh, 8); ctx.fill();
+            const mx = Math.max(20, ...hist.map((h) => Math.max(h[0], h[1] * 4))); for (const [k, col, mul] of [[0, "#e8e0d0", 1], [1, "#ff8a3a", 4]]) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); hist.forEach((h, i) => { const x = 12 + (i / Math.max(1, 199)) * (W - 24), y = gy + gh - 4 - (h[k] * mul / mx) * (gh - 10); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); }
+            Kit.text(ctx, `🐇 ${rabbits.length}   🦊 ${foxes.length}   ${TT("day", "יום")} ${Math.floor(day)}`, W / 2, gy + 12, 13, "#cde");
+            TB.forEach(([k, l], i) => { const b = tb(i); ctx.fillStyle = "#2a3a4a"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, typeof l === "function" ? l() : l, b.x + b.w / 2, b.y + b.h / 2 + 2, 14, "#fff"); });
+            if (msg && msg.a > 0) { msg.a -= 0.008; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, FH / 2 - 34, W, 68); Kit.text(ctx, msg.s, W / 2, FH / 2 - 8, 18, "#ffe14d"); Kit.text(ctx, TT("Add animals to keep going, or 🔄 to start over", "הוסיפו חיות כדי להמשיך, או 🔄 כדי להתחיל מחדש"), W / 2, FH / 2 + 16, 13, "#fff"); ctx.globalAlpha = 1; }
+            Kit.text(ctx, `${TT("Grass growth", "צמיחת עשב")}: ${"🌱".repeat(growth * 2)}`, 12, 14, 11, "#1a2a10", "left");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); for (let i = 0; i < TB.length; i++) { const b = tb(i); if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) { const k = TB[i][0]; if (k === "r") for (let j = 0; j < 10; j++) rabbits.push(R()); if (k === "f") for (let j = 0; j < 3; j++) foxes.push(F()); if (k === "gm") growth = Math.max(0.5, growth - 0.5); if (k === "gp") growth = Math.min(3, growth + 0.5); if (k === "sp") speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; if (k === "new") reset(); if ((k === "r" || k === "f") && ended && rabbits.length && foxes.length) { ended = false; day = 0; hist = []; } stat(); beep(600, 0.03); return; } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (state === "play") { for (let k = 0; k < speed; k++) step(Math.min(dt, 0.05)); histT += dt * speed; if (histT > 0.4) { histT = 0; hist.push([rabbits.length, foxes.length]); if (hist.length > 200) hist.shift(); } } draw(); }).start();
+        if (window.__test) window.__test.eco = { get s() { return { state, day: Math.floor(day), r: rabbits.length, f: foxes.length }; }, fast(n) { for (let i = 0; i < n; i++) { step(0.05); if (i % 8 === 0) hist.push([rabbits.length, foxes.length]); if (hist.length > 200) hist.shift(); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ecosystem</h2><p>This is a simple ecosystem simulation, a small model of how living things depend on each other. Each rabbit and fox has its own energy. Rabbits gain energy by eating grass and lose it by moving around. Foxes gain energy by catching rabbits. Well-fed animals have babies, and animals that run out of energy, or get old, die. The graph at the bottom records the number of rabbits and foxes over time. Often you'll see a famous pattern: rabbits increase, then foxes increase because there's lots of food, then rabbits drop because so many get eaten, then foxes drop because they're hungry, and the cycle repeats.</p></section>
+        <section><h3>How to play</h3><table><tr><td>🐇 +10 / 🦊 +3</td><td>Add animals</td></tr><tr><td>🌱 − / +</td><td>Grass growth</td></tr><tr><td>⏩</td><td>Speed up time</td></tr><tr><td>🔄</td><td>Start over</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>If foxes are about to die out, add a few more: they reproduce slowly.</li><li>More grass means more rabbits, which can support more foxes.</li><li>Don't add too many foxes at once, or the rabbits will vanish.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ecosystem</h3><p>The rising and falling waves of predators and prey are called <b>population cycles</b>. Mathematicians Alfred Lotka and Vito Volterra described them with equations in the 1920s.</p><p>A famous real example comes from fur-trading records in Canada, which showed numbers of snowshoe hares and lynxes rising and falling in cycles of about ten years.</p><p>Every part of an ecosystem matters. Remove the predators, and the prey can eat all the plants and then starve. That's why reintroducing wolves to Yellowstone National Park helped its rivers and forests recover.</p><p>Learn who eats whom in <a href="/articles/ocean-food-chains">ocean food chains</a>, and try building chains in <a href="/FoodChain/foodchain">Food Chain</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/AntColony/antcolony">Ant Colony</a><a href="/FoodChain/foodchain">Food Chain</a><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

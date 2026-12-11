@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Bubble Wrap: a free, satisfying bubble wrap popping game. Pop as many bubbles as you can in 30 seconds, clear sheets for bonuses, and hunt golden bubbles for extra time.">
+    <title>Bubble Wrap · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Bubble <span>Wrap</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Popped</small></div><div class="stat"><b id="time">30</b><small>Time</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Bubble Wrap</h2>
+                <p id="startText">Pop as many bubbles as you can in 30 seconds! Tap them one by one, or drag your finger across the sheet to pop a whole row. Clearing a sheet gives you 20 bonus points and a fresh sheet. Look out for golden bubbles: they're worth 10 points and give you 2 extra seconds.</p>
+                <button class="btn" id="startBtn">🫧 Start popping</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Pop again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap or drag to pop. Golden bubbles are worth +10 and add 2 seconds.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Bubble Wrap: pop as many bubbles as you can in 30 seconds. Drag across the sheet to pop them in a row!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "bubblewrapBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const C = 8, R = 10, S = (W - 20) / C, OY = 50;
+        let state = "ready", b = [], sc = 0, time = 30, sheets = 0, t = 0, ac = null, down = false, golden = -1, pops = [];
+        Kit.stat("best", Kit.best(BEST));
+        function sheet() { b = Array.from({ length: C * R }, () => ({ p: 0, w: Math.random() * 6 })); golden = Math.random() < 0.6 ? Math.floor(Math.random() * b.length) : -1; }
+        function start() { sc = 0; time = 30; sheets = 0; sheet(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("time", 30); }
+        function popSound() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (Kit.muted) return; const n = ac.createBufferSource(), buf = ac.createBuffer(1, 2200, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4); n.buffer = buf; const f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 900 + Math.random() * 900; const g = ac.createGain(); g.gain.value = 0.5; n.connect(f).connect(g).connect(ac.destination); n.start(); } catch (e) { beep(800, 0.02, "square", 0.02); } }
+        function pop(i) { const x = b[i]; if (!x || x.p) return; x.p = 1; const gold = i === golden; sc += gold ? 10 : 1; time += gold ? 2 : 0; popSound(); const cx = 10 + (i % C) * S + S / 2, cy = OY + Math.floor(i / C) * S + S / 2; pops.push({ x: cx, y: cy, a: 1, s: gold ? "+10 ⏱+2" : "" }); Kit.stat("score", sc); if (b.every((y) => y.p)) { sheets++; sc += 20; Kit.stat("score", sc); tune([659, 880], 0.05, "triangle", 0.03); setTimeout(sheet, 250); } }
+        function at(q) { const c = Math.floor((q.x - 10) / S), r = Math.floor((q.y - OY) / S); if (c < 0 || r < 0 || c >= C || r >= R) return -1; const cx = 10 + c * S + S / 2, cy = OY + r * S + S / 2; return Math.hypot(q.x - cx, q.y - cy) < S * 0.48 ? r * C + c : -1; }
+        function update(dt) { for (const p of pops) p.a -= dt * 2; pops = pops.filter((p) => p.a > 0); if (state !== "play") return; time -= dt; Kit.stat("time", Math.max(0, Math.ceil(time))); if (time <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); tune([523, 659, 784, 1047], 0.08, "triangle", 0.04); $("overText").innerHTML = `${sc} ${TT("points", "נקודות")} · ${sheets} ${TT("sheets cleared", "גיליונות נוקו")}`; Kit.show("over"); } }
+        function draw() {
+            ctx.fillStyle = "#cfd8e8"; ctx.fillRect(0, 0, W, H); if (!b.length) sheet();
+            ctx.fillStyle = "rgba(255,255,255,.55)"; Kit.rr(ctx, 6, OY - 6, W - 12, R * S + 12, 10); ctx.fill();
+            b.forEach((x, i) => { const cx = 10 + (i % C) * S + S / 2, cy = OY + Math.floor(i / C) * S + S / 2, r = S * 0.4; if (!x.p) { const gr = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, 2, cx, cy, r); const gold = i === golden; gr.addColorStop(0, "rgba(255,255,255,.95)"); gr.addColorStop(0.5, gold ? "rgba(255,220,100,.6)" : "rgba(210,230,255,.55)"); gr.addColorStop(1, gold ? "rgba(220,160,30,.5)" : "rgba(150,180,220,.45)"); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, r * (1 + Math.sin(t * 2 + x.w) * 0.02), 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(120,150,200,.5)"; ctx.lineWidth = 1; ctx.stroke(); } else { ctx.strokeStyle = "rgba(120,150,200,.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - r * 0.6, cy - r * 0.2); ctx.lineTo(cx - r * 0.1, cy + r * 0.3); ctx.lineTo(cx + r * 0.5, cy - r * 0.3); ctx.stroke(); } });
+            for (const p of pops) { ctx.globalAlpha = p.a; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, S * 0.4 * (2 - p.a), 0, 7); ctx.stroke(); if (p.s) Kit.text(ctx, p.s, p.x, p.y - 26, 16, "#c08a00"); ctx.globalAlpha = 1; }
+            Kit.text(ctx, state === "play" ? TT("Pop! Drag across to pop lots at once", "פוצצו! גררו כדי לפוצץ הרבה בבת אחת") : TT("Bubble Wrap", "פצפצים"), W / 2, 24, 16, "#3a4a6a");
+            Kit.text(ctx, `${TT("Sheets", "גיליונות")}: ${sheets} · ${TT("golden bubble = +10 and +2 seconds", "בועת זהב = +10 ועוד 2 שניות")}`, W / 2, H - 14, 12, "#5a6a8a");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; down = true; const i = at(Kit.point(cv, e)); if (i >= 0) pop(i); cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!down || state !== "play") return; const i = at(Kit.point(cv, e)); if (i >= 0) pop(i); });
+        addEventListener("pointerup", () => (down = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.bw = { get s() { return { state, sc, sheets }; }, auto() { const i = b.findIndex((x) => !x.p); if (i >= 0) pop(i); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Bubble Wrap</h2><p>Bubble wrap was invented in 1957 by two engineers, Alfred Fielding and Marc Chavannes, who were actually trying to make textured wallpaper! It didn't work as wallpaper, but it turned out to be perfect for protecting things in the post, and people soon discovered that popping it is wonderfully satisfying. This game gives you endless sheets to pop. Each bubble is worth one point, each finished sheet adds a bonus, and golden bubbles hidden in some sheets are worth extra points and time.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / drag</td><td>Pop bubbles</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Dragging in zig-zags across the sheet is much faster than tapping.</li><li>Look for the golden bubble first: the extra time is worth it.</li><li>Clearing whole sheets gives the biggest bonuses.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Bubble Wrap</h3><p>Why is popping bubble wrap so satisfying? Scientists think it's partly the small, sudden 'pop' sound and the feeling of finishing lots of tiny tasks quickly.</p><p>The best strategy is to sweep your finger in rows, like mowing a lawn, so you don't miss bubbles and have to come back.</p><p>Bubble wrap protects things because the air inside each bubble acts like a tiny cushion, soaking up bumps during delivery.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BalloonPop/balloonpop">Balloon Pop</a><a href="/BubblePop/bubbles">Bubble Pop</a><a href="/FlySwat/flyswat">Fly Swat</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Marble Run: a free drawing physics puzzle. Draw ramps with limited ink, then drop three marbles and guide them around obstacles into the cup. Eight levels.">
+    <title>Marble Run · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Marble <span>Run</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="level">1/8</b><small>Level</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Marble Run</h2>
+                <p id="startText">Three marbles will drop from the chute at the top. Drag on the screen to draw straight ramps that guide them into the 🏆 cup. Each level gives you a limited amount of ink, shown by the blue bar. When you're ready, press Drop marbles! Get at least one marble in to pass the level; more marbles and leftover ink score extra.</p>
+                <button class="btn" id="startBtn">🔵 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>You did it!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag to draw a ramp. ↶ Undo removes the last one, 🧽 clears all. Press Drop (or Space) to test.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Marble Run: draw ramps to guide the marbles from the chute into the cup. Ink is limited, so plan your lines!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "marblerunBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const MR = 9, LV = [
+            { sp: [80, 40], cup: [380, 560], ink: 520, ob: [] },
+            { sp: [400, 40], cup: [90, 560], ink: 560, ob: [[170, 300, 330, 300]] },
+            { sp: [240, 40], cup: [400, 330], ink: 420, ob: [[300, 420, 480, 420]] },
+            { sp: [60, 40], cup: [70, 560], ink: 600, ob: [[0, 200, 200, 240], [150, 300, 150, 600]] },
+            { sp: [420, 40], cup: [240, 560], ink: 560, ob: [[120, 380, 210, 460], [360, 380, 270, 460]] },
+            { sp: [240, 40], cup: [420, 560], ink: 820, ob: [[0, 250, 330, 250], [150, 420, 480, 420]] },
+            { sp: [60, 40], cup: [420, 200], ink: 650, ob: [[250, 120, 250, 330], [250, 330, 480, 330]] },
+            { sp: [420, 40], cup: [60, 330], ink: 650, ob: [[0, 400, 300, 400], [200, 120, 200, 330]] }];
+        let state = "ready", lv = 0, lines = [], ink = 0, marbles = [], dropping = 0, inCup = 0, ph = "draw", sc = 0, drag = null, t = 0, msg = null, settle = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const L = () => LV[lv], used = () => lines.reduce((a, l) => a + Math.hypot(l[2] - l[0], l[3] - l[1]), 0);
+        function cupSegs() { const [x, y] = L().cup; return [[x - 32, y - 44, x - 26, y], [x - 26, y, x + 26, y], [x + 26, y, x + 32, y - 44]]; }
+        function load() { lines = []; marbles = []; ph = "draw"; inCup = 0; Kit.stat("level", `${lv + 1}/${LV.length}`); }
+        function start() { lv = 0; sc = 0; load(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function drop() { if (ph !== "draw") return; ph = "run"; marbles = []; dropping = 3; inCup = 0; settle = 0; beep(400, 0.05); }
+        function segs() { return [...lines, ...L().ob, ...cupSegs()]; }
+        function physics(dt) {
+            const S = segs();
+            for (const m of marbles) { if (m.done) continue; m.vy += 900 * dt; m.x += m.vx * dt; m.y += m.vy * dt;
+                for (const s of S) { const [x1, y1, x2, y2] = s, dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1; let k = ((m.x - x1) * dx + (m.y - y1) * dy) / L2; k = Math.max(0, Math.min(1, k)); const px = x1 + dx * k, py = y1 + dy * k, ex = m.x - px, ey = m.y - py, d = Math.hypot(ex, ey); if (d < MR + 2 && d > 0) { const nx = ex / d, ny = ey / d; m.x = px + nx * (MR + 2); m.y = py + ny * (MR + 2); const vn = m.vx * nx + m.vy * ny; if (vn < 0) { m.vx -= 1.3 * vn * nx; m.vy -= 1.3 * vn * ny; if (-vn > 120) beep(900 + Math.random() * 300, 0.02, "triangle", 0.015); } m.vx *= 0.998; m.vy *= 0.998; } }
+                for (const o of marbles) if (o !== m && !o.done) { const dx = m.x - o.x, dy = m.y - o.y, d = Math.hypot(dx, dy); if (d < MR * 2 && d > 0) { const nx = dx / d, ny = dy / d, ov = (MR * 2 - d) / 2; m.x += nx * ov; m.y += ny * ov; o.x -= nx * ov; o.y -= ny * ov; } }
+                const [cx, cy] = L().cup; if (Math.abs(m.x - cx) < 26 && m.y > cy - 40 && m.y < cy && !m.cup) { m.cup = true; inCup++; tune([784, 1047], 0.05, "triangle", 0.04); }
+                if (m.y > H + 40 || m.x < -40 || m.x > W + 40) m.done = true; }
+        }
+        function finish() { const ok = inCup >= 1; if (ok) { const pts = inCup * 60 + Math.round((L().ink - used()) / 4) + 40; sc += pts; Kit.stat("score", sc); msg = { s: `${inCup}/3 ${TT("in the cup!", "בכוס!")} +${pts}`, c: "#7cff9a", a: 2 }; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); setTimeout(() => { if (state !== "play") return; lv++; if (lv >= LV.length) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All levels complete!", "כל השלבים הושלמו!")} · ${sc}`; Kit.show("over"); } else load(); }, 1800); } else { msg = { s: TT("Missed! Adjust your ramps and try again", "פספוס! תקנו את הרמפות ונסו שוב"), c: "#ffb0a0", a: 2 }; beep(200, 0.3, "sine", 0.03); ph = "draw"; marbles = []; } }
+        function update(dt) { if (msg) msg.a -= dt * 0.6; if (state !== "play" || ph !== "run") return; if (dropping > 0 && (!marbles.length || marbles[marbles.length - 1].y > L().sp[1] + 40)) { marbles.push({ x: L().sp[0] + (Math.random() - 0.5) * 2, y: L().sp[1] + 10, vx: 0, vy: 0 }); dropping--; } for (let k = 0; k < 4; k++) physics(dt / 4); const moving = marbles.filter((m) => !m.done && !m.cup); if (!dropping && marbles.length === 3) { const still = marbles.every((m) => m.done || m.cup || Math.hypot(m.vx, m.vy) < 8); settle = still ? settle + dt : 0; if (!moving.length || settle > 1.2) { ph = "done"; finish(); } } }
+        function draw() {
+            ctx.fillStyle = "#f2efe6"; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = "#e2ddd0"; for (let x = 0; x < W; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); } for (let y = 0; y < H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+            const lvl = L(); ctx.fillStyle = "#5a6a8a"; ctx.fillRect(lvl.sp[0] - 16, 0, 32, lvl.sp[1]); ctx.fillStyle = "#3a4a6a"; ctx.fillRect(lvl.sp[0] - 20, lvl.sp[1] - 6, 40, 8);
+            ctx.lineCap = "round"; for (const o of lvl.ob) { ctx.strokeStyle = "#6a4a3a"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(o[2], o[3]); ctx.stroke(); }
+            const [cx, cy] = lvl.cup; ctx.fillStyle = "rgba(255,180,40,.25)"; ctx.beginPath(); ctx.moveTo(cx - 32, cy - 44); ctx.lineTo(cx - 26, cy); ctx.lineTo(cx + 26, cy); ctx.lineTo(cx + 32, cy - 44); ctx.fill(); ctx.strokeStyle = "#e8a030"; ctx.lineWidth = 5; ctx.beginPath(); for (const s of cupSegs()) { ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); } ctx.stroke(); Kit.text(ctx, "🏆", cx, cy - 18, 16);
+            for (const l of lines) { ctx.strokeStyle = "#2a7ad8"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); }
+            if (drag) { ctx.strokeStyle = "rgba(42,122,216,.5)"; ctx.lineWidth = 5; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(drag.x0, drag.y0); ctx.lineTo(drag.x, drag.y); ctx.stroke(); ctx.setLineDash([]); }
+            for (const m of marbles) { if (m.done) continue; const g = ctx.createRadialGradient(m.x - 3, m.y - 3, 1, m.x, m.y, MR); g.addColorStop(0, "#fff"); g.addColorStop(0.4, m.cup ? "#ffd23e" : "#e8463a"); g.addColorStop(1, m.cup ? "#b08000" : "#8a1a10"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, MR, 0, 7); ctx.fill(); }
+            const left = Math.max(0, lvl.ink - used()); ctx.fillStyle = "#ddd"; ctx.fillRect(14, H - 70, W - 28, 10); ctx.fillStyle = left > 80 ? "#2a7ad8" : "#e8463a"; ctx.fillRect(14, H - 70, (W - 28) * (left / lvl.ink), 10); Kit.text(ctx, `${TT("Ink", "דיו")} ${Math.round(left)}`, 16, H - 80, 12, "#556", "left");
+            for (const [k, s, x, c] of [[0, TT("↶ Undo", "↶ ביטול"), 14, "#8a9aba"], [1, TT("🔵 Drop marbles", "🔵 שחררו גולות"), W / 2 - 90, "#2ecc71"], [2, TT("🧽 Clear", "🧽 ניקוי"), W - 124, "#8a9aba"]]) { ctx.fillStyle = ph === "draw" ? c : "#bbb"; Kit.rr(ctx, x, H - 52, k === 1 ? 180 : 110, 42, 10); ctx.fill(); Kit.text(ctx, s, x + (k === 1 ? 90 : 55), H - 30, 15, "#fff"); }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${lv + 1}/${LV.length}`, W - 16, 20, 14, "#556", "right"); if (ph === "draw" && !lines.length && lv === 0) Kit.text(ctx, TT("Drag to draw a ramp from the chute to the cup", "גררו כדי לצייר רמפה מהמגלשה לכוס"), W / 2, 200, 16, "#556");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, H / 2 - 30, W, 50); Kit.text(ctx, msg.s, W / 2, H / 2 - 4, 18, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); if (q.y > H - 56) { if (ph !== "draw") return; if (q.x < 130) lines.pop(); else if (q.x > W - 130) lines = []; else drop(); beep(500, 0.03); return; } if (ph !== "draw") return; drag = { x0: q.x, y0: q.y, x: q.x, y: q.y }; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const q = Kit.point(cv, e); drag.x = q.x; drag.y = Math.min(q.y, H - 90); });
+        cv.addEventListener("pointerup", () => { if (!drag) return; const d = drag; drag = null; let len = Math.hypot(d.x - d.x0, d.y - d.y0); const left = L().ink - used(); if (len < 12 || left < 12) return; if (len > left) { const k = left / len; d.x = d.x0 + (d.x - d.x0) * k; d.y = d.y0 + (d.y - d.y0) * k; } lines.push([d.x0, d.y0, d.x, d.y]); beep(600, 0.03, "triangle", 0.02); });
+        Kit.onKeys({ Space: "d", Enter: "d", KeyZ: "u" }, (k) => { if (state !== "play" || ph !== "draw") return; k === "d" ? drop() : lines.pop(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.mr = { get s() { return { state, lv, sc, ph, inCup }; }, sol() { const l = L(); lines = [[l.sp[0], l.sp[1] + 40, l.cup[0] - (l.cup[0] > l.sp[0] ? 30 : -30), l.cup[1] - 70]]; drop(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Marble Run</h2><p>Marble Run is a drawing puzzle about gravity and slopes. Every ramp you draw is a straight line, and marbles roll along it, bouncing a little when they land. Steep ramps make marbles fast, gentle ones keep them slow, and a ramp that ends in the air turns them into little flying projectiles. Brown walls are fixed obstacles you have to work around. Drawing uses ink, so the shortest route is usually the best. If the marbles miss, your ramps stay where they are and you can adjust them and try again.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Draw a ramp</td></tr><tr><td>Drop / Space</td><td>Release the marbles</td></tr><tr><td>↶ Undo / Z</td><td>Remove the last ramp</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Leave a small gap above the cup so marbles drop straight in.</li><li>A flat ramp at the end slows marbles down before they reach the cup.</li><li>Marbles bounce when they land on a ramp from high up: catch them early.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Marble Run</h3><p>Gravity pulls marbles straight down, so a ramp turns that downward pull into sideways movement. The steeper the ramp, the faster the marble speeds up.</p><p>A marble that leaves the end of a ramp keeps its speed and follows a curved path, called a parabola, as it falls. Aim the end of your last ramp at the cup.</p><p>Real marble runs and Rube Goldberg machines use the same ideas: ramps, drops and bounces, carefully arranged so one thing leads to the next.</p><p>Learn how slopes and gravity work in <a href="/articles/gravity-explained">gravity explained</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/InkBridge/inkbridge">Ink Bridge</a><a href="/Plinko/plinko">Plinko</a><a href="/BallMaze/ballmaze">Ball Maze</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

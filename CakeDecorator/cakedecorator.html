@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cake Decorator: a free baking game for kids. Read each order, stack the right number of layers, choose the icing, add candles and place exactly the right toppings, then serve.">
+    <title>Cake Decorator · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Cake <span>Decorator</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="order">1/6</b><small>Order</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="580"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Cake Decorator</h2>
+                <p id="startText">Six customers want a special cake. Each order card says how many layers, which icing colour, how many candles and how many of each decoration. Use ➕ and ➖ to change the layers, tap a colour for the icing, tap 🕯️ to add candles, then pick a decoration and tap the top of the cake to place it. Press Serve when it's ready!</p>
+                <button class="btn" id="startBtn">🎂 Open the bakery</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Bakery closed!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Bake again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Pick a decoration, then tap the top of the cake. Tap a decoration on the cake to remove it. 🕯️0 removes all candles.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cake Decorator: build the cake each customer ordered: the right number of layers, the right icing, and exactly the right decorations.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cakedecoratorBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ICING = [["#ffb6d0", "Pink", "ורוד"], ["#fdf6e8", "Vanilla", "וניל"], ["#7a4a2a", "Chocolate", "שוקולד"], ["#9ad0ff", "Blue", "כחול"]], DECO = ["🍓", "🍒", "🫐", "⭐"], N = 6, FACES = ["🧒", "👵", "👨‍🍳", "👧", "🧔", "👩"];
+        const CX = W / 2, BASE = 430, LH = 54;
+        let state = "ready", n = 0, order, cake, tool = null, sc = 0, timer = 0, msg = null, t = 0, ph = "make", served = [];
+        Kit.stat("best", Kit.best(BEST));
+        const lw = (i) => 220 - i * 40, topY = () => BASE - cake.layers * LH;
+        function newOrder() { n++; if (n > N) return end(); const k = Math.min(3, 1 + Math.floor(n / 2)), ds = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, k - (n > 2 ? 0 : 0)); order = { layers: 1 + Math.floor(Math.random() * 3), icing: Math.floor(Math.random() * 4), deco: Object.fromEntries(ds.map((d) => [d, 1 + Math.floor(Math.random() * 5)])), candles: Math.floor(Math.random() * 8), face: FACES[(n - 1) % 6] }; cake = { layers: 1, icing: -1, items: [], candles: 0 }; tool = null; ph = "make"; timer = 45; Kit.stat("order", `${n}/${N}`); }
+        function start() { n = 0; sc = 0; served = []; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); newOrder(); }
+        const cnt = (d) => cake.items.filter((x) => x.d === d).length;
+        function serve() { if (ph !== "make") return; ph = "done"; let pts = 0, perfect = true; if (cake.layers === order.layers) pts += 25; else perfect = false; if (cake.icing === order.icing) pts += 25; else perfect = false; if (cake.candles === order.candles) pts += 20; else { perfect = false; pts -= Math.abs(cake.candles - order.candles) * 5; } for (let d = 0; d < 4; d++) { const w = order.deco[d] || 0, g = cnt(d); if (w === g) { if (w) pts += 20; } else { perfect = false; pts -= Math.abs(w - g) * 8; } } pts = Math.max(0, pts); if (perfect) pts += 50 + Math.round(timer * 2); sc += pts; Kit.stat("score", sc); served.push(perfect ? "🥳" : pts > 50 ? "🙂" : "😕"); msg = { s: perfect ? `${TT("Perfect cake!", "עוגה מושלמת!")} +${pts}` : `+${pts} · ${TT("not quite what I asked for", "לא בדיוק מה שביקשתי")}`, c: perfect ? "#7cff9a" : "#ffe14d", a: 1.8 }; perfect ? tune([523, 659, 784, 1047, 1319], 0.07, "triangle", 0.05) : beep(330, 0.15, "triangle", 0.03); setTimeout(() => state === "play" && newOrder(), 1900); }
+        function end() { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${served.join(" ")}<br>${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }
+        function update(dt) { if (msg) msg.a -= dt * 0.6; if (state !== "play" || ph !== "make") return; timer -= dt; if (timer <= 0) { timer = 0; serve(); } }
+        const BT = () => [{ k: "l-", x: 12, y: 470, w: 70, h: 46, s: "➖🎂" }, { k: "l+", x: 86, y: 470, w: 70, h: 46, s: "➕🎂" }, ...ICING.map((ic, i) => ({ k: "i" + i, x: 166 + i * 52, y: 470, w: 46, h: 46, col: ic[0] })), { k: "c", x: 378, y: 470, w: 90, h: 46, s: `🕯️ ${cake ? cake.candles : 0}` }, ...DECO.map((d, i) => ({ k: "d" + i, x: 12 + i * 64, y: 524, w: 58, h: 46, s: d })), { k: "c0", x: 270, y: 524, w: 60, h: 46, s: "🕯️0" }, { k: "serve", x: 338, y: 524, w: 130, h: 46, s: TT("🍰 Serve", "🍰 להגיש") }];
+        function draw() {
+            ctx.fillStyle = "#fff4f8"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#ffe0ec"; for (let x = 0; x < W; x += 30) ctx.fillRect(x, 0, 15, 110);
+            if (!order) { order = { layers: 2, icing: 0, deco: { 0: 3 }, candles: 4, face: "🧒" }; cake = { layers: 2, icing: 0, items: [], candles: 0 }; }
+            ctx.fillStyle = "#fff"; Kit.rr(ctx, 10, 10, W - 20, 92, 14); ctx.fill(); ctx.strokeStyle = "#f0a8c8"; ctx.lineWidth = 2; Kit.rr(ctx, 10, 10, W - 20, 92, 14); ctx.stroke(); Kit.text(ctx, order.face, 42, 56, 38);
+            const he = document.documentElement.lang === "he"; Kit.text(ctx, `${order.layers} ${TT(order.layers === 1 ? "layer" : "layers", order.layers === 1 ? "קומה" : "קומות")} · ${he ? ICING[order.icing][2] : ICING[order.icing][1]} ${TT("icing", "ציפוי")} · ${order.candles} 🕯️`, 78, 34, 15, "#6a2a4a", "left"); ctx.fillStyle = ICING[order.icing][0]; ctx.beginPath(); ctx.arc(W - 36, 34, 12, 0, 7); ctx.fill(); ctx.strokeStyle = "#caa"; ctx.stroke();
+            Kit.text(ctx, Object.entries(order.deco).map(([d, k]) => `${k} ${DECO[d]}`).join("   ") || "—", 78, 66, 22, "#222", "left"); ctx.fillStyle = "#eee"; ctx.fillRect(78, 88, W - 104, 6); ctx.fillStyle = timer > 10 ? "#2ecc71" : "#e8463a"; ctx.fillRect(78, 88, (W - 104) * (timer / 45), 6);
+            ctx.fillStyle = "#d8d8e0"; ctx.beginPath(); ctx.ellipse(CX, BASE + 6, 150, 20, 0, 0, 7); ctx.fill();
+            for (let i = 0; i < cake.layers; i++) { const w = lw(i), y = BASE - (i + 1) * LH; ctx.fillStyle = "#e8b878"; Kit.rr(ctx, CX - w / 2, y, w, LH, 8); ctx.fill(); ctx.fillStyle = "#d89858"; ctx.fillRect(CX - w / 2, y + LH / 2, w, 6); if (cake.icing >= 0) { ctx.fillStyle = ICING[cake.icing][0]; Kit.rr(ctx, CX - w / 2 - 4, y - 4, w + 8, 16, 8); ctx.fill(); for (let x = CX - w / 2; x < CX + w / 2; x += 18) { ctx.beginPath(); ctx.ellipse(x + 9, y + 12, 7, 9, 0, 0, Math.PI); ctx.fill(); } } }
+            for (const it of cake.items) Kit.text(ctx, DECO[it.d], it.x, it.y, 22);
+            const tw = lw(cake.layers - 1); for (let i = 0; i < cake.candles; i++) { const x = CX - tw / 2 + 16 + (i + 0.5) * ((tw - 32) / Math.max(1, cake.candles)); ctx.fillStyle = ["#ff6a8a", "#6ab0ff", "#ffd23e"][i % 3]; ctx.fillRect(x - 3, topY() - 30, 6, 26); ctx.fillStyle = "#ffb02e"; ctx.beginPath(); ctx.ellipse(x, topY() - 36 + Math.sin(t * 12 + i) * 1.2, 4, 7, 0, 0, 7); ctx.fill(); }
+            for (const b of BT()) { const on = tool === b.k || (b.k === "i" + cake.icing); ctx.fillStyle = b.col || (on ? "#ffd0e4" : "#fff"); Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); ctx.strokeStyle = on ? "#e8467a" : "#e0b0c8"; ctx.lineWidth = on ? 3 : 2; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.stroke(); if (b.s) Kit.text(ctx, b.s, b.x + b.w / 2, b.y + b.h / 2 + 2, b.k === "serve" ? 16 : 18, "#6a2a4a"); if (b.k.startsWith("d") && cnt(+b.k[1])) Kit.text(ctx, cnt(+b.k[1]), b.x + b.w - 8, b.y + 9, 12, "#e8463a"); }
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, 220, W, 48); Kit.text(ctx, msg.s, W / 2, 244, 19, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || ph !== "make") return; const q = Kit.point(cv, e); for (const b of BT()) if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) { const k = b.k; if (k === "l+") cake.layers = Math.min(3, cake.layers + 1); else if (k === "l-") { cake.layers = Math.max(1, cake.layers - 1); cake.items = cake.items.filter((it) => it.y > topY() - 20); } else if (k[0] === "i") cake.icing = +k[1]; else if (k === "c") cake.candles = Math.min(9, cake.candles + 1); else if (k === "c0") cake.candles = 0; else if (k[0] === "d") tool = tool === k ? null : k; else if (k === "serve") serve(); beep(560, 0.03, "triangle", 0.03); return; } const tw = lw(cake.layers - 1); if (q.y > topY() - 24 && q.y < topY() + 30 && Math.abs(q.x - CX) < tw / 2) { const near = cake.items.findIndex((it) => Math.hypot(it.x - q.x, it.y - q.y) < 14); if (near >= 0) { cake.items.splice(near, 1); beep(260, 0.03); } else if (tool) { cake.items.push({ d: +tool[1], x: q.x, y: Math.min(topY() + 10, Math.max(topY() - 6, q.y)) }); beep(700, 0.03, "triangle", 0.03); } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.cd = { get s() { return { state, n, sc }; }, make() { if (ph !== "make") return; cake.layers = order.layers; cake.icing = order.icing; cake.candles = order.candles; cake.items = []; const tw = lw(cake.layers - 1); for (const [d, k] of Object.entries(order.deco)) for (let j = 0; j < k; j++) cake.items.push({ d: +d, x: CX - tw / 2 + 14 + Math.random() * (tw - 28), y: topY() + 4 }); serve(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Cake Decorator</h2><p>Cake Decorator is a counting and matching game in a busy bakery. Every order is different: a three-layer chocolate cake with seven candles and four strawberries, or a single-layer blue cake with stars and blueberries. Points come from matching each part of the order: layers, icing, candles and every decoration. Matching the whole order exactly earns a 'perfect cake' bonus, plus extra for speed. If the timer runs out, the cake is served as it is.</p></section>
+        <section><h3>How to play</h3><table><tr><td>➕ / ➖</td><td>Add or remove a layer</td></tr><tr><td>Colour</td><td>Choose the icing</td></tr><tr><td>🕯️</td><td>Add a candle</td></tr><tr><td>Decoration + tap the cake</td><td>Place it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Read the whole order card before you start.</li><li>Count your decorations using the little red numbers on the buttons.</li><li>Do layers and icing first: removing a layer also removes the decorations on top.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Cake Decorator</h3><p>Bakers often work in the same order every time: build the cake, ice it, then decorate. Following an order like that helps you not forget anything.</p><p>Birthday candles go back a long way. Many historians think the tradition started in Germany in the 1700s, with a 'Kinderfeste' celebration where a cake had one candle for each year, plus one for luck.</p><p>Icing is mostly sugar mixed with butter, cream or water. Food colouring gives it bright colours, and cocoa powder turns it chocolate brown.</p><p>Learn how cooking changes food in <a href="/articles/why-food-turns-brown-when-cooked">why food turns brown when you cook it</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PizzaMaker/pizzamaker">Pizza Maker</a><a href="/IdleBakery/idlebakery">Idle Bakery</a><a href="/IceCreamStack/icecreamstack">Ice Cream Stack</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
