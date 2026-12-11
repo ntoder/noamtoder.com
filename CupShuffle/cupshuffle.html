@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cup Shuffle: a free attention and memory game. A ball hides under a cup, the cups shuffle, and you have to follow it. More cups and faster swaps every round.">
+    <title>Cup Shuffle · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Cup <span>Shuffle</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="round">0</b><small>Round</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="560" height="440"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Cup Shuffle</h2>
+                <p id="startText">Watch carefully as the ball goes under one of the cups. Then the cups shuffle! Follow the cup with the ball and tap it when they stop. Each round the cups move faster, and later there are four and then five cups.</p>
+                <button class="btn" id="startBtn">🥤 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Lost the ball!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a cup or press 1–5 to pick it. You have three lives.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cup Shuffle: watch the ball go under a cup, follow the cups as they shuffle, then pick the right one.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cupshuffleBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CY = 300;
+        let state = "ready", n = 3, cups = [], ball = 0, ph = "idle", swaps = [], cur = null, lift = 0, timer = 0, round = 0, lives = 3, picked = -1, sc = 0, msg = null, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const slotX = (i) => W / 2 + (i - (n - 1) / 2) * Math.min(130, (W - 80) / n);
+        function newRound() { round++; n = round < 4 ? 3 : round < 9 ? 4 : 5; cups = Array.from({ length: n }, (_, i) => ({ slot: i, x: slotX(i), y: CY })); ball = Math.floor(Math.random() * n); const count = Math.min(26, 5 + round * 2); swaps = []; for (let i = 0; i < count; i++) { const a = Math.floor(Math.random() * n); let b = Math.floor(Math.random() * (n - 1)); if (b >= a) b++; swaps.push([a, b]); } ph = "show"; lift = 1; timer = 1.2; picked = -1; Kit.stat("round", round); }
+        function start() { round = 0; lives = 3; sc = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); newRound(); }
+        const dur = () => Math.max(0.16, 0.55 - round * 0.03);
+        function pick(slot) { if (ph !== "pick") return; const ci = cups.findIndex((c) => c.slot === slot); if (ci < 0) return; picked = ci; ph = "reveal"; timer = 1.3; const ok = ci === ball; if (ok) { sc += 10 * round; Kit.stat("score", sc); msg = { s: TT("Found it!", "מצאתם!"), c: "#7cff9a", a: 1.3 }; tune([523, 659, 784], 0.07, "triangle", 0.04); } else { lives--; Kit.stat("lives", "❤️".repeat(lives) || "—"); msg = { s: TT("Not there!", "לא שם!"), c: "#ff8a8a", a: 1.3 }; beep(180, 0.25, "square", 0.03); } }
+        function update(dt) {
+            if (msg) msg.a -= dt; if (state !== "play") return;
+            if (ph === "show") { timer -= dt; if (timer < 0.5) lift = Math.max(0, lift - dt * 3); if (timer <= 0) { lift = 0; ph = "shuffle"; } }
+            else if (ph === "shuffle") {
+                if (!cur) { if (!swaps.length) { ph = "pick"; return; } const [a, b] = swaps.shift(); const ca = cups.find((c) => c.slot === a), cb = cups.find((c) => c.slot === b); cur = { ca, cb, ax: ca.x, bx: cb.x, k: 0 }; beep(300 + Math.random() * 100, 0.03, "triangle", 0.02); }
+                cur.k += dt / dur(); const k = Math.min(1, cur.k), e = k * k * (3 - 2 * k);
+                cur.ca.x = cur.ax + (cur.bx - cur.ax) * e; cur.cb.x = cur.bx + (cur.ax - cur.bx) * e; cur.ca.y = CY - Math.sin(k * Math.PI) * 26; cur.cb.y = CY + Math.sin(k * Math.PI) * 26;
+                if (k >= 1) { const s = cur.ca.slot; cur.ca.slot = cur.cb.slot; cur.cb.slot = s; cur.ca.y = cur.cb.y = CY; cur = null; }
+            } else if (ph === "reveal") { timer -= dt; lift = Math.min(1, lift + dt * 4); if (timer <= 0) { lift = 0; if (lives <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("You reached round", "הגעתם לסיבוב")} ${round} · ${sc}`; Kit.show("over"); } else newRound(); } }
+        }
+        function drawCup(x, y, up) { const yy = y - up * 70; ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, y + 46, 44, 9, 0, 0, 7); ctx.fill(); const g = ctx.createLinearGradient(x - 40, 0, x + 40, 0); g.addColorStop(0, "#a8201a"); g.addColorStop(0.4, "#e8463a"); g.addColorStop(1, "#8a1a14"); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 26, yy - 40); ctx.lineTo(x + 26, yy - 40); ctx.lineTo(x + 42, yy + 44); ctx.lineTo(x - 42, yy + 44); ctx.closePath(); ctx.fill(); ctx.fillStyle = "#c22f25"; ctx.beginPath(); ctx.ellipse(x, yy + 44, 42, 8, 0, 0, Math.PI); ctx.fill(); ctx.fillStyle = "#ffd0c8"; ctx.fillRect(x - 32, yy + 4, 64, 5); ctx.fillStyle = "#6a100c"; ctx.beginPath(); ctx.ellipse(x, yy - 40, 26, 6, 0, 0, 7); ctx.fill(); }
+        function draw() {
+            ctx.fillStyle = "#14301e"; ctx.fillRect(0, 0, W, H); const g = ctx.createRadialGradient(W / 2, CY + 40, 20, W / 2, CY + 40, W * 0.7); g.addColorStop(0, "#2e7a46"); g.addColorStop(1, "#174024"); ctx.fillStyle = g; ctx.fillRect(0, 140, W, H - 140); ctx.fillStyle = "#8a5a2a"; ctx.fillRect(0, 130, W, 12);
+            const order = [...cups].sort((a, b) => a.y - b.y);
+            for (const c of order) { const i = cups.indexOf(c); const up = (ph === "show" || ph === "reveal") && (ph === "show" ? i === ball : (i === picked || i === ball)) ? lift : 0; if (i === ball && up > 0.1) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(c.x, CY + 32, 14, 0, 7); ctx.fill(); ctx.fillStyle = "#e0e0e0"; ctx.beginPath(); ctx.arc(c.x + 4, CY + 36, 8, 0, 7); ctx.fill(); } drawCup(c.x, c.y, up); }
+            if (ph === "pick") { Kit.text(ctx, TT("Where's the ball? Tap a cup", "איפה הכדור? הקישו על כוס"), W / 2, 80, 22, "#ffe14d"); cups.forEach((c) => Kit.text(ctx, String(c.slot + 1), c.x, CY + 80, 18, "#cfe")); }
+            else if (ph === "show") Kit.text(ctx, TT("Watch the ball…", "עקבו אחרי הכדור…"), W / 2, 80, 22, "#fff");
+            else if (ph === "shuffle") Kit.text(ctx, TT("Shuffling!", "מערבבים!"), W / 2, 80, 22, "#fff");
+            if (state === "play") Kit.text(ctx, `${TT("Round", "סיבוב")} ${round}`, W / 2, 40, 16, "#9fc");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 190, 32, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); for (const c of cups) if (Math.abs(q.x - c.x) < 50 && q.y > CY - 80 && q.y < CY + 90) pick(c.slot); });
+        Kit.onKeys({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }, (a) => pick(a));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.cs = { get s() { return { state, round, lives, sc, ph }; }, auto() { if (ph === "pick") pick(round > 5 ? Math.floor(Math.random() * n) : cups[ball].slot); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Cup Shuffle</h2><p>Cup Shuffle is based on the old 'shell game'. A ball is shown under one cup, then the cups swap places again and again. Your job is to keep track of the right cup and pick it when the shuffling stops. Every round has more swaps, the swaps get faster, and from round 4 there are four cups, then five from round 9. A correct pick is worth 10 points times the round number, so later rounds are worth much more.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a cup</td><td>Pick it</td></tr><tr><td>1 – 5</td><td>Pick cup by number</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Keep your eyes on one cup only and ignore the others.</li><li>Don't blink during the fast swaps!</li><li>Saying the position quietly ('left… middle… right') can help you keep track.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Cup Shuffle</h3><p>This game trains <b>visual tracking</b>: following one moving object among others that look the same. Your eyes are good at this, but only for a few objects at once.</p><p>Try not to look at where the cups will end up. Just follow your cup the whole time, like a cat watching a toy.</p><p>Street versions of the shell game are often tricks, where the ball is secretly removed. Here it's always fair: the ball is always under one of the cups.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Memory/memory">Memory Match</a><a href="/MemoryGrid/memorygrid">Memory Grid</a><a href="/SpotTheDifference/spotdiff">Spot the Difference</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

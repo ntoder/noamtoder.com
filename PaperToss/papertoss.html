@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Paper Toss: a free flick game. Swipe to throw a scrunched-up paper ball into the waste bin, and aim off to beat the wind from the fan.">
+    <title>Paper Toss · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Paper <span>Toss</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Baskets</small></div><div class="stat"><b id="lives">❤️❤️❤️</b><small>Lives</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="420" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Paper Toss</h2>
+                <p id="startText">Swipe up from the paper ball towards the bin to throw it. A longer swipe throws further. Once the fan starts blowing, aim to the side so the wind carries your throw into the bin. Three misses and you're out!</p>
+                <button class="btn" id="startBtn">🗑️ Start throwing</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Out of paper!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Throw again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Swipe up to throw. Keyboard: arrows aim, Space throws. The wind number shows how strongly the fan blows.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Paper Toss: flick a scrunched-up paper ball into the bin. Watch the fan: the wind pushes your throw sideways!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "papertossBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SX = W / 2, SY = H - 70;
+        let state = "ready", sc = 0, lives = 3, wind = 0, bin = { x: W / 2, y: 190 }, ball = null, drag = null, aim = { x: W / 2, y: 190 }, msg = null, t = 0, streak = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function setup() { wind = sc < 2 ? 0 : Math.round((Math.random() * 2 - 1) * Math.min(5, 1 + sc * 0.35) * 10) / 10; bin = { x: W / 2 + (sc > 4 ? (Math.random() * 2 - 1) * Math.min(130, sc * 12) : 0), y: 200 - Math.min(70, sc * 5) }; aim = { x: bin.x, y: bin.y }; }
+        function start() { sc = 0; lives = 3; streak = 0; ball = null; setup(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("lives", "❤️❤️❤️"); }
+        function throwTo(tx, ty) { if (state !== "play" || ball) return; const lx = tx + wind * 22, ly = ty; ball = { t: 0, T: 0.95, x: SX, y: SY, fx: lx, fy: ly, tx, ty }; beep(300, 0.08, "triangle", 0.03, 200); }
+        function land() {
+            const inBin = Math.abs(ball.fx - bin.x) < 26 && Math.abs(ball.fy - bin.y) < 24;
+            if (inBin) { sc++; streak++; Kit.stat("score", sc); msg = { s: wind ? TT("Swish! 💨", "פנימה! 💨") : TT("Swish!", "פנימה!"), c: "#7cff9a", a: 1 }; tune([523, 784], 0.06, "triangle", 0.04); setup(); }
+            else { lives--; streak = 0; Kit.stat("lives", "❤️".repeat(lives) || "—"); msg = { s: ball.fy < bin.y - 24 ? TT("Too far", "רחוק מדי") : ball.fy > bin.y + 24 ? TT("Too short", "קצר מדי") : ball.fx < bin.x ? TT("Missed left", "פספוס שמאלה") : TT("Missed right", "פספוס ימינה"), c: "#ff8a8a", a: 1 }; beep(160, 0.2, "square", 0.03); if (lives <= 0) { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${TT("Baskets", "קליעות")}: ${sc}`; Kit.show("over"); }, 700); } }
+            ball = null;
+        }
+        function update(dt) { if (msg) msg.a -= dt * 0.8; if (!ball) return; ball.t += dt; const k = Math.min(1, ball.t / ball.T); ball.x = SX + (ball.tx - SX) * k + (ball.fx - ball.tx) * k * k; ball.y = SY + (ball.fy - SY) * k; ball.h = Math.sin(k * Math.PI) * 130; ball.k = k; if (k >= 1) land(); }
+        function drawBin(front) { const x = bin.x, y = bin.y; if (!front) { ctx.fillStyle = "#5a6a7a"; ctx.beginPath(); ctx.ellipse(x, y - 30, 30, 9, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#2a3440"; ctx.beginPath(); ctx.ellipse(x, y - 30, 26, 7, 0, 0, 7); ctx.fill(); } else { ctx.fillStyle = "#8a9aaa"; ctx.beginPath(); ctx.moveTo(x - 30, y - 30); ctx.lineTo(x - 22, y + 14); ctx.lineTo(x + 22, y + 14); ctx.lineTo(x + 30, y - 30); ctx.ellipse(x, y - 30, 30, 9, 0, 0, Math.PI); ctx.fill(); ctx.strokeStyle = "#6a7a8a"; ctx.lineWidth = 2; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(x + i * 11, y - 22); ctx.lineTo(x + i * 8, y + 12); ctx.stroke(); } } }
+        function draw() {
+            ctx.fillStyle = "#e9e2d0"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#c9b99a"; ctx.fillRect(0, 0, W, 120); ctx.fillStyle = "#b5a483"; for (let x = 0; x < W; x += 60) ctx.fillRect(x, 120, 2, H);
+            ctx.fillStyle = "#d8ccb4"; ctx.beginPath(); ctx.moveTo(0, 120); ctx.lineTo(W, 120); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill(); ctx.strokeStyle = "#c4b59a"; for (let y = 140; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+            // fan + wind
+            Kit.text(ctx, "🌀", wind >= 0 ? 30 : W - 30, 70, 34); if (wind) { const s = Math.abs(wind); Kit.text(ctx, `${TT("Wind", "רוח")} ${wind > 0 ? "→" : "←"} ${s.toFixed(1)}`, W / 2, 40, 18, "#4a3a2a"); ctx.strokeStyle = "rgba(90,120,160,.5)"; ctx.lineWidth = 2; for (let i = 0; i < 5; i++) { const y = 70 + i * 18, o = ((t * 120 * Math.sign(wind)) + i * 50) % W; ctx.beginPath(); ctx.moveTo((o + W) % W, y); ctx.lineTo((o + W) % W + 30 * Math.sign(wind), y); ctx.stroke(); } } else Kit.text(ctx, TT("No wind", "אין רוח"), W / 2, 40, 18, "#4a3a2a");
+            drawBin(false);
+            if (ball && ball.fy < bin.y - 10) { drawBall(); drawBin(true); } else { drawBin(true); if (ball) drawBall(); }
+            if (!ball && state === "play") { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(SX, SY, 18, 0, 7); ctx.fill(); ctx.strokeStyle = "#bbb"; ctx.lineWidth = 2; ctx.stroke(); ctx.strokeStyle = "rgba(60,60,60,.35)"; ctx.setLineDash([5, 7]); ctx.beginPath(); ctx.moveTo(SX, SY); ctx.lineTo(aim.x, aim.y); ctx.stroke(); ctx.setLineDash([]); }
+            if (drag) { ctx.strokeStyle = "#3d8bff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(drag.x0, drag.y0); ctx.lineTo(drag.x, drag.y); ctx.stroke(); }
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, H / 2 + 40, 30, msg.c); ctx.globalAlpha = 1; }
+            if (state === "play" && sc === 0 && !ball) Kit.text(ctx, TT("Swipe up towards the bin", "החליקו למעלה לכיוון הפח"), W / 2, H - 20, 16, "#4a3a2a");
+        }
+        function drawBall() { const s = 18 * (1 - ball.k * 0.55) + ball.h * 0.04; ctx.fillStyle = "rgba(0,0,0,.15)"; ctx.beginPath(); ctx.ellipse(ball.x, ball.y, s, s * 0.4, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ball.x, ball.y - ball.h, s, 0, 7); ctx.fill(); ctx.strokeStyle = "#bbb"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ball.x - s * 0.5, ball.y - ball.h); ctx.lineTo(ball.x + s * 0.3, ball.y - ball.h - s * 0.4); ctx.moveTo(ball.x - s * 0.2, ball.y - ball.h + s * 0.5); ctx.lineTo(ball.x + s * 0.5, ball.y - ball.h); ctx.stroke(); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || ball) return; const q = Kit.point(cv, e); drag = { x0: q.x, y0: q.y, x: q.x, y: q.y }; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const q = Kit.point(cv, e); drag.x = q.x; drag.y = q.y; const dx = q.x - drag.x0, dy = q.y - drag.y0; if (dy < -10) aim = { x: SX + dx * 1.6, y: SY + dy * 2.6 }; });
+        cv.addEventListener("pointerup", () => { if (!drag) return; const dy = drag.y - drag.y0; drag = null; if (dy < -20) throwTo(aim.x, aim.y); });
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d", Space: "go", Enter: "go" }, (a) => { if (state !== "play") return; if (a === "l") aim.x -= 6; if (a === "r") aim.x += 6; if (a === "u") aim.y -= 8; if (a === "d") aim.y += 8; if (a === "go") throwTo(aim.x, aim.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.pt = { get s() { return { state, sc, lives, wind }; }, auto() { if (!ball && state === "play") throwTo(bin.x - wind * 22 + (Math.random() - 0.5) * 30, bin.y + (Math.random() - 0.5) * 30); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Paper Toss</h2><p>Paper Toss is the classic office game of throwing scrunched-up paper into the bin. Swipe up to throw: the direction of your swipe sets the aim and its length sets the distance. After a couple of baskets, the fan switches on and the wind pushes the ball sideways while it's in the air, so you need to aim off to the side. The bin also starts moving further away and to the sides. You have three lives.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Swipe up</td><td>Throw</td></tr><tr><td>← → ↑ ↓</td><td>Aim</td></tr><tr><td>Space</td><td>Throw</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Watch the wind number before every throw.</li><li>Aim against the wind: if it blows right, aim left.</li><li>If you miss short, swipe a little longer next time.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Paper Toss</h3><p>The wind moves the ball sideways by the same amount every time for the same wind strength. Learn how far a wind of 1 pushes the ball, and you can work out the rest.</p><p>The dotted line shows where you're aiming, not where the ball will land. With wind, the landing spot is pushed sideways from the end of the line.</p><p>Make small changes after a miss. Big corrections usually overshoot.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HoopShot/hoopshot">Hoop Shot</a><a href="/Darts/darts">Darts</a><a href="/Archery/archery">Archery</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

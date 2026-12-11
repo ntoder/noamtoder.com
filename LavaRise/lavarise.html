@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Lava Rise: a free one-thumb climbing game. Tap left or right to jump between ledges, double-jump in the air, grab gems and stay above the rising lava.">
+    <title>Lava Rise · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Lava <span>Rise</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="420" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Lava Rise</h2>
+                <p id="startText">You're trapped at the bottom of a volcano and the lava is rising! Tap the left or right side to jump that way. You can jump once more in mid-air. Climb as high as you can and grab the gems.</p>
+                <button class="btn" id="startBtn">🌋 Start climbing</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Too hot!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Climb again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the left or right half (or ← →) to jump that way. ↑ or Space jumps straight up. One extra jump in the air.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Lava Rise: jump left or right from ledge to ledge and keep climbing. The lava never stops rising!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "lavariseBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", p, plats = [], lava, cam, top, jumps, t = 0, gems = [], got = 0, sc = 0, fx = Kit.particles();
+        Kit.stat("best", Kit.best(BEST));
+        function addPlat() { const last = plats[plats.length - 1]; const w = Math.max(56, 120 - top * 0.004); let x = Math.random() * (W - w); if (Math.abs(x - last.x) > 260) x = last.x + Math.sign(x - last.x) * 220; plats.push({ x, y: last.y - 72 - Math.random() * 26, w }); if (Math.random() < 0.25) gems.push({ x: x + w / 2, y: last.y - 110, got: false }); }
+        function reset() { plats = [{ x: 0, y: H - 30, w: W }]; gems = []; top = 0; while (plats.length < 14) addPlat(); p = { x: W / 2, y: H - 46, vx: 0, vy: 0, r: 14, ground: true }; lava = H + 140; cam = 0; jumps = 0; got = 0; sc = 0; }
+        function start() { reset(); state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function jump(dir) { if (state !== "play") return; if (!p.ground && jumps >= 2) return; p.vy = p.ground ? -600 : -520; p.vx = dir * 230; jumps = p.ground ? 1 : 2; p.ground = false; beep(p.ground ? 500 : 640, 0.05, "triangle", 0.04, 200); }
+        function over() { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); beep(120, 0.5, "sawtooth", 0.05, -60); setTimeout(() => { $("overText").innerHTML = `${TT("You climbed", "טיפסתם")} ${Math.floor(top / 10)} ${TT("m and grabbed", "מטר ואספתם")} ${got} 💎 · ${sc}`; Kit.show("over"); }, 500); }
+        function update(dt) {
+            fx.update(dt); if (state !== "play") return;
+            p.vy += 1500 * dt; const oy = p.y; p.x += p.vx * dt; p.y += p.vy * dt;
+            if (p.x < p.r) { p.x = p.r; p.vx = Math.abs(p.vx) * 0.6; } if (p.x > W - p.r) { p.x = W - p.r; p.vx = -Math.abs(p.vx) * 0.6; }
+            p.ground = false;
+            if (p.vy > 0) for (const q of plats) if (oy + p.r <= q.y + 1 && p.y + p.r >= q.y && p.x > q.x - 6 && p.x < q.x + q.w + 6) { p.y = q.y - p.r; p.vy = 0; p.vx = 0; p.ground = true; jumps = 0; break; }
+            top = Math.max(top, H - 46 - p.y);
+            for (const g of gems) if (!g.got && Math.hypot(g.x - p.x, g.y - p.y) < 22) { g.got = true; got++; fx.burst(g.x, g.y - cam, "#7ff", 12); beep(1300, 0.06, "triangle", 0.04); }
+            while (plats[plats.length - 1].y > cam - 120) addPlat();
+            const speed = Math.min(105, 26 + top * 0.011); lava -= speed * dt; if (lava > p.y + H * 0.75) lava = p.y + H * 0.75;
+            cam += (Math.min(cam, p.y - H * 0.55) - cam) * Math.min(1, dt * 5);
+            plats = plats.filter((q) => q.y < lava + 40); gems = gems.filter((g) => g.y < lava);
+            sc = Math.floor(top / 10) + got * 25; Kit.stat("score", sc);
+            if (p.y + p.r * 0.5 > lava) over();
+        }
+        function draw() {
+            if (!p) reset();
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1a0b1e"); g.addColorStop(1, "#4a1410"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.save(); ctx.translate(0, -cam);
+            ctx.fillStyle = "#2a1820"; for (let y = Math.floor(cam / 80) * 80; y < cam + H; y += 80) { ctx.fillRect(0, y, 10, 40); ctx.fillRect(W - 10, y + 40, 10, 40); }
+            for (const q of plats) { ctx.fillStyle = "#5a4a58"; Kit.rr(ctx, q.x, q.y, q.w, 14, 5); ctx.fill(); ctx.fillStyle = "#7d6b7a"; ctx.fillRect(q.x + 3, q.y, q.w - 6, 4); }
+            for (const gm of gems) if (!gm.got) Kit.text(ctx, "💎", gm.x, gm.y + 6 * Math.sin(t * 3 + gm.x), 20);
+            ctx.fillStyle = "#ffd23e"; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(p.x - 5, p.y - 3, 2.5, 0, 7); ctx.arc(p.x + 5, p.y - 3, 2.5, 0, 7); ctx.fill();
+            const lg = ctx.createLinearGradient(0, lava - 20, 0, lava + 120); lg.addColorStop(0, "#ffb02e"); lg.addColorStop(0.3, "#ff4d1e"); lg.addColorStop(1, "#7a0a00"); ctx.fillStyle = lg;
+            ctx.beginPath(); ctx.moveTo(0, lava + H); for (let x = 0; x <= W; x += 20) ctx.lineTo(x, lava + Math.sin(x * 0.05 + t * 3) * 6); ctx.lineTo(W, lava + H); ctx.fill();
+            ctx.restore(); fx.draw(ctx);
+            Kit.text(ctx, `${Math.floor(top / 10)} m`, W - 16, 26, 18, "#fff", "right");
+            if (state === "play" && top < 200) Kit.text(ctx, TT("Tap left or right side to jump · tap again in the air", "הקישו בצד שמאל או ימין כדי לקפוץ · הקישו שוב באוויר"), W / 2, 60, 14, "#ffd9b0");
+        }
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); jump(q.x < W / 2 ? -1 : 1); });
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", Space: "u" }, (a) => { if (state !== "play") return; jump(a === "l" ? -1 : a === "r" ? 1 : 0); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.lr = { get s() { return { state, top: Math.round(top), got }; }, auto() { if (!p.ground) return; let best = null; for (const q of plats) if (q.y < p.y - 20 && q.y > p.y - 140) { if (!best || Math.abs(q.x + q.w / 2 - p.x) < Math.abs(best.x + best.w / 2 - p.x)) best = q; } if (best) jump(Math.abs(best.x + best.w / 2 - p.x) < 30 ? 0 : Math.sign(best.x + best.w / 2 - p.x)); else jump(0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Lava Rise</h2><p>Lava Rise is a quick climbing game you can play with one thumb. Every tap is a jump: tap the left side to jump left, the right side to jump right. You get one extra jump in mid-air, which is perfect for correcting a bad jump. The lava speeds up the higher you go and the ledges get narrower. You score one point for every metre climbed and 25 for each gem.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap left / ←</td><td>Jump left</td></tr><tr><td>Tap right / →</td><td>Jump right</td></tr><tr><td>↑ / Space</td><td>Jump straight up</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Save your mid-air jump for emergencies.</li><li>Bounce off the walls to change direction.</li><li>Don't wait too long on one ledge: the lava never stops.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Lava Rise</h3><p>Every jump goes up and sideways, so look at the next ledge before you tap. A ledge right above you needs a straight-up jump (↑), not a side jump.</p><p>Your second jump is weaker than the first. Use it early in the jump to reach higher, or late to steer onto a ledge you're about to miss.</p><p>The lava gets faster the higher you climb, so a steady rhythm beats careful, slow jumps.</p><p>Learn about real lava in <a href="/articles/how-volcanoes-work">how volcanoes work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SkyClimber/skyclimber">Sky Climber</a><a href="/WallJump/walljump">Wall Jump</a><a href="/HelixDrop/helixdrop">Helix Drop</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

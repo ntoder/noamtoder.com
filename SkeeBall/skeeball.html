@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Skee-Ball: the classic arcade rolling game, free in your browser. Swipe to roll nine balls up the lane, jump the ramp and land in rings worth 10 to 50, or the corner holes worth 100.">
+    <title>Skee-Ball · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Skee-<span>Ball</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="balls">9</b><small>Balls</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Skee-Ball</h2>
+                <p id="startText">Swipe up the lane to roll the ball. The speed of your swipe sets how hard you roll. The ball jumps off the ramp and lands in the rings: the bullseye is worth 50, and the two corner holes are worth 100. You get 9 balls.</p>
+                <button class="btn" id="startBtn">🎳 Start rolling</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Roll again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Swipe up: the faster the swipe, the further the ball flies. Keyboard: ← → aim, ↑ ↓ move, Space twice to roll.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Skee-Ball: swipe to roll the ball up the lane. It jumps the ramp and drops into a scoring ring. 9 balls!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "skeeballBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CX = W / 2, CY = 165, RAMP = 330, L = 70, R = W - 70, CORN = [{ x: 96, y: 78 }, { x: W - 96, y: 78 }];
+        let state = "ready", balls, sc, ball = null, drag = null, msg = null, t = 0, kx = W / 2, kAng = 0, kPow = 0, kPh = 0, last = [];
+        Kit.stat("best", Kit.best(BEST));
+        function start() { balls = 9; sc = 0; last = []; ball = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); Kit.stat("balls", 9); }
+        function roll(x, vx, vy) { if (state !== "play" || ball || balls <= 0) return; balls--; Kit.stat("balls", balls); ball = { x: Math.max(L + 14, Math.min(R - 14, x)), y: H - 60, vx, vy, ph: "roll" }; beep(180, 0.3, "sine", 0.03, 60); }
+        function scoreAt(x, y) { for (const c of CORN) if (Math.hypot(x - c.x, y - c.y) < 20) return 100; const d = Math.hypot(x - CX, y - CY); if (d < 18) return 50; if (d < 44) return 40; if (d < 70) return 30; if (d < 96) return 20; return 10; }
+        function update(dt) {
+            if (msg) msg.a -= dt; if (state === "play" && !ball && kPh === 1) kPow = 0.5 + 0.5 * Math.sin(t * 4); if (!ball) return;
+            const b = ball;
+            if (b.ph === "roll") { b.x += b.vx * dt; b.y += b.vy * dt; b.vy *= Math.pow(0.82, dt); b.vx *= Math.pow(0.82, dt); if (b.x < L + 12) { b.x = L + 12; b.vx = Math.abs(b.vx) * 0.5; } if (b.x > R - 12) { b.x = R - 12; b.vx = -Math.abs(b.vx) * 0.5; } if (b.vy > -60) { b.ph = "back"; } if (b.y <= RAMP) { const sp = -b.vy; b.ph = "fly"; b.k = 0; b.sx = b.x; b.sy = b.y; b.lx = b.x + b.vx * 0.32; b.ly = RAMP + 20 - Math.max(0, Math.min(300, (sp - 200) * 0.38)); b.lx = Math.max(40, Math.min(W - 40, b.lx)); } }
+            else if (b.ph === "back") { b.vy += 400 * dt; b.y += b.vy * dt; b.x += b.vx * dt; if (b.y > H - 40) { ball = null; msg = { s: TT("Too soft!", "חלש מדי!"), c: "#ffb02e", a: 1.2 }; checkEnd(); } }
+            else if (b.ph === "fly") { b.k += dt / 0.55; const k = Math.min(1, b.k); b.x = b.sx + (b.lx - b.sx) * k; b.y = b.sy + (b.ly - b.sy) * k; b.h = Math.sin(k * Math.PI) * 60; if (k >= 1) { const ly = Math.max(40, b.ly), v = scoreAt(b.lx, ly); sc += v; last.push(v); Kit.stat("score", sc); msg = { s: `+${v}`, c: v >= 50 ? "#ffe14d" : "#7cff9a", a: 1.2 }; v >= 50 ? tune([659, 880, 1175], 0.07, "triangle", 0.05) : beep(300 + v * 6, 0.1, "triangle", 0.04); ball = null; checkEnd(); } }
+        }
+        function checkEnd() { if (balls <= 0 && state === "play") { state = "over"; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${last.join(" + ")} = <b>${sc}</b>`; Kit.show("over"); }, 700); } }
+        function draw() {
+            ctx.fillStyle = "#101828"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#1c2a4a"; Kit.rr(ctx, 24, 24, W - 48, RAMP - 10, 20); ctx.fill();
+            const rings = [[96, "#3d8bff", 20], [70, "#2ecc71", 30], [44, "#ffb02e", 40], [18, "#ff4d5e", 50]];
+            ctx.fillStyle = "#24365e"; ctx.beginPath(); ctx.arc(CX, CY, 122, 0, 7); ctx.fill(); Kit.text(ctx, "10", CX, CY + 112, 14, "#9ab");
+            for (const [r, c, v] of rings) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(CX, CY, r, 0, 7); ctx.fill(); ctx.fillStyle = "#0a0f1a"; ctx.beginPath(); ctx.arc(CX, CY + r - 12, Math.min(10, r * 0.4), 0, 7); ctx.fill(); if (v < 50) Kit.text(ctx, v, CX, CY - r + 14, 13, "#fff"); }
+            Kit.text(ctx, "50", CX, CY + 4, 13, "#fff");
+            for (const c of CORN) { ctx.fillStyle = "#a66bff"; ctx.beginPath(); ctx.arc(c.x, c.y, 22, 0, 7); ctx.fill(); ctx.fillStyle = "#0a0f1a"; ctx.beginPath(); ctx.arc(c.x, c.y, 13, 0, 7); ctx.fill(); Kit.text(ctx, "100", c.x, c.y + 36, 12, "#d8c0ff"); }
+            const lg = ctx.createLinearGradient(0, RAMP, 0, H); lg.addColorStop(0, "#c8935a"); lg.addColorStop(1, "#8a5a2a"); ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(L + 30, RAMP); ctx.lineTo(R - 30, RAMP); ctx.lineTo(R, H); ctx.lineTo(L, H); ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,.15)"; for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(L + 30 + i * (R - L - 60) / 6, RAMP); ctx.lineTo(L + i * (R - L) / 6, H); ctx.stroke(); }
+            ctx.fillStyle = "#e8463a"; ctx.fillRect(L + 30, RAMP - 6, R - L - 60, 10);
+            if (ball) { const b = ball, h = b.h || 0, s = b.ph === "fly" ? 12 + h * 0.08 : 12 + (b.y - RAMP) / (H - RAMP) * 6; ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(b.x, b.y + 4, s, s * 0.4, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#f4e3c0"; ctx.beginPath(); ctx.arc(b.x, b.y - h, s, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.arc(b.x - s * 0.3, b.y - h - s * 0.3, s * 0.3, 0, 7); ctx.fill(); }
+            else if (state === "play") { ctx.fillStyle = "#f4e3c0"; ctx.beginPath(); ctx.arc(drag ? drag.x0 : kx, H - 60, 16, 0, 7); ctx.fill(); if (kPh === 1) { ctx.fillStyle = "#333"; ctx.fillRect(W - 40, H - 200, 16, 140); ctx.fillStyle = "#ffe14d"; ctx.fillRect(W - 40, H - 60 - 140 * kPow, 16, 140 * kPow); } ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.moveTo(kx, H - 60); ctx.lineTo(kx + Math.sin(kAng) * 120, H - 60 - Math.cos(kAng) * 120); ctx.stroke(); ctx.setLineDash([]); }
+            if (drag) { ctx.strokeStyle = "#3d8bff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(drag.x0, drag.y0); ctx.lineTo(drag.x, drag.y); ctx.stroke(); }
+            if (state === "play" && balls === 9 && !ball) Kit.text(ctx, TT("Swipe up the lane to roll", "החליקו במעלה המסלול כדי לגלגל"), W / 2, H - 18, 15, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, RAMP + 60, 36, msg.c); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || ball) return; const q = Kit.point(cv, e); drag = { x0: q.x, y0: q.y, x: q.x, y: q.y, t: performance.now() }; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const q = Kit.point(cv, e); drag.x = q.x; drag.y = q.y; });
+        cv.addEventListener("pointerup", () => { if (!drag) return; const d = drag; drag = null; const dy = d.y - d.y0, dx = d.x - d.x0, dtm = Math.max(60, performance.now() - d.t) / 1000; if (dy < -25) { const sp = Math.min(1100, Math.hypot(dx, dy) / dtm * 0.5); const a = Math.atan2(dx, -dy); roll(d.x0, Math.sin(a) * sp, -Math.cos(a) * sp); } });
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d", Space: "go", Enter: "go" }, (a) => { if (state !== "play" || ball) return; if (a === "l") kAng = Math.max(-0.5, kAng - 0.04); if (a === "r") kAng = Math.min(0.5, kAng + 0.04); if (a === "u") kx = Math.min(R - 20, kx + 8); if (a === "d") kx = Math.max(L + 20, kx - 8); if (a === "go") { if (kPh === 0) kPh = 1; else { kPh = 0; const sp = 420 + kPow * 680; roll(kx, Math.sin(kAng) * sp, -Math.cos(kAng) * sp); } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.sk = { get s() { return { state, sc, balls }; }, auto() { if (!ball && state === "play") roll(W / 2 + (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 60, -(560 + Math.random() * 220)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Skee-Ball</h2><p>Skee-Ball was invented in 1908 and is still in arcades everywhere. You roll a ball up a sloping lane, it jumps off a small ramp and drops into one of the rings. The smaller and further the ring, the more it's worth: 10 for the outside, then 20, 30, 40 and 50 for the centre. The two small holes in the top corners are worth 100. In this version, you swipe up the lane. Where you start your swipe is where the ball starts, its direction aims the ball, and its speed sets the power. Roll too softly and the ball comes back down without scoring.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Swipe up</td><td>Roll the ball</td></tr><tr><td>← →</td><td>Aim</td></tr><tr><td>↑ ↓</td><td>Move the ball</td></tr><tr><td>Space ×2</td><td>Start power meter, then roll</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Find a swipe speed that reaches the 50 and repeat it every time.</li><li>Swipe straight up from the middle for the bullseye.</li><li>The 100 holes need a fast swipe angled towards the corner.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Skee-Ball</h3><p>Good Skee-Ball players focus on <b>consistency</b>: the same speed and the same line every time. A reliable 40 beats a few lucky 100s.</p><p>Slower swipes land closer, in the 10 and 20 rings. Faster swipes fly further up the board. Start slowly and speed up one roll at a time until you find the 50.</p><p>The best possible score is 900: nine balls into the 100 holes. A score over 300 is very good.</p><p>The science of rolling is in <a href="/articles/how-catapults-work">how catapults work</a>, which explains how speed turns into distance.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Bowling/bowling">Bowling</a><a href="/MiniGolf/minigolf">Mini Golf</a><a href="/RingToss/ringtoss">Ring Toss</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

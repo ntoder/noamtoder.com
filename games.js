@@ -188,7 +188,6 @@ export const GAMES = {
     pong: { name: "Pong", path: "/Pong/pong", img: "/thumbs/pong.png", tags: ["arcade", "2p"], desc: "The classic paddle game! Beat the computer or a friend in a race to 7 points.", isNew: true },
     timestables: { name: "Times Tables Race", path: "/TimesTables/timestables", img: "/thumbs/timestables.png", tags: ["brain", "kids"], desc: "Every right answer moves your race car forward. Beat three rival cars to the finish line!", isNew: true },
     safecracker: { name: "Safe Cracker", path: "/SafeCracker/safecracker", img: "/thumbs/safecracker.png", tags: ["brain", "arcade"], desc: "Turn the dial slowly, watch the light and listen for the click to crack five safes!", isNew: true },
-    lemonade: { name: "Lemonade Stand", path: "/Lemonade/lemonade", img: "/thumbs/lemonade.png", tags: ["brain", "kids"], desc: "Run your own lemonade stand for 14 days. Read the weather, set your price, and make a profit!", isNew: true },
     aquarium: { name: "Aquarium", path: "/Aquarium/aquarium", img: "/thumbs/aquarium.png", tags: ["kids", "creative"], desc: "Feed your fish, collect the pearls they make and grow the most amazing tank. It keeps growing while you're away!", isNew: true },
     spirograph: { name: "Spirograph", path: "/Spirograph/spirograph", img: "/thumbs/spirograph.png", tags: ["creative", "kids"], desc: "Roll a gear inside a ring to draw amazing looping patterns. Every setting makes a different design!", isNew: true },
     catapult: { name: "Catapult", path: "/Catapult/catapult", img: "/thumbs/catapult.png", tags: ["arcade", "brain"], desc: "Pull back, aim and fling stones to knock the robots off their towers of wood and stone!", isNew: true },
@@ -212,6 +211,17 @@ export const GAMES = {
     gofish: { name: "Go Fish", path: "/GoFish/gofish", img: "/thumbs/gofish.png", tags: ["cards", "kids"], desc: "The classic card game: ask the computer for cards and collect sets of four. Go fish!", isNew: true },
     ufobeam: { name: "UFO Beam", path: "/UFOBeam/ufobeam", img: "/thumbs/ufobeam.png", tags: ["arcade", "kids"], desc: "Fly your flying saucer over the farm and beam up as many animals as you can in 60 seconds!", isNew: true },
     recyclesort: { name: "Recycle Sort", path: "/RecycleSort/recyclesort", img: "/thumbs/recyclesort.png", tags: ["kids", "arcade"], desc: "Sort each item on the conveyor belt into the right recycling bin before it reaches the end!", isNew: true },
+    lemonade: { name: "Lemonade Stand", path: "/Lemonade/lemonade", img: "/thumbs/lemonade.png", tags: ["brain", "kids"], desc: "Run your own lemonade stand for 14 days. Read the weather, set your price, and make a profit!", isNew: true },
+    lavarise: { name: "Lava Rise", path: "/LavaRise/lavarise", img: "/thumbs/lavarise.png", tags: ["arcade"], desc: "Jump from ledge to ledge up a volcano shaft while the lava rises below you!", isNew: true },
+    papertoss: { name: "Paper Toss", path: "/PaperToss/papertoss", img: "/thumbs/papertoss.png", tags: ["arcade", "sports"], desc: "Flick a paper ball into the bin. Easy? Not when the office fan is blowing!", isNew: true },
+    clawmachine: { name: "Claw Machine", path: "/ClawMachine/clawmachine", img: "/thumbs/clawmachine.png", tags: ["arcade"], desc: "Steer the claw, drop it, and carry a prize to the chute. Rare gems are worth the most, but they're slippery!", isNew: true },
+    ringtoss: { name: "Ring Toss", path: "/RingToss/ringtoss", img: "/thumbs/ringtoss.png", tags: ["arcade", "kids"], desc: "A fairground favourite: time two taps to land your rings on the pegs. Can you hit the moving gold peg?", isNew: true },
+    skeeball: { name: "Skee-Ball", path: "/SkeeBall/skeeball", img: "/thumbs/skeeball.png", tags: ["arcade", "sports"], desc: "Roll the ball up the lane, jump the ramp and drop it into the rings. Hit the corner holes for 100!", isNew: true },
+    pancakeflip: { name: "Pancake Flip", path: "/PancakeFlip/pancakeflip", img: "/thumbs/pancakeflip.png", tags: ["arcade", "kids"], desc: "Cook pancakes on up to three pans at once. Flip each side when it's perfectly golden, and don't let any burn!", isNew: true },
+    flyswat: { name: "Fly Swat", path: "/FlySwat/flyswat", img: "/thumbs/flyswat.png", tags: ["arcade", "kids"], desc: "Flies are after the picnic! Swat as many as you can in 45 seconds, but don't squash the ladybirds.", isNew: true },
+    juggle: { name: "Juggle", path: "/Juggle/juggle", img: "/thumbs/juggle.png", tags: ["arcade"], desc: "Tap the falling balls to throw them back up. Every 8 throws another ball joins in. How many can you keep in the air?", isNew: true },
+    tightrope: { name: "Tightrope", path: "/Tightrope/tightrope", img: "/thumbs/tightrope.png", tags: ["arcade"], desc: "Walk a high wire between skyscrapers. Lean left and right to stay balanced against the wobble and the wind!", isNew: true },
+    cupshuffle: { name: "Cup Shuffle", path: "/CupShuffle/cupshuffle", img: "/thumbs/cupshuffle.png", tags: ["brain", "kids"], desc: "Keep your eye on the ball! Follow it as the cups shuffle faster and faster, then pick the right cup.", isNew: true },
 };
 
 // Games that only count plays (no score)

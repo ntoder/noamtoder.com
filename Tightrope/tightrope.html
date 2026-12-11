@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Tightrope: a free balance game. Hold left or right to lean your tightrope walker and fight off wobbles and wind gusts high above the city. How far can you walk?">
+    <title>Tightrope · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Tight<span>rope</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Metres</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="640" height="440"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Tightrope</h2>
+                <p id="startText">Your tightrope walker is crossing between skyscrapers! They walk forward on their own, but they keep wobbling. Hold the left or right side of the screen to lean that way and keep the white dot in the green zone. Watch out for wind gusts!</p>
+                <button class="btn" id="startBtn">🎪 Start walking</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Whoops!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Try again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Hold the left or right half (or ← →) to lean. Small, early corrections work best.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tightrope: keep your balance on a high wire! Lean against the wobble and the wind gusts as you walk.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tightropeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const RY = 280;
+        let state = "ready", a = 0, w = 0, dist = 0, wind = 0, gust = 0, push = 0, t = 0, fallT = 0, birds = [];
+        Kit.stat("best", Kit.best(BEST));
+        function start() { a = (Math.random() - 0.5) * 0.02; w = 0; dist = 0; wind = 0; gust = 2; fallT = 0; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", 0); }
+        function update(dt) {
+            if (state === "fall") { fallT += dt; a += Math.sign(a) * dt * 3; if (fallT > 1) { state = "over"; const sc = Math.floor(dist); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("You walked", "הלכתם")} ${sc} ${TT("metres", "מטרים")}`; Kit.show("over"); } return; }
+            if (state !== "play") { a = Math.sin(t) * 0.08; return; }
+            const lvl = Math.min(1, dist / 400);
+            gust -= dt; if (gust <= 0) { wind = (Math.random() - 0.5) * (0.4 + lvl * 1.4); gust = 1.5 + Math.random() * 2.5; }
+            const calm = Math.min(1, dist / 20 + 0.25), acc = calm * Math.sin(a) * (2.2 + lvl * 1.5) + wind + Math.sin(t * 1.7 + Math.sin(t * 0.6) * 3) * (0.25 + lvl * 0.5) + push * 3.2;
+            w += acc * dt; w *= Math.pow(0.6, dt); a += w * dt;
+            dist += dt * (5 + lvl * 3) * (1 - Math.min(0.7, Math.abs(a))); Kit.stat("score", Math.floor(dist));
+            if (Math.abs(a) > 0.85) { state = "fall"; beep(300, 0.6, "sine", 0.05, -250); }
+        }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#5ab0ff"); g.addColorStop(1, "#c8e8ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            const off = (dist * 30) % W;
+            for (let i = 0; i < 5; i++) { const x = ((i * 190 - dist * 6) % (W + 200) + W + 200) % (W + 200) - 100; ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(x, 60 + (i % 3) * 30, 26, 0, 7); ctx.arc(x + 26, 54 + (i % 3) * 30, 32, 0, 7); ctx.arc(x + 56, 62 + (i % 3) * 30, 22, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#6a8aa8"; for (let i = 0; i < 8; i++) { const x = ((i * 110 - dist * 14) % (W + 120) + W + 120) % (W + 120) - 60, h = 80 + ((i * 37) % 90); ctx.fillRect(x, H - h, 70, h); ctx.fillStyle = "#c8dff0"; for (let y = H - h + 10; y < H - 10; y += 16) for (let xx = x + 8; xx < x + 62; xx += 16) ctx.fillRect(xx, y, 8, 8); ctx.fillStyle = "#6a8aa8"; }
+            ctx.strokeStyle = "#333"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, RY); ctx.quadraticCurveTo(W / 2, RY + 14, W, RY); ctx.stroke();
+            for (let x = -off; x < W; x += W / 2) { ctx.fillStyle = "#555"; ctx.fillRect(x - 3, RY, 6, H - RY); }
+            const fy = state === "fall" ? fallT * fallT * 300 : 0, px = W / 2, py = RY + 7 + fy;
+            ctx.save(); ctx.translate(px, py); ctx.rotate(a);
+            const step = Math.sin(dist * 2.2) * 6;
+            ctx.strokeStyle = "#222"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, -44); ctx.lineTo(-4 + step, 0); ctx.moveTo(0, -44); ctx.lineTo(4 - step, 0); ctx.stroke();
+            ctx.strokeStyle = "#e8463a"; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(0, -46); ctx.lineTo(0, -84); ctx.stroke();
+            ctx.fillStyle = "#f2c8a0"; ctx.beginPath(); ctx.arc(0, -98, 13, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.fillRect(-13, -112, 26, 6); ctx.fillRect(-8, -126, 16, 16);
+            ctx.strokeStyle = "#8a5a2a"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-110, -64 + 10); ctx.quadraticCurveTo(0, -74, 110, -64 + 10); ctx.stroke(); ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(-110, -54, 6, 0, 7); ctx.arc(110, -54, 6, 0, 7); ctx.fill();
+            ctx.restore();
+            // balance meter
+            ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, W / 2 - 150, 22, 300, 18, 9); ctx.fill(); ctx.fillStyle = "rgba(46,204,113,.6)"; ctx.fillRect(W / 2 - 40, 24, 80, 14); const mx = W / 2 + Math.max(-1, Math.min(1, a / 0.85)) * 146; ctx.fillStyle = Math.abs(a) > 0.55 ? "#ff4d5e" : "#fff"; ctx.beginPath(); ctx.arc(mx, 31, 9, 0, 7); ctx.fill();
+            if (state === "play" && Math.abs(wind) > 0.25) Kit.text(ctx, `${TT("Gust", "משב רוח")} ${wind > 0 ? "→" : "←"}`, W / 2, 62, 16, "#1a3a5a");
+            Kit.text(ctx, `${Math.floor(dist)} m`, W - 20, H - 20, 20, "#fff", "right");
+            if (state === "play" && dist < 15) Kit.text(ctx, TT("Hold left or right to lean that way", "החזיקו שמאל או ימין כדי להטות לשם"), W / 2, H - 50, 18, "#fff");
+        }
+        let hold = 0;
+        cv.addEventListener("pointerdown", (e) => { const q = Kit.point(cv, e); push = q.x < W / 2 ? -1 : 1; hold = push; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointerup", () => { push = 0; }); cv.addEventListener("pointercancel", () => { push = 0; });
+        Kit.onKeys({ ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }, (k) => (push = k), (k) => { if (push === k) push = 0; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.tr = { get s() { return { state, dist: Math.round(dist), a: +a.toFixed(2) }; }, auto() { const want = -(a * 2.5 + w * 1.2); push = Math.abs(want) < 0.1 ? 0 : Math.sign(want); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Tightrope</h2><p>Tightrope is a balance game based on how real wire walkers stay up. Your walker keeps moving forward, but the slightest lean makes them tip further, because gravity pulls harder the more they lean. Hold left or right to push back the other way. The meter at the top shows your balance: keep the white dot in the green. The further you walk, the stronger the wobble and the wind gusts get. Walking also slows down while you're leaning a lot.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold left / ←</td><td>Lean left</td></tr><tr><td>Hold right / →</td><td>Lean right</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Correct early: a small lean is easy to fix, a big one isn't.</li><li>Don't hold a direction for too long or you'll tip the other way.</li><li>When a gust arrives, lean into the wind.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Tightrope</h3><p>A lean grows on its own, because the further you tip, the harder gravity pulls you. That's why the trick is to react to small movements quickly, before they become big ones.</p><p>Real tightrope walkers carry a long pole. It spreads weight out to the sides, which makes them turn more slowly when they tip, giving them more time to correct. Your walker carries one too.</p><p>Watch the balance dot's direction and speed, not just its position. If it's moving fast towards the middle, let go early so it doesn't swing past.</p><p>The physics of tipping and swinging is explained in <a href="/articles/how-pendulums-work">how pendulums work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/RopeSwing/ropeswing">Rope Swing</a><a href="/BalanceScale/balancescale">Balance Scale</a><a href="/StackTower/stacktower">Stack Tower</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
