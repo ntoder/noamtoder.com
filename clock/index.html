@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta name="robots" content="noindex, follow">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f0c29">
+    <title>Clock · Noam's Game Hub</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <style>
+        :root { --bg-1: #0f0c29; --bg-2: #302b63; --bg-3: #24243e; --accent: #7ef9ff; --text: #f2f6ff; --muted: #9aa5c9; --card: rgba(255,255,255,.05); --line: rgba(255,255,255,.12); }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; min-height: 100%; }
+        body { min-height: 100vh; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: radial-gradient(circle at 30% 20%, var(--bg-2), var(--bg-1) 60%, var(--bg-3)) fixed; color: var(--text); display: flex; flex-direction: column; }
+        button { font: inherit; color: inherit; cursor: pointer; }
+        .top { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }
+        .top a { color: var(--muted); text-decoration: none; font-weight: 600; }
+        .top a:hover { color: var(--text); }
+        .top .sp { flex: 1; }
+        .chip { white-space: nowrap; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: .9rem; }
+        .chip:hover { border-color: var(--accent); }
+        .tabs { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; padding: 4px 12px 0; }
+        .tab { background: transparent; border: 1px solid transparent; border-radius: 12px; padding: 9px 16px; color: var(--muted); font-weight: 600; }
+        .tab.on { background: var(--card); border-color: var(--line); color: var(--accent); }
+        main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px 16px 40px; }
+        .panel { display: none; width: 100%; max-width: 640px; flex-direction: column; align-items: center; gap: 22px; }
+        .panel.on { display: flex; }
+        /* analog */
+        .analog { width: min(300px, 74vw); aspect-ratio: 1; filter: drop-shadow(0 0 30px color-mix(in srgb, var(--accent) 25%, transparent)); }
+        .analog svg { width: 100%; height: 100%; display: block; }
+        .big { font-size: clamp(2.6rem, 11vw, 4.2rem); font-weight: 650; letter-spacing: 2px; font-variant-numeric: tabular-nums; text-align: center; line-height: 1.1; direction: ltr; }
+        .big small { font-size: .38em; color: var(--muted); margin-inline-start: 6px; letter-spacing: 1px; }
+        .sub { color: var(--muted); text-align: center; font-size: 1.05rem; }
+        .heb { color: var(--accent); text-align: center; font-size: 1.05rem; direction: rtl; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+        .btn { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 22px; font-weight: 650; min-width: 110px; }
+        .btn:hover { border-color: var(--accent); }
+        .btn.main { background: var(--accent); color: #0b0b1e; border-color: var(--accent); }
+        .btn:disabled { opacity: .4; cursor: default; }
+        /* world */
+        .world { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+        .city { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+        .city .n { font-weight: 650; display: flex; justify-content: space-between; gap: 6px; }
+        .city .t { font-size: 1.9rem; font-weight: 650; font-variant-numeric: tabular-nums; margin: 4px 0 2px; direction: ltr; text-align: start; }
+        .city .d { color: var(--muted); font-size: .85rem; }
+        .city.home { border-color: var(--accent); }
+        /* laps */
+        .laps { width: 100%; max-width: 380px; max-height: 240px; overflow: auto; border-top: 1px solid var(--line); }
+        .laps div { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+        .laps .best { color: #7cff9a; } .laps .worst { color: #ff8a9a; }
+        /* timer */
+        .ring { position: relative; width: min(280px, 70vw); aspect-ratio: 1; }
+        .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+        .ring .big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(2.2rem, 10vw, 3.4rem); }
+        .inputs { display: flex; gap: 8px; align-items: center; direction: ltr; }
+        .inputs input { width: 78px; text-align: center; font: inherit; font-size: 1.6rem; font-weight: 650; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px; }
+        .inputs span { font-size: 1.6rem; color: var(--muted); }
+        .flash { animation: fl .5s steps(2) infinite; }
+        @keyframes fl { 50% { color: #ff5f7e; } }
+        .accents { display: flex; gap: 8px; }
+        .accents button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+        .accents button.on { border-color: #fff; }
+        html[dir="rtl"] body { font-family: "Segoe UI", Arial, sans-serif; }
+        @media (max-width: 520px) { .fsl { display: none; } .accents button { width: 18px; height: 18px; } .accents { gap: 6px; } .city .t { font-size: 1.6rem; } .top { gap: 8px; padding: 12px; } }
+        :fullscreen .top, :fullscreen .tabs { opacity: .25; transition: opacity .3s; }
+        :fullscreen .top:hover, :fullscreen .tabs:hover { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div class="top">
+        <a href="/" data-t="back">← Games</a>
+        <span class="sp"></span>
+        <div class="accents" id="accents"></div>
+        <button class="chip" id="fsBtn" aria-label="Full screen">⛶<span class="fsl" data-t="fs"> Full screen</span></button>
+        <button class="chip" id="langBtn">🌐 עב</button>
+    </div>
+    <nav class="tabs">
+        <button class="tab on" data-p="clock" data-t="tClock">🕐 Clock</button>
+        <button class="tab" data-p="world" data-t="tWorld">🌍 World</button>
+        <button class="tab" data-p="stop" data-t="tStop">⏱️ Stopwatch</button>
+        <button class="tab" data-p="timer" data-t="tTimer">⏳ Timer</button>
+    </nav>
+    <main>
+        <section class="panel on" id="p-clock">
+            <div class="analog"><svg viewBox="-100 -100 200 200" id="face"></svg></div>
+            <div class="big" id="time">00:00:00</div>
+            <div>
+                <div class="sub" id="date"></div>
+                <div class="heb" id="hdate"></div>
+            </div>
+            <button class="chip" id="fmtBtn">24h</button>
+        </section>
+        <section class="panel" id="p-world"><div class="world" id="world"></div></section>
+        <section class="panel" id="p-stop">
+            <div class="big" id="sw">00:00.00</div>
+            <div class="row">
+                <button class="btn main" id="swStart" data-t="start">Start</button>
+                <button class="btn" id="swLap" data-t="lap" disabled>Lap</button>
+                <button class="btn" id="swReset" data-t="reset" disabled>Reset</button>
+            </div>
+            <div class="laps" id="laps"></div>
+        </section>
+        <section class="panel" id="p-timer">
+            <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="5"/><circle id="arc" cx="50" cy="50" r="45" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" stroke-dasharray="282.74" stroke-dashoffset="0"/></svg><div class="big" id="tm">05:00</div></div>
+            <div class="inputs" id="inputs"><input id="tMin" type="number" min="0" max="999" value="5" aria-label="minutes"><span>:</span><input id="tSec" type="number" min="0" max="59" value="0" aria-label="seconds"></div>
+            <div class="row" id="presets"></div>
+            <div class="row">
+                <button class="btn main" id="tStart" data-t="start">Start</button>
+                <button class="btn" id="tReset" data-t="reset">Reset</button>
+            </div>
+        </section>
+    </main>
+<script>
+(() => {
+    const $ = (id) => document.getElementById(id);
+    const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+    const T = {
+        en: { back: "← Games", fs: " Full screen", tClock: "🕐 Clock", tWorld: "🌍 World", tStop: "⏱️ Stopwatch", tTimer: "⏳ Timer", start: "Start", stop: "Stop", pause: "Pause", resume: "Resume", lap: "Lap", reset: "Reset", lapN: "Lap", done: "Time's up!", min: "min", here: "You are here", ahead: "h ahead", behind: "h behind", same: "Same time", lang: "🌐 עב", title: "Clock" },
+        he: { back: "→ משחקים", fs: " מסך מלא", tClock: "🕐 שעון", tWorld: "🌍 עולם", tStop: "⏱️ סטופר", tTimer: "⏳ טיימר", start: "התחלה", stop: "עצירה", pause: "השהיה", resume: "המשך", lap: "הקפה", reset: "איפוס", lapN: "הקפה", done: "הזמן נגמר!", min: "דק׳", here: "אתם כאן", ahead: " ש׳ קדימה", behind: " ש׳ אחורה", same: "אותה שעה", lang: "🌐 EN", title: "שעון" }
+    };
+    let lang = store.get("gh_lang", "en") === "he" ? "he" : "en";
+    const L = (k) => T[lang][k];
+    const CITIES = [["Jerusalem", "ירושלים", "Asia/Jerusalem"], ["New York", "ניו יורק", "America/New_York"], ["Los Angeles", "לוס אנג׳לס", "America/Los_Angeles"], ["London", "לונדון", "Europe/London"], ["Paris", "פריז", "Europe/Paris"], ["Moscow", "מוסקבה", "Europe/Moscow"], ["Dubai", "דובאי", "Asia/Dubai"], ["Tokyo", "טוקיו", "Asia/Tokyo"], ["Sydney", "סידני", "Australia/Sydney"]];
+    const myTZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    let h24 = store.get("clock_24", "1") === "1";
+    function gem(n) { const H = ["", "ק", "ר", "ש", "ת"], TN = ["", "י", "כ", "ל", "מ", "נ", "ס", "ע", "פ", "צ"], U = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"]; let s = ""; while (n >= 400) { s += "ת"; n -= 400; } s += H[Math.floor(n / 100)]; n %= 100; if (n === 15) s += "טו"; else if (n === 16) s += "טז"; else s += TN[Math.floor(n / 10)] + U[n % 10]; return s.length > 1 ? s.slice(0, -1) + "״" + s.slice(-1) : s + "׳"; }
+    const pad = (n, w = 2) => String(n).padStart(w, "0");
+
+    // ---------- language ----------
+    function applyLang() {
+        document.documentElement.lang = lang; document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+        document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = L(el.dataset.t); });
+        $("langBtn").textContent = L("lang");
+        sw.render(); tm.buttons(); buildWorld(); presets(); lastSec = -1;
+    }
+    $("langBtn").onclick = () => { lang = lang === "en" ? "he" : "en"; store.set("gh_lang", lang); applyLang(); };
+
+    // ---------- accent colours ----------
+    const ACC = ["#7ef9ff", "#7cff9a", "#ffd166", "#ff8fab", "#b69cff"];
+    function setAccent(c) { document.documentElement.style.setProperty("--accent", c); store.set("clock_accent", c); document.querySelectorAll("#accents button").forEach((b) => b.classList.toggle("on", b.dataset.c === c)); }
+    ACC.forEach((c) => { const b = document.createElement("button"); b.style.background = c; b.dataset.c = c; b.setAttribute("aria-label", "colour " + c); b.onclick = () => setAccent(c); $("accents").appendChild(b); });
+
+    // ---------- tabs ----------
+    let tab = "clock";
+    function show(p) { tab = p; document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.p === p)); document.querySelectorAll(".panel").forEach((s) => s.classList.toggle("on", s.id === "p-" + p)); store.set("clock_tab", p); if (location.hash.slice(1) !== p) history.replaceState(null, "", p === "clock" ? location.pathname : "#" + p); }
+    document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => show(b.dataset.p)));
+
+    // ---------- fullscreen ----------
+    $("fsBtn").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
+
+    // ---------- analog face ----------
+    const NS = "http://www.w3.org/2000/svg", face = $("face");
+    const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); face.appendChild(e); return e; };
+    el("circle", { r: 96, fill: "rgba(255,255,255,.03)", stroke: "rgba(255,255,255,.15)", "stroke-width": 1.5 });
+    for (let i = 0; i < 60; i++) { const a = (i * 6 * Math.PI) / 180, maj = i % 5 === 0, r1 = maj ? 80 : 86, r2 = 91; el("line", { x1: Math.sin(a) * r1, y1: -Math.cos(a) * r1, x2: Math.sin(a) * r2, y2: -Math.cos(a) * r2, stroke: maj ? "var(--accent)" : "#9aa5c9", "stroke-width": maj ? 2.4 : 1, "stroke-linecap": "round" }); }
+    for (let i = 1; i <= 12; i++) { const a = (i * 30 * Math.PI) / 180, t = el("text", { x: Math.sin(a) * 68, y: -Math.cos(a) * 68 + 4.5, "text-anchor": "middle", fill: "#c9d2f0", "font-size": 13, "font-weight": 600 }); t.textContent = i; }
+    const hand = (len, w, col, tail = 10) => el("line", { x1: 0, y1: tail, x2: 0, y2: -len, stroke: col, "stroke-width": w, "stroke-linecap": "round" });
+    const hH = hand(48, 6, "#f2f6ff"), mH = hand(70, 4, "var(--accent)"), sH = hand(80, 1.6, "#ff5f7e", 16);
+    el("circle", { r: 5, fill: "var(--accent)" }); el("circle", { r: 2, fill: "#ff5f7e" });
+
+    // ---------- clock ----------
+    $("fmtBtn").onclick = () => { h24 = !h24; store.set("clock_24", h24 ? "1" : "0"); lastSec = -1; };
+    let lastSec = -1;
+    function tickClock(now) {
+        const ms = now.getMilliseconds(), s = now.getSeconds() + ms / 1000, m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60;
+        sH.setAttribute("transform", `rotate(${s * 6})`); mH.setAttribute("transform", `rotate(${m * 6})`); hH.setAttribute("transform", `rotate(${h * 30})`);
+        if (now.getSeconds() === lastSec) return; lastSec = now.getSeconds();
+        const H = now.getHours();
+        $("time").innerHTML = h24 ? `${pad(H)}:${pad(now.getMinutes())}:${pad(now.getSeconds())}` : `${(H % 12) || 12}:${pad(now.getMinutes())}:${pad(now.getSeconds())}<small>${H < 12 ? "AM" : "PM"}</small>`;
+        $("fmtBtn").textContent = h24 ? "24h → 12h" : "12h → 24h";
+        $("date").textContent = now.toLocaleDateString(lang === "he" ? "he-IL" : undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+        try { const pr = new Intl.DateTimeFormat("he-u-ca-hebrew", { day: "numeric", month: "long", year: "numeric" }).formatToParts(now).reduce((o, x) => ((o[x.type] = x.value), o), {}); $("hdate").textContent = `${gem(+pr.day)} ${pr.month} ${gem(+pr.year % 1000)}`; } catch (e) { $("hdate").textContent = ""; }
+        if (tab === "world" || now.getSeconds() === 0) updWorld(now);
+        if (!tm.running && !sw.running) document.title = `${$("time").textContent.replace(/(AM|PM)$/, " $1")} · ${L("title")}`;
+    }
+
+    // ---------- world ----------
+    const offset = (tz, d) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(d).reduce((o, x) => ((o[x.type] = x.value), o), {}); return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(d.getTime() / 60000) * 60000) / 3600000; };
+    function buildWorld() { $("world").innerHTML = CITIES.map(([en, he, tz]) => `<div class="city${tz === myTZ ? " home" : ""}" data-tz="${tz}"><div class="n"><span>${lang === "he" ? he : en}</span><span class="i"></span></div><div class="t">--:--</div><div class="d"></div></div>`).join(""); updWorld(new Date()); }
+    function updWorld(now) { const mine = offset(myTZ, now); document.querySelectorAll(".city").forEach((c) => { const tz = c.dataset.tz, o = offset(tz, now), diff = Math.round((o - mine) * 2) / 2; const hour = +new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(now); c.querySelector(".t").textContent = new Intl.DateTimeFormat(h24 ? "en-GB" : "en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: !h24 }).format(now); c.querySelector(".i").textContent = hour >= 6 && hour < 18 ? "☀️" : "🌙"; const day = new Intl.DateTimeFormat(lang === "he" ? "he-IL" : "en-US", { timeZone: tz, weekday: "short" }).format(now); c.querySelector(".d").textContent = `${day} · ${tz === myTZ ? L("here") : diff === 0 ? L("same") : `${Math.abs(diff)}${diff > 0 ? L("ahead") : L("behind")}`}`; }); }
+
+    // ---------- stopwatch ----------
+    const fmtSW = (ms) => { const cs = Math.floor(ms / 10) % 100, s = Math.floor(ms / 1000) % 60, m = Math.floor(ms / 60000) % 60, h = Math.floor(ms / 3600000); return (h ? h + ":" + pad(m) : pad(m)) + ":" + pad(s) + "." + pad(cs); };
+    const sw = {
+        running: false, base: 0, t0: 0, laps: [],
+        now() { return this.base + (this.running ? performance.now() - this.t0 : 0); },
+        toggle() { if (this.running) { this.base = this.now(); this.running = false; } else { this.t0 = performance.now(); this.running = true; } this.render(); },
+        lap() { if (!this.running) return; const total = this.now(), prev = this.laps.length ? this.laps[0].total : 0; this.laps.unshift({ total, lap: total - prev }); this.render(); },
+        reset() { if (this.running) return; this.base = 0; this.laps = []; this.render(); },
+        render() { $("swStart").textContent = this.running ? L("stop") : this.base ? L("resume") : L("start"); $("swLap").disabled = !this.running; $("swReset").disabled = this.running || !this.base; $("sw").textContent = fmtSW(this.now());
+            const ls = this.laps.map((x) => x.lap), mn = Math.min(...ls), mx = Math.max(...ls);
+            $("laps").innerHTML = this.laps.map((x, i) => `<div class="${ls.length > 2 && x.lap === mn ? "best" : ls.length > 2 && x.lap === mx ? "worst" : ""}"><span>${L("lapN")} ${this.laps.length - i}</span><span>${fmtSW(x.lap)}</span><span>${fmtSW(x.total)}</span></div>`).join(""); }
+    };
+    $("swStart").onclick = () => sw.toggle(); $("swLap").onclick = () => sw.lap(); $("swReset").onclick = () => sw.reset();
+
+    // ---------- timer ----------
+    let actx = null;
+    function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime; for (let k = 0; k < 6; k++) { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = k % 2 ? 1046 : 880; g.gain.setValueAtTime(0.0001, t + k * 0.35); g.gain.exponentialRampToValueAtTime(0.25, t + k * 0.35 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + k * 0.35 + 0.28); o.connect(g).connect(actx.destination); o.start(t + k * 0.35); o.stop(t + k * 0.35 + 0.3); } } catch (e) {} }
+    const fmtT = (ms) => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ":" + pad(m) : pad(Math.floor(s / 60))) + ":" + pad(s % 60); };
+    const tm = {
+        running: false, total: 300000, left: 300000, end: 0, done: false,
+        read() { const m = Math.max(0, Math.min(999, parseInt($("tMin").value) || 0)), s = Math.max(0, Math.min(59, parseInt($("tSec").value) || 0)); return (m * 60 + s) * 1000; },
+        set(ms) { if (this.running) return; this.total = this.left = ms; this.done = false; $("tMin").value = Math.floor(ms / 60000); $("tSec").value = Math.floor(ms / 1000) % 60; this.render(); },
+        toggle() { if (this.done) return this.reset(); if (this.running) { this.left = this.end - Date.now(); this.running = false; } else { if (this.left === this.total) { this.total = this.left = this.read(); } if (this.left <= 0) return; this.end = Date.now() + this.left; this.running = true; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {} } this.buttons(); },
+        reset() { this.running = false; this.done = false; this.total = this.left = this.read(); $("tm").classList.remove("flash"); this.buttons(); this.render(); },
+        buttons() { $("tStart").textContent = this.done ? L("reset") : this.running ? L("pause") : this.left < this.total ? L("resume") : L("start"); $("inputs").style.visibility = this.running || this.left < this.total ? "hidden" : "visible"; },
+        tick() { if (!this.running) return; this.left = this.end - Date.now(); if (this.left <= 0) { this.left = 0; this.running = false; this.done = true; $("tm").classList.add("flash"); beep(); document.title = "⏰ " + L("done"); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); this.buttons(); } else document.title = `⏳ ${fmtT(this.left)}`; this.render(); },
+        render() { $("tm").textContent = this.done ? L("done") : fmtT(this.left); $("arc").setAttribute("stroke-dashoffset", String(282.74 * (1 - (this.total ? this.left / this.total : 0)))); }
+    };
+    function presets() { $("presets").innerHTML = ""; for (const m of [1, 3, 5, 10, 15, 25, 60]) { const b = document.createElement("button"); b.className = "chip"; b.textContent = `${m} ${L("min")}`; b.onclick = () => tm.set(m * 60000); $("presets").appendChild(b); } }
+    $("tStart").onclick = () => tm.toggle(); $("tReset").onclick = () => tm.reset();
+    ["tMin", "tSec"].forEach((id) => $(id).addEventListener("input", () => { if (!tm.running) { tm.total = tm.left = tm.read(); tm.done = false; tm.render(); } }));
+
+    // ---------- keyboard ----------
+    document.addEventListener("keydown", (e) => { if (e.target.tagName === "INPUT") return; if (e.key === "f" || e.key === "F") $("fsBtn").click(); if (e.code === "Space") { if (tab === "stop") { e.preventDefault(); sw.toggle(); } if (tab === "timer") { e.preventDefault(); tm.toggle(); } } if ((e.key === "l" || e.key === "L") && tab === "stop") sw.lap(); });
+
+    // ---------- loop ----------
+    function frame() { tickClock(new Date()); if (sw.running) $("sw").textContent = fmtSW(sw.now()); tm.tick(); requestAnimationFrame(frame); }
+    setInterval(() => { if (document.hidden) { tm.tick(); } }, 500);
+    setAccent(store.get("clock_accent", ACC[0]));
+    applyLang();
+    const start = location.hash.slice(1) || store.get("clock_tab", "clock");
+    show(["clock", "world", "stop", "timer"].includes(start) ? start : "clock");
+    tm.render(); frame();
+})();
+</script>
+</body>
+</html>
