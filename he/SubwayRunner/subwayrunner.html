@@ -1,0 +1,291 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="מחליפים מסלולים, קופצים מעל מחסומים ומתחמקים מרכבות.">
+    <title>רץ הרכבת · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SubwayRunner/subwayrunner"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SubwayRunner/subwayrunner"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SubwayRunner/subwayrunner"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SubwayRunner/subwayrunner">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/game-shell.css">
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">רץ הרכבת</h1>
+        <div class="stats">
+            <div class="stat"><b id="score">0</b><small>ניקוד</small></div>
+            <div class="stat"><b id="best">0</b><small>שיא</small></div>
+        </div>
+    </div>
+
+    <div class="stage">
+        <div class="frame">
+            <canvas id="c" width="420" height="640"></canvas>
+            <div class="overlay" id="start">
+                <div>
+                    <h2 data-i18n-done="1">רץ הרכבת</h2>
+                    <p data-i18n-done="1">⬅ ➡ החלפת מסלול · ⬆ / רווח קפיצה<br>קפצו מעל המחסומים, התחמקו מהרכבות ואספו מטבעות!</p>
+                    <button class="btn" id="startBtn">▶ לרוץ</button>
+                </div>
+            </div>
+            <div class="overlay hidden" id="over">
+                <div>
+                    <h2>נתפסת!</h2>
+                    <p id="final"></p>
+                    <button class="btn" id="againBtn">↻ לרוץ שוב</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="touch">
+        <button data-k="left">⬅</button><button data-k="jump">⬆</button><button data-k="right">➡</button>
+    </div>
+    <p class="hint">בטלפון: מחליקים על המשחק כדי לזוז</p>
+
+    <script>
+    (() => {
+        const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height, HOR = 150, BASE = H - 40;
+        const $ = (id) => document.getElementById(id);
+        let best = +localStorage.getItem("subwayBest") || 0;
+        $("best").textContent = best;
+
+        let lane, jumpT, objs, speed, dist, coins, running, spawnT, last, shake;
+
+        function reset() {
+            lane = 1; jumpT = 0; objs = []; speed = 0.45; dist = 0; coins = 0; spawnT = 0; shake = 0;
+        }
+        // perspective helpers: z = 0 far (horizon) → 1 near (bottom)
+        const yAt = (z) => HOR + (BASE - HOR) * z * z;
+        const scaleAt = (z) => 0.12 + 0.88 * z * z;
+        const xAt = (laneIdx, z) => W / 2 + (laneIdx - 1) * 120 * scaleAt(z);
+
+        function spawn() {
+            const r = Math.random();
+            const l = Math.floor(Math.random() * 3);
+            if (r < 0.38) objs.push({ type: "train", lane: l, z: 0, len: 0.22 });
+            else if (r < 0.7) objs.push({ type: "barrier", lane: l, z: 0 });
+            else for (let i = 0; i < 4; i++) objs.push({ type: "coin", lane: l, z: -i * 0.07 });
+            // sometimes block two lanes, never all three
+            if (r < 0.2) {
+                const l2 = (l + 1 + Math.floor(Math.random() * 2)) % 3;
+                objs.push({ type: "train", lane: l2, z: -0.05, len: 0.22 });
+            }
+        }
+
+        function jumpH() { return jumpT > 0 ? Math.sin((1 - jumpT) * Math.PI) * 70 : 0; }
+
+        function update(dt) {
+            dist += speed * dt * 60;
+            speed = Math.min(1.3, speed + dt * 0.012);
+            if (jumpT > 0) jumpT = Math.max(0, jumpT - dt * 1.6);
+            spawnT -= dt * speed;
+            if (spawnT <= 0) { spawn(); spawnT = 0.55 + Math.random() * 0.45; }
+
+            for (const o of objs) o.z += dt * speed * 0.9;
+            const airborne = jumpH() > 30;
+            for (const o of objs) {
+                if (o.hit || o.lane !== lane) continue;
+                const near = o.type === "train" ? (o.z > 0.86 && o.z - o.len < 0.98) : (o.z > 0.88 && o.z < 0.98);
+                if (!near) continue;
+                if (o.type === "coin") { o.hit = true; coins++; beep(880, 0.05); }
+                else if (o.type === "barrier" && !airborne) return crash();
+                else if (o.type === "train") return crash();
+            }
+            objs = objs.filter((o) => (o.type === "train" ? o.z - o.len : o.z) < 1.15 && !(o.type === "coin" && o.hit));
+            $("score").textContent = score();
+        }
+
+        const score = () => Math.floor(dist / 10) + coins * 10;
+
+        function drawTrack() {
+            const sky = ctx.createLinearGradient(0, 0, 0, HOR);
+            sky.addColorStop(0, "#1b1640"); sky.addColorStop(1, "#3a2a7a");
+            ctx.fillStyle = sky; ctx.fillRect(0, 0, W, HOR);
+            // city silhouette
+            ctx.fillStyle = "#151233";
+            for (let i = 0; i < 12; i++) {
+                const bw = 40, bh = 30 + ((i * 37) % 70);
+                ctx.fillRect(i * 36 - 10, HOR - bh, bw, bh);
+            }
+            ctx.fillStyle = "#12152b"; ctx.fillRect(0, HOR, W, H - HOR);
+            // rails per lane
+            for (let l = 0; l < 3; l++) {
+                ctx.fillStyle = "#1e2347";
+                ctx.beginPath();
+                ctx.moveTo(xAt(l, 0) - 6, HOR); ctx.lineTo(xAt(l, 0) + 6, HOR);
+                ctx.lineTo(xAt(l, 1.05) + 58, yAt(1.05)); ctx.lineTo(xAt(l, 1.05) - 58, yAt(1.05));
+                ctx.fill();
+            }
+            // sleepers
+            const off = (dist / 40) % 1;
+            ctx.strokeStyle = "#2a3060"; ctx.lineWidth = 2;
+            for (let i = 0; i < 14; i++) {
+                const z = (i + off) / 13;
+                const y = yAt(z), s = scaleAt(z);
+                ctx.globalAlpha = 0.3 + 0.7 * z;
+                ctx.beginPath(); ctx.moveTo(W / 2 - 190 * s, y); ctx.lineTo(W / 2 + 190 * s, y); ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function drawObj(o) {
+            if (o.z < 0) return;
+            const z = Math.min(o.z, 1.1), y = yAt(z), s = scaleAt(z), x = xAt(o.lane, z);
+            if (o.type === "coin") {
+                ctx.fillStyle = "#ffc94d";
+                ctx.beginPath(); ctx.ellipse(x, y - 40 * s, 12 * s, 14 * s, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#fff3"; ctx.fillRect(x - 3 * s, y - 50 * s, 3 * s, 16 * s);
+            } else if (o.type === "barrier") {
+                ctx.fillStyle = "#ff4d8d";
+                ctx.fillRect(x - 52 * s, y - 34 * s, 104 * s, 14 * s);
+                ctx.fillStyle = "#fff";
+                for (let i = 0; i < 4; i++) ctx.fillRect(x - 46 * s + i * 26 * s, y - 34 * s, 12 * s, 14 * s);
+                ctx.fillStyle = "#9aa0c8";
+                ctx.fillRect(x - 48 * s, y - 20 * s, 6 * s, 20 * s); ctx.fillRect(x + 42 * s, y - 20 * s, 6 * s, 20 * s);
+            } else {
+                const zBack = Math.max(0, o.z - o.len);
+                const yb = yAt(zBack), sb = scaleAt(zBack), xb = xAt(o.lane, zBack);
+                const hF = 150 * s, hB = 150 * sb;
+                // roof
+                ctx.fillStyle = "#3d7bd9";
+                ctx.beginPath();
+                ctx.moveTo(xb - 54 * sb, yb - hB); ctx.lineTo(xb + 54 * sb, yb - hB);
+                ctx.lineTo(x + 54 * s, y - hF); ctx.lineTo(x - 54 * s, y - hF); ctx.fill();
+                // front
+                ctx.fillStyle = "#2a5cb0";
+                ctx.fillRect(x - 54 * s, y - hF, 108 * s, hF);
+                ctx.fillStyle = "#9fd3ff";
+                ctx.fillRect(x - 42 * s, y - hF + 18 * s, 84 * s, 40 * s);
+                ctx.fillStyle = "#ffc94d";
+                ctx.fillRect(x - 40 * s, y - 24 * s, 16 * s, 10 * s); ctx.fillRect(x + 24 * s, y - 24 * s, 16 * s, 10 * s);
+            }
+        }
+
+        let px = xAt(1, 0.93);
+        function drawPlayer(dt) {
+            const target = xAt(lane, 0.93);
+            px += (target - px) * Math.min(1, dt * 14);
+            const y = yAt(0.93) - jumpH();
+            ctx.fillStyle = "rgba(0,0,0,.35)";
+            ctx.beginPath(); ctx.ellipse(px, yAt(0.93), 22, 7, 0, 0, Math.PI * 2); ctx.fill();
+            const t = performance.now() / 90;
+            // legs
+            ctx.strokeStyle = "#2ee6c9"; ctx.lineWidth = 7; ctx.lineCap = "round";
+            const swing = jumpT > 0 ? 0 : Math.sin(t) * 9;
+            ctx.beginPath(); ctx.moveTo(px - 6, y - 26); ctx.lineTo(px - 6 + swing, y - 4);
+            ctx.moveTo(px + 6, y - 26); ctx.lineTo(px + 6 - swing, y - 4); ctx.stroke();
+            // body + head + cap
+            ctx.fillStyle = ((window.GameHub && window.GameHub.skin && window.GameHub.skin("subwaysurfer")) || "#7c5cff"); ctx.fillRect(px - 14, y - 58, 28, 34);
+            ctx.fillStyle = "#ffd7b0"; ctx.beginPath(); ctx.arc(px, y - 68, 11, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#ff4d8d"; ctx.fillRect(px - 12, y - 80, 24, 7); ctx.fillRect(px, y - 76, 16, 4);
+        }
+
+        function frame(now) {
+            if (!running) return;
+            const dt = Math.min(0.05, (now - last) / 1000); last = now;
+            update(dt);
+            ctx.save();
+            if (shake > 0) { ctx.translate((Math.random() - .5) * shake, 0); shake *= 0.9; }
+            drawTrack();
+            const sorted = [...objs].sort((a, b) => a.z - b.z);
+            sorted.filter((o) => o.z < 0.93).forEach(drawObj);
+            drawPlayer(dt);
+            sorted.filter((o) => o.z >= 0.93).forEach(drawObj);
+            ctx.restore();
+            if (running) requestAnimationFrame(frame);
+        }
+
+        function crash() {
+            running = false; beep(140, 0.3);
+            const s = score();
+            if (s > best) { best = s; localStorage.setItem("subwayBest", best); $("best").textContent = best; }
+            $("final").textContent = `Score ${s} · ${coins} coins`;
+            $("over").classList.remove("hidden");
+            window.GameHub && window.GameHub.saveScore(s);
+        }
+
+        function start() {
+            reset(); running = true; last = performance.now();
+            $("start").classList.add("hidden"); $("over").classList.add("hidden");
+            requestAnimationFrame(frame);
+        }
+
+        function act(k) {
+            if (!running) return;
+            if (k === "left" && lane > 0) lane--;
+            if (k === "right" && lane < 2) lane++;
+            if (k === "jump" && jumpT === 0) { jumpT = 1; beep(520, 0.06); }
+        }
+        addEventListener("keydown", (e) => {
+            const map = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "jump", KeyW: "jump", Space: "jump" };
+            if (map[e.code]) { e.preventDefault(); if (!running && (e.code === "Space")) return start(); act(map[e.code]); }
+        });
+        document.querySelectorAll(".touch button").forEach((b) => b.addEventListener("pointerdown", () => act(b.dataset.k)));
+        let sx = 0, sy = 0;
+        cv.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; });
+        cv.addEventListener("pointerup", (e) => {
+            const dx = e.clientX - sx, dy = e.clientY - sy;
+            if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) act(dx < 0 ? "left" : "right");
+            else if (dy < -30 || (Math.abs(dx) < 10 && Math.abs(dy) < 10)) act("jump");
+        });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+
+        let ac;
+        function beep(f, d) {
+            try {
+                ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+                const o = ac.createOscillator(), g = ac.createGain();
+                o.frequency.value = f; o.type = "square"; g.gain.value = 0.05;
+                g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+                o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+            } catch (e) {}
+        }
+        reset(); drawTrack(); drawPlayer(0);
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{direction:ltr;max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+</style>
+    <div class="gh-info">
+        <section><h2>על רץ הרכבת</h2><p>רוצו לאורך מסילה עם שלושה מסלולים הכי מהר שאפשר. רכבות מגיעות ישר אליכם, אז החליפו מסלול כדי לזוז מהדרך, וקפצו מעל המחסומים האדומים־לבנים. אספו מטבעות לנקודות נוספות. ככל ששורדים יותר, הרכבות מגיעות מהר יותר.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חץ ימינה / שמאלה</td><td>החלפת מסלול</td></tr><tr><td>למעלה / רווח</td><td>קפיצה</td></tr><tr><td>טלפון</td><td>החלקה שמאלה, ימינה או למעלה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הסתכלו לסוף המסלול, לא על הרץ שלכם.</li><li>מעל מחסומים אפשר לקפוץ, מעל רכבות לא. בשביל רכבות מחליפים מסלול.</li><li>שורת מטבעות היא הרבה פעמים הדרך הכי בטוחה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Subway Runner</h3><p>Subway Runner is all about reading the track early. Trains and barriers come out of the distance, and the further ahead you look, the more time you have to decide. Keep your eyes near the top of the track, not on your runner. Your runner is always in the same place, so you don't need to watch it.</p><p>Remember the two rules: barriers can be jumped and trains can't. When you see a train in your lane, change lanes. When you see a barrier, jump. Lines of coins usually lead through a safe path, so following them is often the easiest way to avoid trouble. As the speed goes up, make decisions earlier and avoid last-moment lane changes, because changing into a lane with a train arriving is the most common way to crash.</p><h3>From beginner to expert</h3><ul><li><b>Beginner:</b> Practise switching lanes calmly. Don't swipe twice when you only need to move once.</li><li><b>Getting good:</b> Follow coin lines and start jumping barriers without slowing down to think.</li><li><b>Expert:</b> At high speed, plan two obstacles ahead and stay in the middle lane when you can, so you always have two ways out.</li></ul><h3>Did you know?</h3><p>Endless runners became one of the most popular game types on phones in the 2010s. Temple Run (2011) and Subway Surfers (2012) were downloaded billions of times between them, and their three-lane, swipe-to-dodge idea is the same one this game uses.</p><h3>Questions players ask</h3><h4>How do I play on a phone?</h4><p>Swipe left or right to change lanes and swipe up to jump.</p><h4>Do coins matter?</h4><p>Yes, they add to your score, and a line of coins is often the safest way through.</p><h4>Why does it get harder?</h4><p>The trains speed up the longer you survive, so a long run is worth much more than a short one.</p><p class="by">Guide written by Noam, who makes the games on this site. Spotted a mistake or have a tip to add? <a href="mailto:noam@noamtoder.com">Email me</a> · <a href="/he/about">About the Game Hub</a></p></section><!-- /guide -->
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/DinoGame/dinogame">ריצת הדינו</a><a href="/he/Snake/snake">נחש</a><a href="/Mario/mario">קופץ הפיקסלים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false, capture: true });
+    </script>
+    <script type="module" src="/hub.js"></script>
+    <script src="/gamepad.js" defer=""></script>
+
+
+</body></html>

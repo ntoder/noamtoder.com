@@ -4,7 +4,11 @@
 // To fix or add a translation, edit the lists below.
 
 const KEY = "gh_lang";
+// Pages under /he/ are the Hebrew copies made for search engines (see _tools/hebrew.mjs)
+const ON_HE = typeof location !== "undefined" && /^\/he(\/|$)/.test(location.pathname);
+const HE_LINK = /^\/(about|[A-Z][A-Za-z0-9]*\/[a-z0-9]+)?$/;
 export function getLang() {
+    if (ON_HE) return "he";
     try {
         const saved = localStorage.getItem(KEY);
         if (saved === "he" || saved === "en") return saved;
@@ -13,6 +17,7 @@ export function getLang() {
 }
 export function setLang(l) {
     try { localStorage.setItem(KEY, l); } catch (e) {}
+    if (ON_HE && l === "en") { location.href = (location.pathname.replace(/^\/he(\/index\.html)?/, "") || "/") + location.search + location.hash; return; }
     location.reload();
 }
 
@@ -664,6 +669,8 @@ function translateTree(root) {
         const out = tr(key);
         if (out != null) t.nodeValue = raw.replace(key, out);
     }
+    // links on the Hebrew copies stay inside /he/
+    if (ON_HE) base.querySelectorAll("a[href^='/']").forEach((a) => { const m = a.getAttribute("href").match(/^([^?#]*)(.*)$/); if (HE_LINK.test(m[1])) a.setAttribute("href", (m[1] === "/" ? "/he/" : "/he" + m[1]) + m[2]); });
     // 3) attributes
     base.querySelectorAll("[placeholder],[title],[aria-label]").forEach((el) => {
         if (el.closest("[data-noi18n]")) return;

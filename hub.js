@@ -53,6 +53,7 @@ const ADSENSE_SRC = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle
 // ---------- Helpers ----------
 export function gameIdFromPath(path) {
     const parts = path.split("/").filter(Boolean);
+    if (parts[0] === "he") parts.shift();   // Hebrew copies live under /he/
     if (parts.length < 2) return null;
     const id = parts[0].toLowerCase();
     if (GAMES[id]) return id;
@@ -591,9 +592,9 @@ async function showGameExtras() {
 }
 
 // the Hub pet waves from the corner of the homepage
-if (location.pathname === "/" || location.pathname === "/index.html") domReady.then(() => import("./pet.js").then((m) => m.mountBuddy()).catch(() => {}));
+if (/^\/(he\/?)?(index\.html)?$/.test(location.pathname)) domReady.then(() => import("./pet.js").then((m) => m.mountBuddy()).catch(() => {}));
 // Mac visitors (not already in the app): a small "get the Mac app" note on the homepage
-if ((location.pathname === "/" || location.pathname === "/index.html") && /Macintosh/.test(navigator.userAgent) && !/NoamGameHubApp/.test(navigator.userAgent) && navigator.maxTouchPoints < 2) {
+if (/^\/(he\/?)?(index\.html)?$/.test(location.pathname) && /Macintosh/.test(navigator.userAgent) && !/NoamGameHubApp/.test(navigator.userAgent) && navigator.maxTouchPoints < 2) {
   domReady.then(() => {
     try { if (localStorage.getItem("gh_macapp_hide") || !localStorage.getItem("gh_cookies")) return; } catch (e) { return; }
     const he = document.documentElement.lang === "he";

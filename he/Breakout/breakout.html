@@ -1,0 +1,239 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="מנפצים כל לבנה, שלב אחרי שלב.">
+    <title>מנפץ הלבנים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Breakout/breakout"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Breakout/breakout"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Breakout/breakout"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Breakout/breakout">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/game-shell.css">
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">מנפץ הלבנים</h1>
+        <div class="stats">
+            <div class="stat"><b id="score">0</b><small>ניקוד</small></div>
+            <div class="stat"><b id="lives">3</b><small>חיים</small></div>
+            <div class="stat"><b id="level">1</b><small>שלב</small></div>
+        </div>
+    </div>
+    <div class="stage">
+        <div class="frame">
+            <canvas id="c" width="640" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>מנפץ הלבנים</h2>
+                <p data-i18n-done="1">זזים עם העכבר, ⬅ ➡ או האצבע.<br>לחיצה / רווח כדי לשגר. נפצו את כל הלבנים!</p>
+                <button class="btn" id="startBtn">▶ נגינה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2 id="overTitle">המשחק נגמר</h2>
+                <p id="final"></p>
+                <button class="btn" id="againBtn">↻ לשחק שוב</button>
+            </div></div>
+        </div>
+    </div>
+    <p class="hint" data-i18n-done="1">שיא: <b id="best">0</b> · לבנים מזהב צריכות שתי פגיעות · תפסו את ה־★ למחבט רחב</p>
+
+    <script>
+    (() => {
+        const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height, $ = (id) => document.getElementById(id);
+        const ROWS_COLORS = ["#ff4d8d", "#ff9d4d", "#ffc94d", "#2ee6a0", "#2ee6c9", "#7c5cff"];
+        let best = +localStorage.getItem("breakoutBest") || 0; $("best").textContent = best;
+        let paddle, ball, bricks, score, lives, level, running, stuck, keys = {}, powers, last;
+
+        function buildLevel() {
+            bricks = [];
+            const cols = 10, rows = Math.min(6 + level - 1, 9), bw = (W - 40) / cols;
+            for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+                if (level > 1 && (r + c + level) % 7 === 0) continue;
+                const tough = level > 1 && Math.random() < 0.12 + level * 0.03;
+                bricks.push({ x: 20 + c * bw, y: 60 + r * 26, w: bw - 4, h: 20, hp: tough ? 2 : 1, color: ROWS_COLORS[r % 6] });
+            }
+        }
+        function resetBall() {
+            stuck = true;
+            ball = { x: paddle.x, y: paddle.y - 10, r: 8, vx: 0, vy: 0, speed: 6 + level * 0.6 };
+        }
+        function newGame() {
+            score = 0; lives = 3; level = 1; powers = [];
+            paddle = { x: W / 2, y: H - 30, w: 100, wide: 0 };
+            buildLevel(); resetBall(); hud();
+        }
+        function hud() { $("score").textContent = score; $("lives").textContent = lives; $("level").textContent = level; }
+
+        function launch() {
+            if (!stuck) return;
+            stuck = false;
+            const a = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
+            ball.vx = Math.cos(a) * ball.speed; ball.vy = Math.sin(a) * ball.speed;
+        }
+
+        function update(k) {
+            if (keys.left) paddle.x -= 9 * k;
+            if (keys.right) paddle.x += 9 * k;
+            if (paddle.wide > 0) paddle.wide -= k;
+            paddle.w = paddle.wide > 0 ? 160 : 100;
+            paddle.x = Math.max(paddle.w / 2, Math.min(W - paddle.w / 2, paddle.x));
+            if (stuck) { ball.x = paddle.x; ball.y = paddle.y - 12; return; }
+
+            const steps = 3;
+            for (let s = 0; s < steps; s++) {
+                ball.x += ball.vx * k / steps; ball.y += ball.vy * k / steps;
+                if (ball.x < ball.r) { ball.x = ball.r; ball.vx *= -1; }
+                if (ball.x > W - ball.r) { ball.x = W - ball.r; ball.vx *= -1; }
+                if (ball.y < ball.r) { ball.y = ball.r; ball.vy *= -1; }
+                // paddle
+                if (ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y + ball.r <= paddle.y + 14 &&
+                    Math.abs(ball.x - paddle.x) <= paddle.w / 2 + ball.r) {
+                    const hitPos = (ball.x - paddle.x) / (paddle.w / 2);
+                    const a = -Math.PI / 2 + hitPos * 1.05;
+                    ball.vx = Math.cos(a) * ball.speed; ball.vy = Math.sin(a) * ball.speed;
+                    beep(330, 0.04);
+                }
+                // bricks
+                for (const b of bricks) {
+                    if (b.hp <= 0) continue;
+                    const cx = Math.max(b.x, Math.min(ball.x, b.x + b.w)), cy = Math.max(b.y, Math.min(ball.y, b.y + b.h));
+                    if ((ball.x - cx) ** 2 + (ball.y - cy) ** 2 > ball.r ** 2) continue;
+                    const overlapX = Math.min(ball.x + ball.r - b.x, b.x + b.w - (ball.x - ball.r));
+                    const overlapY = Math.min(ball.y + ball.r - b.y, b.y + b.h - (ball.y - ball.r));
+                    if (overlapX < overlapY) ball.vx *= -1; else ball.vy *= -1;
+                    b.hp--;
+                    score += b.hp > 0 ? 5 : 10 * level; hud();
+                    beep(b.hp > 0 ? 440 : 660, 0.04);
+                    if (b.hp <= 0 && Math.random() < 0.08) powers.push({ x: b.x + b.w / 2, y: b.y });
+                    break;
+                }
+            }
+            ball.speed = Math.min(13, ball.speed + 0.0008 * k);
+            const sp = Math.hypot(ball.vx, ball.vy) || 1;
+            ball.vx = ball.vx / sp * ball.speed; ball.vy = ball.vy / sp * ball.speed;
+
+            powers.forEach((p) => (p.y += 3 * k));
+            powers = powers.filter((p) => {
+                if (p.y > paddle.y - 10 && p.y < paddle.y + 14 && Math.abs(p.x - paddle.x) < paddle.w / 2 + 10) { paddle.wide = 600; beep(990, 0.12); return false; }
+                return p.y < H;
+            });
+
+            if (ball.y > H + 20) {
+                lives--; hud(); beep(140, 0.25);
+                if (lives <= 0) return end(false);
+                resetBall();
+            }
+            if (bricks.every((b) => b.hp <= 0)) {
+                level++; score += 100; hud(); beep(880, 0.2);
+                buildLevel(); powers = []; resetBall();
+            }
+        }
+
+        function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
+        function draw() {
+            ctx.fillStyle = "#12152b"; ctx.fillRect(0, 0, W, H);
+            for (const b of bricks) {
+                if (b.hp <= 0) continue;
+                ctx.fillStyle = b.hp > 1 ? "#ffd700" : b.color; roundRect(b.x, b.y, b.w, b.h, 5);
+                ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(b.x + 3, b.y + 3, b.w - 6, 4);
+            }
+            powers.forEach((p) => { ctx.fillStyle = "#ffc94d"; ctx.font = "20px sans-serif"; ctx.textAlign = "center"; ctx.fillText("★", p.x, p.y); });
+            ctx.fillStyle = paddle.wide > 0 ? "#ffc94d" : ((window.GameHub && window.GameHub.skin && window.GameHub.skin("breakout")) || "#2ee6c9");
+            roundRect(paddle.x - paddle.w / 2, paddle.y, paddle.w, 12, 6);
+            ctx.fillStyle = "#eef0ff"; ctx.shadowColor = "#7c5cff"; ctx.shadowBlur = 14;
+            ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+            if (stuck && running) {
+                ctx.fillStyle = "#9aa0c8"; ctx.font = "600 15px Inter, sans-serif"; ctx.textAlign = "center";
+                ctx.fillText("Click or press Space to launch", W / 2, H / 2 + 60);
+            }
+        }
+
+        function loop(now) {
+            if (!running) return;
+            const k = Math.min(3, (now - last) / 16.67); last = now;
+            update(k); draw(); if (running) requestAnimationFrame(loop);
+        }
+        function end() {
+            running = false; draw();
+            if (score > best) { best = score; localStorage.setItem("breakoutBest", best); $("best").textContent = best; }
+            $("final").textContent = `Score ${score} · reached level ${level}`;
+            $("over").classList.remove("hidden");
+            window.GameHub && window.GameHub.saveScore(score);
+        }
+        function start() {
+            newGame(); running = true; last = performance.now();
+            $("start").classList.add("hidden"); $("over").classList.add("hidden");
+            requestAnimationFrame(loop);
+        }
+
+        function toCanvasX(clientX) { const r = cv.getBoundingClientRect(); return (clientX - r.left) * (W / r.width); }
+        cv.addEventListener("pointermove", (e) => { if (paddle) paddle.x = toCanvasX(e.clientX); });
+        cv.addEventListener("pointerdown", (e) => { if (paddle) paddle.x = toCanvasX(e.clientX); launch(); });
+        addEventListener("keydown", (e) => {
+            if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
+            if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+            if (e.code === "Space") { e.preventDefault(); running ? launch() : start(); }
+        });
+        addEventListener("keyup", (e) => {
+            if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+            if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+        });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+
+        let ac;
+        function beep(f, d) {
+            try {
+                ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+                const o = ac.createOscillator(), g = ac.createGain();
+                o.frequency.value = f; o.type = "triangle"; g.gain.value = 0.06;
+                g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+                o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+            } catch (e) {}
+        }
+        newGame(); draw();
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{direction:ltr;max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+</style>
+    <div class="gh-info">
+        <section><h2>על מנפץ הלבנים</h2><p>הקפיצו את הכדור עם המחבט ושברו כל לבנה על המסך. המקום שבו הכדור פוגע במחבט קובע את הזווית, כך שאפשר לכוון. לבנים מזהב צריכות שתי פגיעות, וכוכב נופל מרחיב את המחבט לזמן מה. נקו את הקיר כדי לעבור לשלב קשה יותר עם כדור מהיר יותר.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>עכבר / אצבע</td><td>הזזת המחבט</td></tr><tr><td>חצים</td><td>הזזת המחבט</td></tr><tr><td>לחיצה / רווח</td><td>שיגור הכדור</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>פגעו בכדור עם קצה המחבט כדי לשלוח אותו הצידה.</li><li>פרצו חור עד למעלה ותנו לכדור לקפוץ שם.</li><li>תפסו את הכוכב: מחבט רחב הופך את השלבים המהירים להרבה יותר קלים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Brick Smash</h3><p>In Brick Smash you aim with the paddle. The ball bounces off at an angle that depends on where it hits: the middle sends it almost straight up, and the edges send it off sideways. Use the edges on purpose to steer the ball toward the bricks you want, especially the last few stubborn ones.</p><p>The best trick in any brick breaker is to tunnel. Break a narrow hole through one side of the wall, and get the ball through it. Once the ball is above the bricks, it bounces between the ceiling and the top row, breaking bricks over and over without you doing anything. Gold bricks need two hits, so don't leave them for the end. And always catch the star: a wider paddle makes the fast levels much easier.</p><h3>From beginner to expert</h3><ul><li><b>Beginner:</b> Keep the ball alive. Move your paddle under the ball early instead of chasing it at the last moment.</li><li><b>Getting good:</b> Start aiming with the paddle's edges and try to tunnel through one side of the wall.</li><li><b>Expert:</b> On fast levels, watch where the ball will land, not where it is now, and line up your shots to clear the last bricks quickly.</li></ul><h3>Did you know?</h3><p>Breakout was released by Atari in 1976. Steve Wozniak, who later co-founded Apple with Steve Jobs, helped design the original arcade machine. Games like Arkanoid later added power-ups, the same idea as the star in Brick Smash.</p><h3>Questions players ask</h3><h4>How do I launch the ball?</h4><p>Click, tap or press Space. You can move the paddle first to choose where it starts.</p><h4>What does the star do?</h4><p>It makes your paddle much wider for a while, so it's easier to catch the ball.</p><h4>Why is the ball faster now?</h4><p>Each new level speeds the ball up a little. That's what makes later levels worth more points.</p><p style="margin-top:16px">📖 <b>Read more:</b> <a href="/articles/breakout-history-and-tips">Brick-breaking games: the story of Breakout and how to clear every level</a></p><p class="by">Guide written by Noam, who makes the games on this site. Spotted a mistake or have a tip to add? <a href="mailto:noam@noamtoder.com">Email me</a> · <a href="/he/about">About the Game Hub</a></p></section><!-- /guide -->
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Memory/memory">משחק הזיכרון</a><a href="/he/DinoGame/dinogame">ריצת הדינו</a><a href="/he/MazeMuncher/mazemuncher">זולל המבוך</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false, capture: true });
+    </script>
+    <script type="module" src="/hub.js"></script>
+    <script src="/gamepad.js" defer=""></script>
+
+
+</body></html>

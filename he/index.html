@@ -1,0 +1,930 @@
+<!DOCTYPE html><html lang="he" class="he" dir="rtl"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <!-- Google tag (gtag.js) -->
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js', new Date());
+      gtag('config', 'G-RX7DB1FEWY');
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="יותר מ-280 משחקי דפדפן בחינם שנועם בנה: שחמט, סודוקו, נחש, כדורגל, משחקי מילים ועוד, ולכל משחק מדריך מלא. בלי הורדות, עובד גם בטלפון, והשיאים נשמרים בחשבון חינמי.">
+    <title>המשחקים של נועם · יותר מ-280 משחקי דפדפן בחינם עם מדריכים</title><link rel="canonical" href="https://noamtoder.com/he/"><link rel="alternate" hreflang="en" href="https://noamtoder.com/"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0b0d1a">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;family=Inter:wght@400;600;800&amp;display=swap" rel="stylesheet">
+        <style>
+        :root {
+            --bg: #0b0d1a;
+            --bg-2: #12152b;
+            --card: #171b36;
+            --card-hover: #1e2347;
+            --line: #2a3060;
+            --text: #eef0ff;
+            --muted: #9aa0c8;
+            --accent: #7c5cff;
+            --accent-2: #2ee6c9;
+            --hot: #ff4d8d;
+            --radius: 16px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background:
+                radial-gradient(1200px 600px at 10% -10%, rgba(124,92,255,.25), transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, rgba(46,230,201,.15), transparent 60%),
+                var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+        a { color: inherit; }
+
+        /* ---------- Navbar ---------- */
+        .navbar {
+            position: sticky; top: 0; z-index: 50;
+            display: flex; align-items: center; justify-content: space-between; gap: 16px;
+            padding: 14px clamp(16px, 4vw, 48px);
+            background: rgba(11,13,26,.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--line);
+        }
+        .logo {
+            display: flex; align-items: center; gap: 10px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 14px; letter-spacing: .5px; text-decoration: none;
+        }
+        .logo img { width: 30px; height: 30px; border-radius: 8px; }
+        .logo span { color: var(--accent-2); }
+        .navbar ul { display: flex; list-style: none; gap: 2px; flex-wrap: nowrap; }
+        .navbar ul a, .more-btn { white-space: nowrap; }
+        .logo { white-space: nowrap; flex: none; }
+        .more { position: relative; }
+        .more-btn { display: block; padding: 8px 14px; border-radius: 999px; border: 0; background: none; cursor: pointer;
+            font: 600 14px 'Inter', sans-serif; color: var(--muted); }
+        .more-btn:hover, .more.open .more-btn { background: var(--card); color: var(--text); }
+        .more-drop { display: none; position: absolute; top: calc(100% + 8px); left: 0; min-width: 180px; z-index: 60;
+            background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+        .more.open .more-drop { display: block; }
+        .navbar .more-drop a { border-radius: 8px; color: var(--text); }
+        .navbar .more-drop a:hover { background: var(--card-hover); }
+        .navbar .gh-lang { padding: 6px 10px; margin: 0 4px; }
+        .navbar ul a {
+            display: block; padding: 8px 14px; border-radius: 999px;
+            text-decoration: none; font-weight: 600; font-size: 14px; color: var(--muted);
+            transition: background .2s, color .2s;
+        }
+        .navbar ul a:hover, .navbar ul a:focus-visible { background: var(--card); color: var(--text); outline: none; }
+        .navbar ul a.active { background: var(--accent); color: #fff; }
+        .navbar ul a.prem-link { color: #ffc94d; }
+        .navbar ul a.danger:hover { background: var(--hot); color: #fff; }
+        .menu-btn {
+            display: none; background: var(--card); color: var(--text);
+            border: 1px solid var(--line); border-radius: 10px;
+            width: 40px; height: 40px; font-size: 20px; cursor: pointer;
+        }
+
+        /* ---------- Account ---------- */
+        .navbar ul { align-items: center; }
+        .hidden { display: none !important; }
+        .navbar ul a.login-btn {
+            background: var(--accent); color: #fff; margin-left: 6px;
+            box-shadow: 0 4px 16px rgba(124,92,255,.4);
+        }
+        .navbar ul a.login-btn:hover { background: #8f73ff; color: #fff; }
+        .user-menu { position: relative; margin-left: 6px; }
+        .user-btn {
+            display: flex; align-items: center; gap: 8px;
+            background: var(--card); color: var(--text);
+            border: 1px solid var(--line); border-radius: 999px;
+            padding: 4px 14px 4px 4px; font: 600 14px 'Inter', sans-serif; cursor: pointer;
+        }
+        .user-btn:hover { border-color: var(--accent); }
+        .avatar {
+            width: 28px; height: 28px; border-radius: 50%;
+            display: grid; place-items: center; overflow: hidden;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            font-size: 13px; font-weight: 800; color: #fff;
+        }
+        .avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .star { color: #ffc94d; }
+        .dropdown {
+            display: none; position: absolute; right: 0; top: calc(100% + 8px); min-width: 200px;
+            background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+            padding: 6px; box-shadow: 0 16px 40px rgba(0,0,0,.5); z-index: 60;
+        }
+        .user-menu.open .dropdown { display: block; }
+        .navbar .dropdown a, .navbar .dropdown button {
+            display: block; width: 100%; text-align: left;
+            padding: 10px 12px; border-radius: 8px; border: 0; background: none;
+            color: var(--text); font: 600 14px 'Inter', sans-serif; text-decoration: none; cursor: pointer;
+        }
+        .navbar .dropdown a:hover, .navbar .dropdown button:hover { background: var(--card-hover); }
+        @media (max-width: 1080px) {
+            .more-drop { position: static; display: block; border: 0; box-shadow: none; background: none; padding: 0 0 0 12px; }
+            .more-btn { display: none; }
+            .user-menu, .navbar ul a.login-btn { margin: 8px 0 0; }
+            .dropdown { position: static; margin-top: 6px; }
+        }
+
+        /* ---------- Hero ---------- */
+        .hero {
+            max-width: 1200px; margin: 0 auto;
+            padding: clamp(48px, 9vw, 110px) clamp(16px, 4vw, 48px) 40px;
+            text-align: center;
+        }
+        .badge {
+            display: inline-block; padding: 6px 14px; border-radius: 999px;
+            background: rgba(46,230,201,.12); color: var(--accent-2);
+            font-size: 13px; font-weight: 600; border: 1px solid rgba(46,230,201,.3);
+            margin-bottom: 22px;
+        }
+        .hero h1 {
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(22px, 5vw, 48px); line-height: 1.35;
+            background: linear-gradient(90deg, #fff, var(--accent-2) 50%, var(--accent));
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+            margin-bottom: 20px;
+        }
+        .hero p { color: var(--muted); font-size: clamp(15px, 2vw, 18px); max-width: 620px; margin: 0 auto 32px; }
+        .hero-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+        .btn {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 13px 24px; border-radius: 12px; font-weight: 700; text-decoration: none;
+            transition: transform .15s, box-shadow .2s, background .2s;
+        }
+        .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 8px 30px rgba(124,92,255,.45); }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 36px rgba(124,92,255,.6); }
+        .btn-ghost { border: 1px solid var(--line); background: var(--bg-2); }
+        .btn-ghost:hover { background: var(--card-hover); transform: translateY(-2px); }
+
+        /* ---------- Toolbar ---------- */
+        .section { max-width: 1200px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 48px) 64px; }
+        .section-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+        .section-head h2 { font-size: 26px; font-weight: 800; }
+        .section-head h2 small { color: var(--muted); font-weight: 600; font-size: 15px; margin-left: 8px; }
+        .search {
+            display: flex; align-items: center; gap: 8px;
+            background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px;
+            padding: 0 14px; min-width: min(100%, 280px);
+        }
+        .search:focus-within { border-color: var(--accent); }
+        .search input {
+            background: none; border: 0; outline: 0; color: var(--text);
+            font: inherit; padding: 11px 0; width: 100%;
+        }
+        .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+        .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .sort { background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: 600 14px 'Inter', sans-serif; padding: 11px 12px; cursor: pointer; }
+        .sort:focus { outline: 0; border-color: var(--accent); }
+        .card-meta { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); font-weight: 700; margin-top: auto; padding-top: 4px; }
+        .card-meta .st { color: var(--gold); }
+        .create { margin: 30px 0 6px; }
+        .create h2 { font-size: 24px; margin-bottom: 14px; }
+        .cx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+        .cx { position: relative; overflow: hidden; display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 16px; color: var(--text); text-decoration: none; transition: transform .15s, border-color .15s; }
+        .cx::before { content: ""; position: absolute; inset: auto -30px -40px auto; width: 120px; height: 120px; border-radius: 50%; background: var(--c); opacity: .18; filter: blur(10px); }
+        .cx:hover { transform: translateY(-3px); border-color: var(--c); }
+        .cx .e { font-size: 34px; }
+        .cx b { font-size: 17px; }
+        .cx .d { color: var(--muted); font-size: 13px; line-height: 1.4; }
+        .arts { margin: 40px 0 10px; }
+        .arts-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+        .arts-head h2 { font-size: 24px; }
+        .arts-head a { color: var(--accent-2); font-weight: 700; text-decoration: none; }
+        .arts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+        .art-card { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; color: var(--text); text-decoration: none; font-weight: 700; line-height: 1.35; transition: border-color .15s, transform .15s; }
+        .art-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+        .art-card .e { font-size: 30px; flex: none; }
+        .mini h3 .clear { float: right; background: none; border: 0; color: var(--muted); font: 600 12px 'Inter', sans-serif; cursor: pointer; }
+        html.he .mini h3 .clear { float: left; }
+        .mini h3 .clear:hover { color: var(--text); }
+        #userAvatar.emoji { font-size: 18px; background: var(--bg-2); }
+        .chip {
+            padding: 7px 16px; border-radius: 999px; cursor: pointer;
+            background: var(--bg-2); color: var(--muted); border: 1px solid var(--line);
+            font: 600 14px 'Inter', sans-serif; transition: all .2s;
+        }
+        .chip:hover { color: var(--text); border-color: var(--accent); }
+        .chip.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+        /* ---------- Game grid ---------- */
+        .grid {
+            display: grid; gap: 20px;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        }
+        .card {
+            position: relative; display: flex; flex-direction: column;
+            background: var(--card); border: 1px solid var(--line);
+            border-radius: var(--radius); overflow: hidden; text-decoration: none;
+            transition: transform .2s, border-color .2s, box-shadow .2s, background .2s;
+        }
+        .card:hover, .card:focus-visible {
+            transform: translateY(-6px); border-color: var(--accent);
+            background: var(--card-hover);
+            box-shadow: 0 16px 40px rgba(0,0,0,.45), 0 0 0 1px var(--accent);
+            outline: none;
+        }
+        .thumb {
+            position: relative; aspect-ratio: 16 / 10; overflow: hidden;
+            background: linear-gradient(135deg, #2a2160, #123a4a);
+        }
+        .thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; display: block; }
+        .card:hover .thumb img { transform: scale(1.07); }
+        .thumb::after {
+            content: '▶ PLAY'; position: absolute; inset: 0;
+            display: grid; place-items: center;
+            font-family: 'Press Start 2P', monospace; font-size: 13px;
+            background: rgba(11,13,26,.55); opacity: 0; transition: opacity .2s;
+        }
+        .card:hover .thumb::after, .card:focus-visible .thumb::after { opacity: 1; }
+        .tag {
+            position: absolute; top: 10px; left: 10px; z-index: 1;
+            padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+            text-transform: uppercase; letter-spacing: .5px;
+            background: rgba(11,13,26,.8); border: 1px solid var(--line);
+        }
+        .tag.original { background: var(--hot); border-color: var(--hot); color: #fff; }
+        .tag.new { background: var(--accent-2); border-color: var(--accent-2); color: #0b0d1a; }
+        .tag.prem { left: auto; right: 10px; background: #ffc94d; border-color: #ffc94d; color: #0b0d1a; }
+        .card.locked .thumb img { filter: grayscale(.6) brightness(.7); }
+        .card.locked .thumb::after { content: '★ PREMIUM'; }
+        .card-body { padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+        .card h3 { font-size: 18px; font-weight: 800; }
+        .card p { color: var(--muted); font-size: 14px; }
+        .empty { display: none; text-align: center; color: var(--muted); padding: 48px 0; }
+
+        /* ---------- Featured ---------- */
+        .featured {
+            display: grid; grid-template-columns: 1.2fr 1fr; gap: 0;
+            background: linear-gradient(135deg, rgba(124,92,255,.25), rgba(46,230,201,.12));
+            border: 1px solid var(--line); border-radius: 22px; overflow: hidden;
+            margin-bottom: 48px;
+        }
+        .featured .f-img { min-height: 260px; background: #1a1540; }
+        .featured .f-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .featured .f-body { padding: clamp(24px, 4vw, 44px); display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+        .featured h2 { font-family: 'Press Start 2P', monospace; font-size: clamp(18px, 3vw, 26px); line-height: 1.4; }
+        .featured p { color: var(--muted); }
+        .featured .btn { align-self: flex-start; }
+
+        /* ---------- Today ---------- */
+        .today { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); margin-bottom: 40px; }
+        .daily-card { display: flex; gap: 16px; align-items: center; background: linear-gradient(135deg, rgba(255,201,77,.16), rgba(124,92,255,.12));
+            border: 1px solid rgba(255,201,77,.45); border-radius: 18px; padding: 20px; flex-wrap: wrap; }
+        .dc-icon { font-size: 40px; }
+        .dc-body { flex: 1; min-width: 180px; display: grid; gap: 4px; }
+        .dc-body small { color: var(--gold); font-weight: 800; letter-spacing: 1px; font-size: 11px; }
+        .dc-body b { font-size: 17px; } .dc-body span { color: var(--muted); font-size: 14px; }
+        .rows { display: grid; gap: 12px; align-content: start; }
+        .mini h3 { font-size: 15px; margin-bottom: 8px; }
+        .mini-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+        .mini-card { flex: none; width: 110px; text-decoration: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+        .mini-card:hover { border-color: var(--accent); }
+        .mini-card img { width: 100%; aspect-ratio: 16/10; object-fit: cover; display: block; background: var(--bg-2); }
+        .mini-card span { display: block; padding: 6px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .heart { position: absolute; bottom: 8px; right: 8px; z-index: 2; width: 34px; height: 34px; border-radius: 50%; border: 0;
+            background: rgba(11,13,26,.75); cursor: pointer; font-size: 16px; display: grid; place-items: center; transition: transform .15s; }
+        .heart:hover { transform: scale(1.15); }
+        .lvl-pill { background: var(--accent); color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; margin-left: 4px; }
+        .lvl-pill:empty { display: none; }
+        @media (max-width: 760px) { .today { grid-template-columns: 1fr; } }
+
+        /* ---------- About ---------- */
+        .about { margin-top: 56px; display: grid; gap: 16px; }
+        .about-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px; }
+        .about-card h2 { font-size: 24px; font-weight: 800; margin-bottom: 10px; }
+        .about-card h3 { font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+        .about-card p { color: var(--muted); margin-bottom: 10px; }
+        .about-card p:last-child { margin-bottom: 0; }
+        .about-card a { color: var(--accent-2); text-decoration: none; }
+        .about-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+        .faq details { border-top: 1px solid var(--line); padding: 10px 0; }
+        .faq summary { cursor: pointer; font-weight: 700; }
+        .faq details p { margin: 8px 0 0; }
+
+        /* ---------- Footer ---------- */
+        footer {
+            border-top: 1px solid var(--line); text-align: center;
+            padding: 28px 16px; color: var(--muted); font-size: 14px;
+        }
+        footer a { color: var(--accent-2); text-decoration: none; }
+
+        /* ---------- Responsive ---------- */
+        @media (max-width: 1080px) {
+            .menu-btn { display: block; }
+            .navbar { flex-wrap: wrap; }
+            .navbar ul { display: none; width: 100%; flex-direction: column; padding-top: 8px; }
+            .navbar ul.open { display: flex; }
+            .featured { grid-template-columns: 1fr; }
+            .featured .f-img { min-height: 180px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+        }
+
+        /* ---------- Bigger layout ---------- */
+        body { font-size: 17px; }
+        .hero, .section { max-width: 1480px; }
+        .badge { font-size: 15px; padding: 8px 18px; }
+        .hero h1 { font-size: clamp(26px, 5.6vw, 64px); }
+        .hero p { font-size: clamp(16px, 2.1vw, 21px); max-width: 720px; }
+        .btn { padding: 16px 30px; font-size: 18px; border-radius: 14px; }
+        .section-head h2 { font-size: clamp(26px, 3vw, 34px); }
+        .section-head h2 small { font-size: 16px; }
+        .chip { font-size: 16px; padding: 10px 20px; }
+        .search input { padding: 14px 0; font-size: 16px; }
+        .grid { gap: 26px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+        .card-body { padding: 20px 22px 24px; gap: 8px; }
+        .card h3 { font-size: 21px; }
+        .card p { font-size: 15.5px; }
+        .tag { font-size: 12px; padding: 5px 12px; }
+        .thumb::after { font-size: 16px; }
+        .heart { width: 40px; height: 40px; font-size: 19px; }
+        .featured .f-img { min-height: 340px; }
+        .featured h2 { font-size: clamp(20px, 3.2vw, 32px); }
+        .featured p { font-size: 18px; }
+        .daily-card { padding: 26px; }
+        .dc-icon { font-size: 52px; }
+        .dc-body small { font-size: 13px; }
+        .dc-body b { font-size: 21px; }
+        .dc-body span { font-size: 16px; }
+        .mini h3 { font-size: 17px; }
+        .mini-card { width: 140px; }
+        .mini-card span { font-size: 13.5px; }
+        .about-card { padding: 26px 28px; }
+        .about-card h2 { font-size: 28px; }
+        .about-card h3 { font-size: 19px; }
+        footer { font-size: 15px; }
+        @media (min-width: 1280px) {
+            .navbar { padding-top: 16px; padding-bottom: 16px; }
+            .logo { font-size: 16px; }
+            .logo img { width: 38px; height: 38px; }
+            .navbar ul a, .more-btn { font-size: 16px; padding: 10px 16px; }
+            .user-btn { font-size: 15px; }
+            .avatar { width: 32px; height: 32px; }
+        }
+        .newshow { margin: 0 0 34px; }
+        .ns-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+        .ns-head h2 { margin: 0; font-size: clamp(20px, 2.4vw, 28px); }
+        .ns-arrows { display: flex; gap: 8px; }
+        .ns-arrows button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line, #2a3060); background: var(--card, #151833); color: inherit; font-size: 22px; cursor: pointer; }
+        .ns-arrows button:hover { background: #2a2f6a; }
+        .ns-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 32px) / 3); gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; scrollbar-width: thin; }
+        .ns-card { position: relative; display: block; aspect-ratio: 16/10; border-radius: 18px; overflow: hidden; scroll-snap-align: start; text-decoration: none; color: #fff; background: #151833; box-shadow: 0 10px 30px #0006; transition: transform .2s; }
+        .ns-card:hover { transform: translateY(-4px); }
+        .ns-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        .ns-card .ns-shade { position: absolute; inset: 0; background: linear-gradient(180deg, #0000 35%, #0b0d1aee 100%); }
+        .ns-card .ns-new { position: absolute; top: 12px; left: 12px; background: #ff4d8d; color: #fff; font: 800 12px Inter, sans-serif; padding: 4px 10px; border-radius: 999px; letter-spacing: .5px; }
+        .ns-card .ns-txt { position: absolute; left: 16px; right: 110px; bottom: 14px; text-shadow: 0 2px 8px #000a; }
+        .ns-card b { display: block; font-size: 21px; margin-bottom: 3px; }
+        .ns-card span { display: block; color: #d6d9ff; font-size: 14px; }
+        .ns-card .ns-play { position: absolute; right: 14px; bottom: 16px; background: #7c5cff; border-radius: 999px; padding: 7px 14px; font: 800 14px Inter, sans-serif; }
+        [dir="rtl"] .ns-card .ns-txt { right: 16px; left: 110px; } [dir="rtl"] .ns-card .ns-new { left: auto; right: 12px; } [dir="rtl"] .ns-card .ns-play { right: auto; left: 14px; }
+        @media (max-width: 700px) { .ns-row { grid-auto-columns: 82%; } .ns-card .ns-txt { right: 16px; } [dir="rtl"] .ns-card .ns-txt { left: 16px; } .ns-arrows { display: none; } .ns-card .ns-play { display: none; } }
+
+
+        /* ---------- Hub 2.0 hero ---------- */
+        .hero2 { position: relative; max-width: none; padding: 0; text-align: start; overflow: hidden; border-bottom: 1px solid var(--line); }
+        .h2-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+        .h2-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--h2dir, 90deg), var(--bg) 25%, rgba(11,13,26,.82) 55%, rgba(11,13,26,.55)), linear-gradient(0deg, var(--bg), transparent 40%); }
+        [dir=rtl] .hero2 { --h2dir: 270deg; }
+        [dir=rtl] .h2-wall { inset: -40px 30% -40px -20%; }
+        .h2-wall { position: absolute; inset: -40px -20% -40px 30%; display: grid; gap: 14px; transform: rotate(-8deg); opacity: .9; }
+        .h2-row { display: flex; gap: 14px; width: max-content; animation: h2slide 60s linear infinite; }
+        .h2-row:nth-child(2) { animation-duration: 75s; animation-direction: reverse; }
+        .h2-row:nth-child(3) { animation-duration: 68s; }
+        .h2-row img { width: 220px; height: 138px; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); }
+        @keyframes h2slide { to { transform: translateX(-50%); } }
+        @media (prefers-reduced-motion: reduce) { .h2-row { animation: none; } }
+        .h2-in > * { min-width: 0; }
+        .h2-in { position: relative; max-width: 1200px; margin: 0 auto; padding: clamp(40px, 7vw, 88px) clamp(16px, 4vw, 48px) clamp(36px, 5vw, 64px); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr); gap: 40px; align-items: center; }
+        .hero2 h1 { font-size: clamp(26px, 4.6vw, 52px); line-height: 1.25; margin-bottom: 18px; }
+        .hero2 h1 span { background: linear-gradient(90deg, var(--accent-2), var(--accent), var(--hot)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .hero2 p { margin: 0 0 22px; max-width: 560px; }
+        .hero2 .hero-actions { justify-content: flex-start; }
+        .h2-search { display: flex; align-items: center; gap: 10px; max-width: 520px; background: rgba(23,27,54,.85); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 16px; margin-bottom: 18px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+        .h2-search:focus-within { border-color: var(--accent); }
+        .h2-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 600 16px 'Inter', sans-serif; padding: 10px 0; }
+        .h2-search button { border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: 700 15px 'Inter', sans-serif; padding: 11px 18px; cursor: pointer; }
+        .h2-stats { display: flex; gap: 26px; margin-top: 28px; flex-wrap: wrap; }
+        .h2-stats b { display: block; font-size: 26px; font-weight: 800; }
+        .h2-stats span { color: var(--muted); font-size: 13px; font-weight: 600; }
+        .gotw { position: relative; display: block; border-radius: 24px; overflow: hidden; text-decoration: none; color: var(--text); background: var(--card); border: 1px solid rgba(255,201,77,.4); box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 6px rgba(255,201,77,.06); transform: rotate(1.5deg); transition: transform .25s; }
+        .gotw:hover { transform: rotate(0) translateY(-4px); }
+        .gotw img { width: 100%; aspect-ratio: 16/10; object-fit: cover; display: block; }
+        .gotw .gw-tag { position: absolute; top: 14px; left: 14px; background: #ffc94d; color: #1a1205; font-weight: 800; font-size: 13px; border-radius: 999px; padding: 6px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+        .gotw .gw-body { padding: 16px 18px 18px; display: grid; gap: 6px; }
+        .gotw b { font-size: 22px; }
+        .gotw .gw-d { color: var(--muted); font-size: 14px; }
+        .gotw .gw-perk { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+        .gotw .gw-perk span { background: rgba(255,201,77,.12); border: 1px solid rgba(255,201,77,.35); color: #ffd877; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+        @media (max-width: 860px) { .h2-in { grid-template-columns: minmax(0, 1fr); } .gotw { transform: none; max-width: 520px; } .h2-wall { inset: -40px -40% auto -10%; height: 360px; opacity: .5; } .h2-bg::after { background: linear-gradient(0deg, var(--bg) 30%, rgba(11,13,26,.75)); } }
+        @media (max-width: 600px) { .h2-wall { display: none; } .h2-stats { gap: 18px; } .h2-stats b { font-size: 20px; } .hero2 h1 { font-size: 30px; } .h2-search button { padding: 10px 14px; } }
+
+        /* ---------- Weekly quests ---------- */
+        .week { margin: 34px 0 10px; background: linear-gradient(135deg, rgba(124,92,255,.16), rgba(46,230,201,.08)); border: 1px solid var(--line); border-radius: 22px; padding: 22px; }
+        .wk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+        .wk-head h2 { font-size: 24px; }
+        .wk-reset { color: var(--muted); font-size: 13px; font-weight: 700; }
+        .wk-sub { color: var(--muted); font-size: 14px; margin: 4px 0 16px; }
+        .wk-sub a { color: var(--accent-2); }
+        .wk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+        .quest { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+        .quest.done { border-color: rgba(46,230,201,.5); }
+        .quest.claimed { opacity: .65; }
+        .quest .q-top { display: flex; gap: 10px; align-items: center; }
+        .quest .q-e { font-size: 26px; width: 44px; height: 44px; display: grid; place-items: center; background: var(--bg-2); border-radius: 12px; flex: none; }
+        .quest .q-t { font-weight: 800; font-size: 15px; line-height: 1.3; }
+        .quest .q-bar { height: 10px; background: var(--bg-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+        .quest .q-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 999px; }
+        .quest .q-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); font-weight: 700; }
+        .quest button, .wk-chest button { border: 0; border-radius: 10px; background: var(--accent-2); color: #06201c; font: 800 13px 'Inter', sans-serif; padding: 8px 12px; cursor: pointer; animation: qpulse 1.4s ease-in-out infinite; }
+        .quest a.q-go { color: var(--accent-2); text-decoration: none; font-weight: 800; }
+        @keyframes qpulse { 50% { transform: scale(1.06); } }
+        .wk-chest { margin-top: 12px; display: flex; align-items: center; gap: 12px; justify-content: center; color: var(--muted); font-size: 14px; font-weight: 700; text-align: center; }
+        .wk-chest .ch { font-size: 26px; }
+        @media (max-width: 760px) { .wk-grid { grid-template-columns: 1fr; } .week { padding: 16px; } }
+
+        /* ---------- Phones: compact 2-column layout ---------- */
+        @media (max-width: 600px) {
+            body { font-size: 16px; }
+            .hero { padding-top: 24px; padding-bottom: 20px; }
+            .hero p { font-size: 15px; }
+            .btn { padding: 13px 22px; font-size: 16px; }
+            .section { padding-left: 12px; padding-right: 12px; }
+            .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            .card { border-radius: 14px; }
+            .card:hover, .card:focus-visible { transform: none; }
+            .card-body { padding: 9px 10px 11px; gap: 3px; }
+            .card h3 { font-size: 15px; line-height: 1.2; }
+            .card p { font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+            .card-meta { font-size: 11.5px; gap: 6px; padding-top: 2px; }
+            .tag { top: 6px; left: 6px; font-size: 9.5px; padding: 3px 7px; letter-spacing: .3px; }
+            .tag.prem { right: 6px; }
+            .heart { width: 30px; height: 30px; font-size: 14px; bottom: 5px; right: 5px; }
+            .thumb::after { display: none; }
+            .filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; margin-bottom: 16px; scrollbar-width: none; margin-inline: -12px; padding-inline: 12px; }
+            .filters::-webkit-scrollbar { display: none; }
+            .chip { flex: none; font-size: 14px; padding: 8px 14px; }
+            .tools { width: 100%; }
+            .search { flex: 1; min-width: 0; }
+            .search input { font-size: 16px; padding: 11px 0; }
+            .cx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            .cx { padding: 12px; border-radius: 14px; }
+            .cx .e { font-size: 26px; }
+            .cx b { font-size: 15px; }
+            .cx .d { font-size: 12px; }
+            .featured { margin-bottom: 28px; border-radius: 16px; }
+            .featured .f-img { min-height: 150px; max-height: 190px; }
+            .featured .f-body { padding: 18px; gap: 10px; }
+            .featured p { font-size: 15px; }
+            .daily-card { padding: 16px; gap: 12px; }
+            .dc-icon { font-size: 38px; }
+            .dc-body b { font-size: 17px; }
+            .dc-body span { font-size: 14px; }
+            .mini-card { width: 112px; }
+            .about-card { padding: 18px; }
+            .about-card h2 { font-size: 22px; }
+            .section-head h2 { font-size: 22px; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar" id="navbar">
+        <a class="logo" href="/he/">
+            <img src="/favicon.png" alt="" onerror="this.style.display='none'">
+            המשחקים <span>של נועם</span>
+        </a>
+        <button class="menu-btn" id="menuBtn" aria-label="פתיחת תפריט" aria-expanded="false">☰</button>
+        <ul id="navLinks">
+            <li><a href="/he/" class="active">הביתה</a></li>
+            <li><a href="#games">משחקונים</a></li>
+            <li><a href="/leaderboard">🏆 טבלאות שיאים</a></li>
+            <li><a href="/premium" class="prem-link">★ פרימיום</a></li>
+            <li><a href="/chat/">💬 NoamChat</a></li>
+            <li class="more" id="moreMenu">
+                <button class="more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false">עוד ▾</button>
+                <div class="more-drop">
+                    <a href="/world">🕹️ עולם הארקייד</a>
+                    <a href="/pet">🐣 חיית המחמד שלי</a>
+                    <a href="/maker">🛠️ יוצר השלבים</a>
+                    <a href="/studio">🧑‍💻 סטודיו משחקים</a>
+                    <a href="/made">🎁 נוצר ע״י שחקנים</a>
+                    <a href="/app">🍎 אפליקציה למק</a>
+                    <a href="/music/">🎧 מוזיקה וצלילים</a>
+                    <a href="/focus/">🍅 טיימר ריכוז</a>
+                    <a href="/bookmarks/">⭐ סימניות</a>
+                    <a href="/articles/">📚 כתבות</a>
+                    <a href="/Websites/">🌐 אתרים</a>
+                    <a href="/he/about">👋 עליי</a>
+                    <a href="#" class="hidden" id="installBtn">📲 התקנת האפליקציה</a>
+                </div>
+            </li>
+            <li class="account" id="account">
+                <a href="/login" class="login-btn" id="loginBtn">התחברות</a>
+                <div class="user-menu hidden" id="userMenu">
+                    <button class="user-btn" id="userBtn" aria-haspopup="true" aria-expanded="false">
+                        <span class="avatar" id="userAvatar">?</span>
+                        <span id="userName">Player</span>
+                        <span class="star hidden" id="premiumStar" title="פרימיום">★</span>
+                        <span aria-hidden="true">▾</span>
+                    </button>
+                    <div class="dropdown" id="dropdown" role="menu">
+                        <a href="/profile" role="menuitem">👤 הפרופיל שלי <span class="lvl-pill" id="lvlPill"></span></a>
+                        <a href="/pet" role="menuitem">🐣 חיית המחמד שלי</a>
+                        <a href="/leaderboard" role="menuitem">🏆 טבלאות שיאים</a>
+                        <a href="/admin" class="hidden" id="adminLink" role="menuitem">🛠️ ניהול</a>
+                        <button id="logoutBtn" role="menuitem">התנתקות</button>
+                    </div>
+                </div>
+            </li>
+        </ul>
+    </nav>
+
+    <header class="hero hero2">
+        <div class="h2-bg" aria-hidden="true"><div class="h2-wall" id="heroWall"></div></div>
+        <div class="h2-in">
+            <div class="h2-text">
+                <div class="badge" id="heroBadge" data-noi18n="">🎮 <span id="gameCount">16</span> free games · no downloads · Hebrew &amp; English</div>
+                <h1 id="heroH1" data-noi18n="">Noam's<br><span>Game Hub</span></h1>
+                <p id="heroP" data-noi18n="">Games I built myself: arcade, puzzles, board games, sports and more. They run right in your browser on a phone, tablet or computer. Pick one and press play!</p>
+                <form class="h2-search" id="heroSearch" role="search" data-noi18n=""><span aria-hidden="true">🔍</span><input type="search" id="heroQ" placeholder="Find a game…" aria-label="Find a game"><button type="submit" id="heroGo">Search</button></form>
+                <div class="hero-actions">
+                    <a class="btn btn-primary" href="#games">▶ לכל המשחקים</a>
+                    <a class="btn btn-ghost" id="surpriseBtn" href="#games" role="button">🎲 תפתיעו אותי</a>
+                </div>
+                <div class="h2-stats" id="heroStats" data-noi18n=""><div><b id="statGames">0</b><span>games</span></div><div><b id="statNew">10</b><span>new this month</span></div><div><b>131</b><span>guides</span></div><div><b>0</b><span>downloads</span></div></div>
+            </div>
+            <a class="gotw" id="gotwCard" href="#games"></a>
+        </div>
+    </header>
+
+    <main class="section">
+        <section class="newshow" aria-label="New games">
+            <div class="ns-head"><h2>🔥 משחקים חדשים</h2><div class="ns-arrows"><button type="button" data-ns="-1" aria-label="Back">‹</button><button type="button" data-ns="1" aria-label="More">›</button></div></div>
+            <div class="ns-row" id="newRow"></div>
+        </section>
+
+        <section class="week" id="week" aria-label="השבוע">
+            <div class="wk-head" data-noi18n=""><h2 id="wkH">📅 Weekly quests</h2><span class="wk-reset" id="wkReset"></span></div>
+            <p class="wk-sub" id="wkSub" data-noi18n="">Three new challenges every Monday. Finish them to win coins and XP for your <a href="/pet">Hub pet</a>!</p>
+            <div class="wk-grid" id="wkQuests"></div>
+            <div class="wk-chest" id="wkChest"></div>
+        </section>
+
+        <!-- Featured -->
+        <section class="today" id="today">
+            <div class="daily-card" id="dailyCard"></div>
+            <div class="rows">
+                <div class="mini hidden" id="recentWrap"><h3>🕹️ להמשיך לשחק <button class="clear" id="clearRecent">ניקוי</button></h3><div class="mini-row" id="recentRow"></div></div>
+                <div class="mini hidden" id="favWrap"><h3>❤️ המועדפים שלך</h3><div class="mini-row" id="favRow"></div></div>
+            </div>
+        </section>
+
+        <div data-ad="banner"></div>
+
+        <section class="create" aria-label="Create and explore">
+            <h2>✨ ליצור ולגלות</h2>
+            <div class="cx-grid"><a class="cx" href="/world" style="--c:#7c5cff"><span class="e">🕹️</span><b>עולם הארקייד</b><span class="d">טיילו בארקייד עם חיית המחמד ומצאו את החדר הסודי</span></a><a class="cx" href="/pet" style="--c:#ffc94d"><span class="e">🐣</span><b>חיית המחמד שלי</b><span class="d">בקעו חיה שגדלה בכל פעם שאתם משחקים</span></a><a class="cx" href="/maker" style="--c:#2ee6c9"><span class="e">🛠️</span><b>יוצר השלבים</b><span class="d">בנו שלבי Noametry משלכם ושתפו אותם</span></a><a class="cx" href="/studio" style="--c:#ff4d8d"><span class="e">🧑‍💻</span><b>סטודיו משחקים</b><span class="d">תכנתו משחק משלכם ופרסמו אותו</span></a><a class="cx" href="/made" style="--c:#2ee6a0"><span class="e">🎁</span><b>נוצר ע״י שחקנים</b><span class="d">שחקו במשחקים ושלבים ששחקנים אחרים יצרו</span></a></div>
+        </section>
+
+        <section class="featured" aria-label="משחק מומלץ">
+            <div class="f-img"><img src="/Noametry.png" alt="Noametry Game Image" onerror="this.style.display='none'"></div>
+            <div class="f-body">
+                <span class="tag original" style="position:static;align-self:flex-start">★ מומלץ · מקורי</span>
+                <h2>נועמטרי</h2>
+                <p>משחק מאתגר וכיפי שבו פותרים חידות גאומטריות כדי לעבור שלבים.</p>
+                <a class="btn btn-primary" href="/he/Noametry/noametry">▶ לשחק בנועמטרי</a>
+            </div>
+        </section>
+
+        <!-- All games -->
+        <div class="section-head" id="games">
+            <h2>כל המשחקים <small id="count"></small></h2>
+            <div class="tools">
+                <select class="sort" id="sort" aria-label="מיון משחקים">
+                    <option value="default">Sort: Featured</option>
+                    <option value="rated">⭐ Top rated</option>
+                    <option value="popular">🔥 Most popular</option>
+                    <option value="new">🆕 Newest</option>
+                    <option value="az">🔤 A to Z</option>
+                </select>
+                <label class="search">
+                    <span aria-hidden="true">🔍</span>
+                    <input type="search" id="search" placeholder="חיפוש משחקים…" aria-label="חיפוש משחקים">
+                </label>
+            </div>
+        </div>
+
+        <div class="filters" role="group" aria-label="סינון לפי סוג">
+            <button class="chip active" data-filter="all">הכול</button>
+            <button class="chip" data-filter="arcade">ארקייד</button>
+            <button class="chip" data-filter="puzzle">חידה</button>
+            <button class="chip" data-filter="runner">ריצה</button>
+            <button class="chip" data-filter="platformer">פלטפורמה</button>
+            <button class="chip" data-filter="sports">ספורט</button>
+            <button class="chip" data-filter="brain">🧠 מוח</button>
+            <button class="chip" data-filter="word">🔤 מילים</button>
+            <button class="chip" data-filter="strategy">🏰 אסטרטגיה</button>
+            <button class="chip" data-filter="creative">🎨 יצירה</button>
+            <button class="chip" data-filter="board">🎲 לוח וקלפים</button>
+            <button class="chip" data-filter="2p">👥 2 שחקנים</button>
+            <button class="chip" data-filter="premium">★ פרימיום</button>
+            <button class="chip" data-filter="fav">❤️ מועדפים</button>
+        </div>
+
+        <div class="grid" id="grid"></div>
+        <p class="empty" id="empty">לא נמצאו משחקים 😕</p>
+
+        <!-- About -->
+        <section class="about" aria-label="על האתר">
+            <div class="about-card">
+                <h2>על המשחקים של נועם</h2>
+                <p data-i18n-done="1">המשחקים של נועם הם אוסף חינמי של משחקי דפדפן שנועם בנה בעצמו עם HTML,‏ CSS ו־JavaScript. כל משחק רץ ישר בדפדפן, במחשב, בטאבלט או בטלפון. אין מה להוריד ואין מה להתקין.</p>
+                <p data-i18n-done="1">האתר התחיל כפרויקט תכנות והוא כל הזמן גדל. מוסיפים משחקים חדשים ומשפרים את הישנים. יש משחקי ארקייד מהירים כמו <a href="/he/DinoGame/dinogame">ריצת הדינו</a> ו<a href="/he/SpaceShooter/spaceshooter">יורה החלל</a>, ויש משחקים שגורמים לחשוב, כמו <a href="/he/Game2048/2048">2048</a>, <a href="/he/Memory/memory">משחק הזיכרון</a> ו<a href="/he/Chess/chess">שחמט</a>.</p>
+            </div>
+            <div class="about-grid">
+                <div class="about-card">
+                    <h3>💾 שומרים שיאים</h3>
+                    <p data-i18n-done="1">פתחו חשבון חינמי, והשיא שלכם בכל משחק יישמר ב<a href="/profile">פרופיל</a> כדי שתוכלו לראות כמה השתפרתם.</p>
+                </div>
+                <div class="about-card">
+                    <h3>👨‍👩‍👧 מתאים לילדים</h3>
+                    <p>כל המשחקים מתאימים לכל הגילים, בלי אלימות ובלי שום דבר לקנות בתוך המשחקים. הפרסומות מוגדרות למצב בטוח לילדים.</p>
+                </div>
+                <div class="about-card">
+                    <h3>★ פרימיום</h3>
+                    <p data-i18n-done="1">ב־10 ₪, פעם אחת, אין פרסומות ויש עוד משחקים. <a href="/premium">מה מקבלים?</a></p>
+                </div>
+            </div>
+            <div class="about-card faq">
+                <h3 data-i18n-done="1">שאלות</h3>
+                <details><summary>זה באמת בחינם?</summary><p>כן. כמעט כל המשחקים חינמיים גם בלי חשבון. פרימיום הוא רשות.</p></details>
+                <details><summary>המשחקים עובדים בטלפון?</summary><p>כן, ברוב המשחקים יש שליטה במגע: נגיעה, החלקה או כפתורים על המסך.</p></details>
+                <details><summary data-i18n-done="1">איך מדווחים על באג או מציעים משחק?</summary><p data-i18n-done="1">שלחו מייל ל־<a href="mailto:noam@noamtoder.com">noam@noamtoder.com</a>. רעיונות למשחקים חדשים תמיד מתקבלים בשמחה!</p></details>
+            </div>
+        </section>
+        <section class="arts" aria-label="Guides and articles">
+            <div class="arts-head"><h2>📚 מדריכים וכתבות</h2><a href="/articles/">לכל הכתבות ←</a></div>
+            <div class="arts-grid"><a class="art-card" href="/articles/how-paper-planes-fly"><span class="e">✈️</span><span class="t" data-noi18n="">How paper planes fly: lift, drag and the secret of gliding</span></a><a class="art-card" href="/articles/stargazing-for-beginners"><span class="e">✨</span><span class="t" data-noi18n="">Stargazing for beginners: how to find constellations</span></a><a class="art-card" href="/articles/coding-bugs-and-debugging"><span class="e">🤖</span><span class="t" data-noi18n="">Sequences, bugs and debugging: coding ideas in Robot Code</span></a><a class="art-card" href="/articles/gravity-explained"><span class="e">🔃</span><span class="t" data-noi18n="">Gravity explained: why things fall (and why astronauts float)</span></a><a class="art-card" href="/articles/pinball-tips"><span class="e">🪩</span><span class="t" data-noi18n="">Pinball tips: how to trap the ball, aim your shots and score more</span></a><a class="art-card" href="/articles/apollo-11-moon-landing"><span class="e">🌙</span><span class="t" data-noi18n="">The real Moon landing behind Moon Lander</span></a><a class="art-card" href="/articles/tic-tac-toe-never-lose"><span class="e">❌</span><span class="t" data-noi18n="">How to never lose at Tic-Tac-Toe</span></a><a class="art-card" href="/articles/chess-for-beginners"><span class="e">♟️</span><span class="t" data-noi18n="">Chess for beginners: 10 rules that win your first games</span></a></div>
+        </section>
+        <div data-ad="banner"></div>
+    </main>
+
+    <footer>
+        נבנה באהבה ❤️ על ידי נועם · <a href="/he/about">עליי</a> · <a href="/chat/">NoamChat</a> · <a href="/noambrowser">NoamBrowser</a> · <a href="/app">אפליקציה למק</a> · <a href="/Websites/">עוד אתרים</a> · <a href="/articles/">כתבות</a> · <a href="/leaderboard">טבלאות שיאים</a> · <a href="/premium">פרימיום</a> · <a href="/terms">תנאי שימוש</a> · <a href="/privacy">פרטיות</a> · <a href="mailto:noam@noamtoder.com">צור קשר</a>
+    </footer>
+
+    <script type="module">
+        import { GAMES, DEFAULT_PREMIUM } from "/games.js";
+        import { dailyChallenge, xpFor, levelFor } from "/progress.js";
+        import * as Q from "/quests.js";
+        import { getLang, NAMES } from "/i18n.js";
+        // Firebase-powered parts load afterwards; the game list works even if they're blocked
+        const early = (id) => GAMES[id].earlyUntil && Date.now() < Date.parse(GAMES[id].earlyUntil);
+        let isPremiumGame = (id) => DEFAULT_PREMIUM.includes(id) || early(id), isLockedGame = isPremiumGame;
+        const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+        let getFavs = () => lsGet("gh_favs", []), toggleFav = async (id) => {
+            const f = new Set(getFavs()); f.has(id) ? f.delete(id) : f.add(id);
+            try { localStorage.setItem("gh_favs", JSON.stringify([...f])); } catch (e) {}
+            return f.has(id);
+        };
+        let getRecent = () => lsGet("gh_recent", []);
+        let todayChallenge = () => dailyChallenge(new Date(), DEFAULT_PREMIUM), dailyDone = () => false;
+
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        const ids = Object.keys(GAMES);
+        $("gameCount").textContent = ids.length;
+        $("statGames").textContent = ids.length; $("statNew").textContent = ids.filter((id) => GAMES[id].isNew).length;
+        const HE = getLang() === "he", TR = (en, he) => (HE ? he : en);
+        if (HE) {
+            $("heroBadge").innerHTML = `🎮 <span id="gameCount">${ids.length}</span> משחקים חינמיים · בלי הורדות · עברית ואנגלית`;
+            $("heroH1").innerHTML = "המשחקים<br><span>של נועם</span>";
+            $("heroP").textContent = "משחקים שבניתי בעצמי: ארקייד, פאזלים, משחקי לוח, ספורט ועוד. הם עובדים ישר בדפדפן בטלפון, בטאבלט או במחשב. בחרו משחק ולחצו שחק!";
+            $("heroQ").placeholder = "חיפוש משחק…"; $("heroGo").textContent = "חיפוש";
+            const lab = ["משחקים", "חדשים החודש", "מדריכים", "הורדות"]; $("heroStats").querySelectorAll("span").forEach((el, i) => (el.textContent = lab[i]));
+            $("wkH").textContent = "📅 משימות שבועיות";
+            $("wkSub").innerHTML = 'שלוש משימות חדשות בכל יום שני. סיימו אותן כדי לזכות במטבעות ו־XP ל<a href="/pet">חיית המחמד</a> שלכם!';
+        }
+
+        // ---------- Hub 2.0 hero: moving wall of games + Game of the Week ----------
+        if (innerWidth > 600) {
+            const pick = [...ids].sort(() => Math.random() - 0.5).slice(0, 24);
+            $("heroWall").innerHTML = [0, 1, 2].map((r) => { const row = pick.slice(r * 8, r * 8 + 8); return `<div class="h2-row">${[...row, ...row].map((id) => `<img src="${GAMES[id].img}" alt="" loading="lazy" decoding="async">`).join("")}</div>`; }).join("");
+        }
+        const gotw = Q.gameOfWeek(), gw = GAMES[gotw];
+        $("gotwCard").href = gw.path;
+        $("gotwCard").innerHTML = `<img src="${gw.img}" alt="${esc(gw.name)}"><span class="gw-tag">⭐ ${TR("Game of the Week", "המשחק של השבוע")}</span>
+            <span class="gw-body"><b>${esc(HE ? (NAMES[gw.name] || gw.name) : gw.name)}</b><span class="gw-d">${esc(gw.desc)}</span>
+            <span class="gw-perk"><span>🍪 ${TR("2× pet XP all week", "פי 2 XP לחיית המחמד כל השבוע")}</span><span>🏅 ${TR("Weekly quest", "משימה שבועית")}</span><span>▶ ${TR("Play now", "שחקו עכשיו")}</span></span></span>`;
+        $("heroSearch").addEventListener("submit", (e) => { e.preventDefault(); $("search").value = $("heroQ").value; apply(); $("games").scrollIntoView({ behavior: "smooth" }); });
+
+        // ---------- Weekly quests ----------
+        function renderWeek() {
+            const qs = Q.progress(), days = Math.ceil(Q.resetsIn() / 864e5);
+            $("wkReset").textContent = TR(`New quests in ${days} day${days === 1 ? "" : "s"}`, `משימות חדשות בעוד ${days === 1 ? "יום אחד" : days + " ימים"}`);
+            $("wkQuests").innerHTML = qs.map((q) => {
+                const g = q.game && GAMES[q.game];
+                return `<div class="quest${q.done ? " done" : ""}${q.claimed ? " claimed" : ""}">
+                    <div class="q-top"><span class="q-e">${q.e}</span><span class="q-t" data-noi18n>${esc(TR(q.en, q.he))}</span></div>
+                    <div class="q-bar"><i style="width:${(q.have / q.need) * 100}%"></i></div>
+                    <div class="q-foot"><span data-noi18n>${q.have}/${q.need} · 🪙${Q.REWARD.coins} + ${Q.REWARD.xp} XP</span>${q.claimed ? `<span data-noi18n>✅ ${TR("Claimed", "התקבל")}</span>` : q.done ? `<button data-claim="${q.id}" data-noi18n>🎁 ${TR("Claim", "לקבל")}</button>` : g ? `<a class="q-go" href="${g.path}" data-noi18n>▶ ${TR("Play", "שחקו")}</a>` : ""}</div>
+                </div>`;
+            }).join("");
+            const all = qs.every((q) => q.claimed), bonus = Q.bonusClaimed();
+            $("wkChest").innerHTML = bonus ? `<span class="ch">🏆</span><span data-noi18n>${TR("All quests done this week! See you on Monday.", "כל המשימות הושלמו השבוע! נתראה ביום שני.")}</span>`
+                : all ? `<span class="ch">🧰</span><button id="chestBtn" data-noi18n>🎁 ${TR(`Open the weekly chest (+${Q.ALL_BONUS} 🪙)`, `פתחו את התיבה השבועית (+${Q.ALL_BONUS} 🪙)`)}</button>`
+                : `<span class="ch">🧰</span><span data-noi18n>${TR(`Finish all three for a bonus chest: +${Q.ALL_BONUS} 🪙`, `סיימו את שלושתן לתיבת בונוס: +${Q.ALL_BONUS} 🪙`)}</span>`;
+        }
+        $("week").addEventListener("click", async (e) => {
+            const b = e.target.closest("[data-claim]"); if (b) { b.disabled = true; await Q.claim(b.dataset.claim); renderWeek(); return; }
+            if (e.target.closest("#chestBtn")) { await Q.claimBonus(); renderWeek(); }
+        });
+        renderWeek();
+
+        // ---------- New games showcase + Surprise me ----------
+        const newest = ids.slice(-10).reverse();
+        $("newRow").innerHTML = newest.map((id) => { const g = GAMES[id]; return `<a class="ns-card" href="${g.path}" data-id="${id}"><img src="${g.img}" alt="${esc(g.name)}" loading="lazy"><span class="ns-shade"></span><span class="ns-new">NEW</span><span class="ns-txt"><b>${esc(g.name)}</b><span>${esc(g.desc)}</span></span><span class="ns-play">▶ Play</span></a>`; }).join("");
+        document.querySelectorAll("[data-ns]").forEach((b) => (b.onclick = () => { const r = $("newRow"); r.scrollBy({ left: (r.clientWidth * 0.9) * (+b.dataset.ns) * (document.dir === "rtl" ? -1 : 1), behavior: "smooth" }); }));
+        $("surpriseBtn").onclick = (e) => { e.preventDefault();
+            const pool = ids.filter((id) => !isLockedGame(id));
+            const last = (() => { try { return localStorage.getItem("gh_surprise"); } catch (e) { return null; } })();
+            let id = pool[Math.floor(Math.random() * pool.length)];
+            if (id === last && pool.length > 1) id = pool[(pool.indexOf(id) + 1) % pool.length];
+            try { localStorage.setItem("gh_surprise", id); } catch (e) {}
+            location.href = GAMES[id].path;
+        };
+
+        // ---------- Game grid ----------
+        let filter = "all", sortBy = "default", summary = {};
+        try { sortBy = localStorage.getItem("gh_sort") || "default"; } catch (e) {}
+        $("sort").value = sortBy;
+        function sorted() {
+            const pos = Object.fromEntries(ids.map((id, i) => [id, i]));
+            const r = (id) => summary[id] || {};
+            const by = {
+                default: (a, b) => pos[a] - pos[b],
+                rated: (a, b) => ((r(b).n ? r(b).avg : 0) - (r(a).n ? r(a).avg : 0)) || ((r(b).n || 0) - (r(a).n || 0)) || pos[a] - pos[b],
+                popular: (a, b) => ((r(b).players || 0) - (r(a).players || 0)) || pos[a] - pos[b],
+                new: (a, b) => pos[b] - pos[a],
+                az: (a, b) => GAMES[a].name.localeCompare(GAMES[b].name)
+            }[sortBy] || ((a, b) => pos[a] - pos[b]);
+            return [...ids].sort(by);
+        }
+        function renderGrid() {
+            $("grid").innerHTML = sorted().map((id) => {
+                const g = GAMES[id], prem = isPremiumGame(id), locked = isLockedGame(id);
+                const tag = g.original ? '<span class="tag original">Original</span>'
+                          : g.isNew ? '<span class="tag new">New</span>'
+                          : `<span class="tag">${esc(g.tags[0])}</span>`;
+                const fav = getFavs().includes(id);
+                return `<a class="card${locked ? " locked" : ""}" href="${g.path}" data-id="${id}" data-tags="${g.tags.join(" ")}${prem ? " premium" : ""}${fav ? " fav" : ""}">
+                    <div class="thumb">${tag}${early(id) ? '<span class="tag prem">🚀 Early access</span>' : prem ? '<span class="tag prem">★ Premium</span>' : ""}
+                        <button class="heart${fav ? " on" : ""}" data-fav="${id}" aria-label="${fav ? "Remove from" : "Add to"} favorites" title="Favorite">${fav ? "❤️" : "🤍"}</button>
+                        <img src="${g.img}" alt="${esc(g.name)}" loading="lazy" onerror="this.style.display='none'"></div>
+                    <div class="card-body"><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p>${meta(id)}</div>
+                </a>`;
+            }).join("");
+            apply();
+        }
+        function meta(id) {
+            const r = summary[id];
+            if (!r || (!r.n && !r.players)) return "";
+            return `<div class="card-meta">${r.n ? `<span class="st">★ ${r.avg.toFixed(1)}</span><span>(${r.n})</span>` : ""}${r.players ? `<span>👥 ${r.players}</span>` : ""}</div>`;
+        }
+        $("sort").addEventListener("change", () => {
+            sortBy = $("sort").value;
+            try { localStorage.setItem("gh_sort", sortBy); } catch (e) {}
+            renderGrid();
+        });
+        function apply() {
+            const q = $("search").value.trim().toLowerCase();
+            let shown = 0;
+            $("grid").querySelectorAll(".card").forEach((c) => {
+                const ok = c.textContent.toLowerCase().includes(q) && (filter === "all" || c.dataset.tags.split(" ").includes(filter));
+                c.style.display = ok ? "" : "none"; if (ok) shown++;
+            });
+            $("count").textContent = shown + (shown === 1 ? " game" : " games");
+            $("empty").style.display = shown ? "none" : "block";
+        }
+        $("search").addEventListener("input", apply);
+        document.querySelectorAll(".chip").forEach((chip) => chip.addEventListener("click", () => {
+            document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+            filter = chip.dataset.filter; apply();
+        }));
+        renderGrid();
+
+        // Install as an app (shows only when the browser supports it)
+        let installEvt;
+        addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("installBtn").classList.remove("hidden"); });
+        $("moreBtn").addEventListener("click", (e) => {
+            e.stopPropagation();
+            $("moreBtn").setAttribute("aria-expanded", $("moreMenu").classList.toggle("open"));
+        });
+        document.addEventListener("click", () => $("moreMenu").classList.remove("open"));
+        $("installBtn").addEventListener("click", async (e) => {
+            e.preventDefault(); if (!installEvt) return;
+            installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("installBtn").classList.add("hidden");
+        });
+
+        // Favorite hearts
+        $("grid").addEventListener("click", async (e) => {
+            const b = e.target.closest("[data-fav]");
+            if (!b) return;
+            e.preventDefault(); e.stopPropagation();
+            await toggleFav(b.dataset.fav);
+            renderGrid(); renderToday();
+        });
+
+        // Daily challenge + continue playing + favorites
+        function miniCard(id) {
+            const g = GAMES[id];
+            return `<a class="mini-card" href="${g.path}"><img src="${g.img}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(g.name)}</span></a>`;
+        }
+        function renderToday() {
+            const c = todayChallenge(), done = dailyDone(c.day);
+            $("dailyCard").innerHTML = `<div class="dc-icon">🎯</div>
+                <div class="dc-body"><small>DAILY CHALLENGE</small>
+                    <b>Score ${c.target.toLocaleString()} ${c.unit} in ${esc(GAMES[c.game].name)}</b>
+                    <span>${done ? "✅ Done for today! A new challenge comes tomorrow." : "Finish it today for +40 XP and keep your streak going."}</span></div>
+                ${done ? "" : `<a class="btn btn-primary" href="${GAMES[c.game].path}">▶ Play</a>`}`;
+            const recent = getRecent().filter((id) => GAMES[id]).slice(0, 6);
+            $("recentWrap").classList.toggle("hidden", !recent.length);
+            $("recentRow").innerHTML = recent.map(miniCard).join("");
+            const favs = getFavs().filter((id) => GAMES[id]).slice(0, 6);
+            $("favWrap").classList.toggle("hidden", !favs.length);
+            $("favRow").innerHTML = favs.map(miniCard).join("");
+        }
+        renderToday();
+        $("clearRecent").addEventListener("click", () => {
+            if (hubMod) hubMod.clearRecent(); else try { localStorage.setItem("gh_recent", "[]"); } catch (e) {}
+            renderToday();
+        });
+
+        // ---------- Mobile menu ----------
+        $("menuBtn").addEventListener("click", () => {
+            const open = $("navLinks").classList.toggle("open");
+            $("menuBtn").setAttribute("aria-expanded", open);
+        });
+
+        // ---------- Account ----------
+        const menu = $("userMenu");
+        let hubMod, fbAuth, authMod;
+        try {
+            [hubMod, fbAuth, authMod] = await Promise.all([
+                import("/hub.js"), import("/firebase-config.js"),
+                import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js")]);
+        } catch (e) { console.warn("Accounts unavailable", e); }
+        if (hubMod) {
+        const { onAccount, isPremium } = hubMod;
+        isPremiumGame = hubMod.isPremiumGame; isLockedGame = hubMod.isLockedGame;
+        getFavs = hubMod.getFavorites; toggleFav = hubMod.toggleFavorite; getRecent = hubMod.getRecent;
+        // star ratings + player counts (one small document, cached)
+        hubMod.social().then(async (soc) => {
+            summary = await soc.getSummary(); renderGrid();
+            await hubMod.ready;
+            if (hubMod.state.profile?.role === "admin") { await soc.maybeRebuildSummary(); summary = await soc.getSummary(); renderGrid(); }
+        }).catch(() => {});
+        todayChallenge = hubMod.todaysChallenge; dailyDone = (day) => !!hubMod.state.profile?.daily?.[day];
+        onAccount(({ user, profile }) => {
+            renderGrid(); renderToday();
+            if (user && profile) hubMod.getMyGames(user.uid).then((g) => {
+                $("lvlPill").textContent = "Lv " + levelFor(xpFor(g, profile)).level;
+            }).catch(() => {});
+            if (!user) { $("loginBtn").classList.remove("hidden"); menu.classList.add("hidden"); return; }
+            profile = profile || {};
+            const name = profile.name || user.displayName || user.email.split("@")[0];
+            $("userName").textContent = name;
+            const avatar = $("userAvatar");
+            avatar.classList.toggle("emoji", !!profile.avatar);
+            if (profile.avatar) avatar.textContent = profile.avatar;
+            else if (user.photoURL) {
+                avatar.textContent = "";
+                const img = document.createElement("img");
+                img.src = user.photoURL; img.alt = ""; img.referrerPolicy = "no-referrer";
+                avatar.replaceChildren(img);
+            } else avatar.textContent = name.charAt(0).toUpperCase();
+            $("premiumStar").classList.toggle("hidden", !isPremium(profile));
+            $("adminLink").classList.toggle("hidden", profile.role !== "admin");
+            $("loginBtn").classList.add("hidden");
+            menu.classList.remove("hidden");
+        });
+        $("userBtn").addEventListener("click", (e) => {
+            e.stopPropagation();
+            $("userBtn").setAttribute("aria-expanded", menu.classList.toggle("open"));
+        });
+        document.addEventListener("click", () => { menu.classList.remove("open"); $("userBtn").setAttribute("aria-expanded", "false"); });
+        $("logoutBtn").addEventListener("click", async () => { await authMod.signOut(fbAuth.auth); location.reload(); });
+        }
+    </script>
+
+</body></html>

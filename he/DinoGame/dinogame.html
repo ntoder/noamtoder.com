@@ -1,0 +1,221 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="קופצים מעל קקטוסים ומתכופפים מתחת לציפורים.">
+    <title>ריצת הדינו · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/DinoGame/dinogame"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DinoGame/dinogame"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DinoGame/dinogame"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DinoGame/dinogame">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/game-shell.css">
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">ריצת הדינו</h1>
+        <div class="stats">
+            <div class="stat"><b id="score">0</b><small>ניקוד</small></div>
+            <div class="stat"><b id="best">0</b><small>שיא</small></div>
+        </div>
+    </div>
+    <div class="stage">
+        <div class="frame">
+            <canvas id="c" width="860" height="300"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>ריצת הדינו</h2>
+                <p data-i18n-done="1">רווח / ⬆ קפיצה · ⬇ התכופפות<br>בטלפון: נגיעה כדי לקפוץ</p>
+                <button class="btn" id="startBtn">▶ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="final"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+        </div>
+    </div>
+    <div class="touch"><button data-k="jump">⬆</button><button data-k="duck">⬇</button></div>
+    <p class="hint">המדבר מאיץ ככל ששורדים יותר</p>
+
+    <script>
+    (() => {
+        const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height, GROUND = H - 50;
+        const $ = (id) => document.getElementById(id);
+        let best = +localStorage.getItem("dinoBest") || 0; $("best").textContent = best;
+        let dino, obs, speed, dist, running, last, spawnIn, ducking, clouds;
+
+        function reset() {
+            dino = { y: 0, vy: 0 }; obs = []; speed = 7; dist = 0; spawnIn = 60; ducking = false;
+            clouds = Array.from({ length: 5 }, (_, i) => ({ x: i * 200 + Math.random() * 100, y: 30 + Math.random() * 80 }));
+        }
+        const onGround = () => dino.y >= 0;
+        const box = () => ducking && onGround()
+            ? { x: 60, y: GROUND - 30, w: 58, h: 30 }
+            : { x: 60, y: GROUND - 54 + dino.y, w: 40, h: 54 };
+
+        function spawn() {
+            const s = Math.floor(dist / 10);
+            if (s > 300 && Math.random() < 0.3) {
+                const hy = [GROUND - 30, GROUND - 62, GROUND - 95][Math.floor(Math.random() * 3)];
+                obs.push({ type: "bird", x: W + 20, y: hy, w: 46, h: 30 });
+            } else {
+                const n = 1 + Math.floor(Math.random() * (s > 200 ? 3 : 2));
+                const big = Math.random() < 0.5;
+                obs.push({ type: "cactus", x: W + 20, y: GROUND - (big ? 56 : 38), w: n * (big ? 24 : 18), h: big ? 56 : 38, n, big });
+            }
+            spawnIn = 45 + Math.random() * 60 - Math.min(25, speed);
+        }
+
+        function hit(a, b) { return a.x + 6 < b.x + b.w && a.x + a.w - 6 > b.x && a.y + 6 < b.y + b.h && a.y + a.h > b.y + 4; }
+
+        function update(k) {
+            dist += speed * k; speed = Math.min(18, 7 + dist / 2500);
+            dino.vy += (ducking ? 1.6 : 0.85) * k; dino.y = Math.min(0, dino.y + dino.vy * k);
+            if (dino.y === 0) dino.vy = 0;
+            if ((spawnIn -= k) <= 0) spawn();
+            obs.forEach((o) => (o.x -= speed * k * (o.type === "bird" ? 1.15 : 1)));
+            obs = obs.filter((o) => o.x + o.w > -10);
+            clouds.forEach((c) => { c.x -= speed * 0.2 * k; if (c.x < -60) { c.x = W + 40; c.y = 30 + Math.random() * 80; } });
+            const b = box();
+            if (obs.some((o) => hit(b, o))) return end();
+            const s = Math.floor(dist / 10);
+            if (s > 0 && s % 100 === 0 && s !== update.lastMilestone) { update.lastMilestone = s; beep(990, 0.08); }
+            $("score").textContent = s;
+        }
+
+        function draw(t) {
+            const night = Math.floor(dist / 7000) % 2 === 1;
+            ctx.fillStyle = night ? "#0b0d1a" : "#171b36"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = night ? "#2a3060" : "#232a55";
+            clouds.forEach((c) => { ctx.fillRect(c.x, c.y, 46, 10); ctx.fillRect(c.x + 10, c.y - 8, 24, 8); });
+            if (night) { ctx.fillStyle = "#eef0ff"; ctx.beginPath(); ctx.arc(W - 90, 60, 18, 0, 7); ctx.fill(); }
+            // ground
+            ctx.fillStyle = "#2a3060"; ctx.fillRect(0, GROUND, W, 2);
+            ctx.fillStyle = "#3a4280";
+            for (let i = 0; i < 40; i++) { const x = (i * 53 - dist) % (W + 60); ctx.fillRect((x + W + 60) % (W + 60) - 30, GROUND + 8 + (i % 3) * 9, 8 + (i % 4) * 3, 2); }
+            // obstacles
+            obs.forEach((o) => {
+                if (o.type === "cactus") {
+                    ctx.fillStyle = "#2ee6a0";
+                    const cw = o.big ? 24 : 18;
+                    for (let i = 0; i < o.n; i++) {
+                        const x = o.x + i * cw;
+                        ctx.fillRect(x + cw * 0.35, o.y, cw * 0.3, o.h);
+                        ctx.fillRect(x, o.y + o.h * 0.3, cw * 0.18, o.h * 0.35); ctx.fillRect(x, o.y + o.h * 0.55, cw * 0.4, cw * 0.15);
+                        ctx.fillRect(x + cw * 0.82, o.y + o.h * 0.2, cw * 0.18, o.h * 0.35); ctx.fillRect(x + cw * 0.6, o.y + o.h * 0.45, cw * 0.4, cw * 0.15);
+                    }
+                } else {
+                    ctx.fillStyle = "#ff4d8d";
+                    const flap = Math.floor(t / 150) % 2;
+                    ctx.fillRect(o.x, o.y + 12, 46, 8); ctx.fillRect(o.x - 8, o.y + 10, 12, 6);
+                    ctx.fillRect(o.x + 14, flap ? o.y : o.y + 20, 14, 12);
+                }
+            });
+            // dino
+            const b = box(), dinoColor = ((window.GameHub && window.GameHub.skin && window.GameHub.skin("dinogame")) || "#eef0ff");
+            ctx.fillStyle = dinoColor;
+            if (ducking && onGround()) {
+                ctx.fillRect(b.x, b.y + 6, 44, 18); ctx.fillRect(b.x + 36, b.y, 22, 16);
+            } else {
+                ctx.fillRect(b.x + 18, b.y, 24, 18); ctx.fillRect(b.x + 4, b.y + 14, 26, 26);
+                ctx.fillRect(b.x - 4, b.y + 18, 10, 6); ctx.fillRect(b.x + 28, b.y + 22, 8, 4);
+            }
+            ctx.fillStyle = "#0b0d1a"; ctx.fillRect(ducking && onGround() ? b.x + 48 : b.x + 32, b.y + 4, 4, 4);
+            ctx.fillStyle = dinoColor;
+            const leg = onGround() ? Math.floor(t / 90) % 2 : 0;
+            const ly = (ducking && onGround()) ? b.y + 24 : b.y + 40;
+            ctx.fillRect(b.x + 8, ly, 6, leg ? 8 : 14); ctx.fillRect(b.x + 20, ly, 6, leg ? 14 : 8);
+        }
+
+        function loop(now) {
+            if (!running) return;
+            const k = Math.min(3, (now - last) / 16.67); last = now;
+            update(k); if (running) { draw(now); requestAnimationFrame(loop); }
+        }
+
+        function end() {
+            running = false; beep(150, 0.3); draw(performance.now());
+            const s = Math.floor(dist / 10);
+            if (s > best) { best = s; localStorage.setItem("dinoBest", best); $("best").textContent = best; }
+            $("final").textContent = `Score ${s}`;
+            $("over").classList.remove("hidden");
+            window.GameHub && window.GameHub.saveScore(s);
+        }
+        function start() {
+            reset(); running = true; last = performance.now(); update.lastMilestone = 0;
+            $("start").classList.add("hidden"); $("over").classList.add("hidden");
+            requestAnimationFrame(loop);
+        }
+        function jump() {
+            if (!running) return start();
+            if (onGround()) { dino.vy = -15; beep(600, 0.05); }
+        }
+        addEventListener("keydown", (e) => {
+            if (["Space", "ArrowUp", "KeyW"].includes(e.code)) { e.preventDefault(); jump(); }
+            if (["ArrowDown", "KeyS"].includes(e.code)) { e.preventDefault(); ducking = true; }
+        });
+        addEventListener("keyup", (e) => { if (["ArrowDown", "KeyS"].includes(e.code)) ducking = false; });
+        cv.addEventListener("pointerdown", jump);
+        document.querySelectorAll(".touch button").forEach((b) => {
+            b.addEventListener("pointerdown", () => b.dataset.k === "jump" ? jump() : (ducking = true));
+            b.addEventListener("pointerup", () => { if (b.dataset.k === "duck") ducking = false; });
+        });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+
+        let ac;
+        function beep(f, d) {
+            try {
+                ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+                const o = ac.createOscillator(), g = ac.createGain();
+                o.frequency.value = f; o.type = "square"; g.gain.value = 0.04;
+                g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+                o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+            } catch (e) {}
+        }
+        reset(); draw(0);
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{direction:ltr;max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+</style>
+    <div class="gh-info">
+        <section><h2>על ריצת הדינו</h2><p>דינוזאור קטן רץ במדבר ביום ובלילה. קפצו מעל קקטוסים והתכופפו מתחת לציפורים מעופפות. המדבר מאיץ ככל ששורדים יותר, והשמיים מתחלפים בין יום ללילה ככל שהניקוד עולה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>רווח / למעלה</td><td>קפיצה</td></tr><tr><td>למטה</td><td>התכופפות</td></tr><tr><td>טלפון</td><td>נגיעה לקפיצה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>ציפורים עפות נמוך, באמצע או גבוה. התכופפו רק לנמוכות ולאמצעיות.</li><li>לחיצה על למטה באוויר מנחיתה מהר יותר.</li><li>קבוצה של שלושה קקטוסים צריכה קפיצה מוקדמת.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Dino Run</h3><p>Dino Run looks simple, but timing changes as you go. At the start, the desert moves slowly and you can jump late. As your score grows, everything speeds up, so you need to start each jump earlier. A good rule is to jump when the cactus is about one dinosaur-length away, and to move that point further out as the game speeds up.</p><p>Birds are the tricky part. A low bird has to be jumped, a middle bird can be ducked under, and a high bird can usually be ignored. Don't panic and duck for every bird. If you're in the air and see a cactus coming, hold Down to land faster and get ready for the next jump. Wide groups of cacti need an early jump so you clear all of them.</p><h3>From beginner to expert</h3><ul><li><b>Beginner:</b> Get used to the jump timing and reach 500 points.</li><li><b>Getting good:</b> Learn which birds to jump and which to duck, and use Down to land quickly.</li><li><b>Expert:</b> At top speed, jump earlier than feels natural and keep a steady rhythm when the day turns into night.</li></ul><h3>Did you know?</h3><p>This game is inspired by the dinosaur game that Google Chrome shows when you're offline. It was added to Chrome in 2014, and the dinosaur is a T-rex because, as the Chrome team joked, having no internet is like being back in prehistoric times.</p><h3>Questions players ask</h3><h4>Can I duck?</h4><p>Yes. Press Down to duck under birds, or to drop back to the ground faster after a jump.</p><h4>Does it work on a phone?</h4><p>Yes. Tap to jump.</p><h4>Why does the sky change colour?</h4><p>The desert switches between day and night as your score grows. It's just for fun, but it can be distracting the first time.</p><p style="margin-top:16px">📖 <b>Read more:</b> <a href="/articles/history-of-arcade-games">From Pong to phones: a short history of arcade games</a></p><p class="by">Guide written by Noam, who makes the games on this site. Spotted a mistake or have a tip to add? <a href="mailto:noam@noamtoder.com">Email me</a> · <a href="/he/about">About the Game Hub</a></p></section><!-- /guide -->
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/FlappyChicken/flappychicken">התרנגולת המעופפת</a><a href="/he/MazeMuncher/mazemuncher">זולל המבוך</a><a href="/he/BubbleBobble/bubblebobble">מפוצץ הבועות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false, capture: true });
+    </script>
+    <script type="module" src="/hub.js"></script>
+    <script src="/gamepad.js" defer=""></script>
+
+
+</body></html>
