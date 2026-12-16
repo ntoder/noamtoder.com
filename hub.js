@@ -55,7 +55,10 @@ export function gameIdFromPath(path) {
     const parts = path.split("/").filter(Boolean);
     if (parts.length < 2) return null;
     const id = parts[0].toLowerCase();
-    return GAMES[id] ? id : null;
+    if (GAMES[id]) return id;
+    // Some folders were renamed (e.g. /PixelJumper/ is still the "mario" game), so also match by folder
+    for (const k in GAMES) if (GAMES[k].path && GAMES[k].path.split("/")[1].toLowerCase() === id) return k;
+    return null;
 }
 export const CURRENT_GAME = gameIdFromPath(decodeURIComponent(location.pathname));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
