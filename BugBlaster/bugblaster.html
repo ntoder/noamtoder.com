@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Bug Blaster: a free retro arcade shooter inspired by the classic Centipede. Blast the caterpillar as it winds through the mushrooms, dodge the spider, and clear wave after wave.">
+    <title>Bug Blaster · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/BugBlaster/bugblaster"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BugBlaster/bugblaster"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BugBlaster/bugblaster"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BugBlaster/bugblaster"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Bug <span>Blaster</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Bug Blaster</h2>
+                <p id="startText">A caterpillar is crawling down through a garden of mushrooms. Your blaster fires automatically. Move it around the bottom of the screen to aim. Every segment you hit turns into a mushroom, and the caterpillar splits into two, each half with its own head. Heads are worth 100 points and body segments 10. Mushrooms take three hits to clear. Watch out for the spider that bounces around near you! Clear the whole caterpillar to start the next, faster wave.</p>
+                <button class="btn" id="startBtn">🐛 Start blasting</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag your finger (or use the arrow keys / WASD) to move. Shooting is automatic. Shoot the spider for 300 points!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Bug Blaster: a caterpillar winds down through the mushroom garden. Blast every segment before it reaches you!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "bugblasterBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const C = 24, COLS = Math.floor(W / C), ROWS = Math.floor(H / C), ZONE = ROWS - 6;
+        let state = "ready", mush = new Map(), segs = [], shots = [], me = { x: W / 2, y: H - 40 }, score = 0, lives = 3, level = 1, fireT = 0, spider = null, t = 0, parts = [], keys = {}, target = null, inv = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const key = (c, r) => c + "," + r;
+        function seed() { mush = new Map(); for (let i = 0; i < 34; i++) { const c = (Math.random() * COLS) | 0, r = 2 + ((Math.random() * (ROWS - 9)) | 0); mush.set(key(c, r), 3); } }
+        function wave() { segs = []; const n = 8 + level * 2, sp = 70 + level * 12; for (let i = 0; i < n; i++) segs.push({ c: -i - 1, r: 0, x: (-i - 1) * C, y: 0, dir: 1, head: i === 0, sp, tc: -i, tr: 0, down: false }); }
+        function start() { score = 0; lives = 3; level = 1; seed(); wave(); shots = []; me = { x: W / 2, y: H - 40 }; spider = null; inv = 0; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function stepSeg(s, dt) { // move towards target cell, pick next cell on arrival
+            const tx = s.tc * C, ty = s.tr * C, dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy), mv = s.sp * dt;
+            if (d > mv) { s.x += (dx / d) * mv; s.y += (dy / d) * mv; return; }
+            s.x = tx; s.y = ty; s.c = s.tc; s.r = s.tr;
+            const nc = s.c + s.dir, blocked = nc < 0 || nc >= COLS || mush.has(key(nc, s.r));
+            if (s.c < 0 && s.dir === 1) { s.tc = s.c + 1; return; }
+            if (blocked) { const nr = s.r >= ROWS - 2 ? s.r - 1 : s.r + 1; s.tr = nr; s.tc = s.c; s.dir *= -1; } else s.tc = nc; }
+        function hitSeg(i) { const s = segs[i]; mush.set(key(Math.round(s.x / C), Math.round(s.y / C)), 3); score += s.head ? 100 : 10; Kit.stat("score", score); boom(s.x + C / 2, s.y + C / 2, s.head ? "#ffe14d" : "#7cff9a"); beep(s.head ? 900 : 600, 0.05, "square", 0.04); segs.splice(i, 1); if (segs[i]) segs[i].head = true; if (!segs.length) { level++; score += 250; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); wave(); } }
+        function boom(x, y, col) { for (let k = 0; k < 10; k++) parts.push({ x, y, vx: (Math.random() - 0.5) * 240, vy: (Math.random() - 0.5) * 240, l: 0.4, col }); }
+        function die() { lives--; inv = 2; boom(me.x, me.y, "#7ef9ff"); beep(140, 0.4, "sawtooth", 0.05); if (lives <= 0) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Level", "שלב")} ${level} · ${score}`; Kit.show("over"); return; } segs.forEach((s) => { if (s.r > ZONE - 4) { s.tr = s.r = 2; s.y = s.r * C; } }); }
+        function update(dt) { parts.forEach((p) => { p.x += p.vx * dt; p.y += p.vy * dt; p.l -= dt; }); parts = parts.filter((p) => p.l > 0); if (state !== "play") return; inv = Math.max(0, inv - dt);
+            const sp = 320; let mx = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0), my = (keys.ArrowDown || keys.s ? 1 : 0) - (keys.ArrowUp || keys.w ? 1 : 0);
+            if (target) { const dx = target.x - me.x, dy = target.y - 50 - me.y, d = Math.hypot(dx, dy); if (d > 4) { mx = dx / d; my = dy / d; } }
+            me.x = Math.max(14, Math.min(W - 14, me.x + mx * sp * dt)); me.y = Math.max(ZONE * C, Math.min(H - 16, me.y + my * sp * dt));
+            fireT -= dt; if (fireT <= 0 && shots.length < 3) { shots.push({ x: me.x, y: me.y - 16 }); fireT = 0.14; beep(1200, 0.01, "square", 0.01); }
+            for (const s of shots) s.y -= 720 * dt;
+            shots = shots.filter((s) => { if (s.y < -10) return false; const c = Math.floor(s.x / C), r = Math.floor(s.y / C), k = key(c, r); if (mush.has(k)) { const hp = mush.get(k) - 1; hp ? mush.set(k, hp) : mush.delete(k); if (!hp) score += 1; return false; } for (let i = 0; i < segs.length; i++) { const g = segs[i]; if (s.x > g.x && s.x < g.x + C && s.y > g.y && s.y < g.y + C) { hitSeg(i); return false; } } if (spider && Math.hypot(s.x - spider.x, s.y - spider.y) < 16) { score += 300; Kit.stat("score", score); boom(spider.x, spider.y, "#ff8adf"); beep(300, 0.2, "square", 0.05); spider = null; return false; } return true; });
+            for (const s of segs) { stepSeg(s, dt); if (!inv && Math.hypot(s.x + C / 2 - me.x, s.y + C / 2 - me.y) < 18) die(); }
+            if (!spider && Math.random() < dt * 0.15) spider = { x: Math.random() < 0.5 ? -20 : W + 20, y: ZONE * C + 40, vx: 0, vy: 0, tt: 0 };
+            if (spider) { spider.tt -= dt; if (spider.tt <= 0) { spider.vx = (spider.x < W / 2 ? 1 : -1) * (60 + Math.random() * 80) * (Math.random() < 0.8 ? 1 : -1); spider.vy = (Math.random() - 0.5) * 300; spider.tt = 0.4 + Math.random() * 0.5; } spider.x += spider.vx * dt; spider.y = Math.max(ZONE * C, Math.min(H - 14, spider.y + spider.vy * dt)); mush.delete(key(Math.floor(spider.x / C), Math.floor(spider.y / C))); if (spider.x < -40 || spider.x > W + 40) spider = null; else if (!inv && Math.hypot(spider.x - me.x, spider.y - me.y) < 20) { spider = null; die(); } } }
+        function draw() {
+            ctx.fillStyle = "#0d1410"; ctx.fillRect(0, 0, W, H); if (!segs.length && state === "ready") { seed(); wave(); segs.forEach((s, i) => { s.x = (6 - i) * C + 120; s.y = 4 * C; }); }
+            ctx.fillStyle = "rgba(124,255,154,.04)"; ctx.fillRect(0, ZONE * C, W, H - ZONE * C);
+            for (const [k, hp] of mush) { const [c, r] = k.split(",").map(Number), x = c * C, y = r * C; ctx.fillStyle = "#e8e0d0"; ctx.fillRect(x + 9, y + 12, 6, 10); ctx.fillStyle = ["", "#8a5040", "#c05a40", "#e0573a"][hp]; ctx.beginPath(); ctx.arc(x + 12, y + 12, 10, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x + 8, y + 7, 2, 0, 7); ctx.arc(x + 15, y + 9, 1.6, 0, 7); ctx.fill(); }
+            for (const s of segs) { const x = s.x + C / 2, y = s.y + C / 2; ctx.fillStyle = s.head ? "#f5c518" : "#5ad06a"; ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.fill(); ctx.fillStyle = "#1a3a20"; ctx.fillRect(x - 10, y + 6, 3, 5); ctx.fillRect(x + 7, y + 6, 3, 5); if (s.head) { ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(x + s.dir * 4, y - 3, 2.5, 0, 7); ctx.fill(); } }
+            if (spider) Kit.text(ctx, "🕷️", spider.x, spider.y, 26);
+            ctx.fillStyle = "#ffe14d"; for (const s of shots) ctx.fillRect(s.x - 1.5, s.y - 8, 3, 12);
+            if (!(inv && Math.floor(t * 10) % 2)) { ctx.fillStyle = "#7ef9ff"; ctx.beginPath(); ctx.moveTo(me.x, me.y - 16); ctx.lineTo(me.x + 13, me.y + 12); ctx.lineTo(me.x - 13, me.y + 12); ctx.fill(); }
+            parts.forEach((p) => { ctx.globalAlpha = p.l / 0.4; ctx.fillStyle = p.col; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }); ctx.globalAlpha = 1;
+            Kit.text(ctx, `${"❤️".repeat(Math.max(0, lives))}   ${TT("Level", "שלב")} ${level}`, W / 2, 14, 13, "#cde");
+        }
+        const tp = (e) => { const p = Kit.point(cv, e); target = { x: p.x, y: p.y }; };
+        cv.addEventListener("pointerdown", (e) => { tp(e); cv.setPointerCapture && cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => { if (target) tp(e); }); addEventListener("pointerup", () => (target = null));
+        addEventListener("keydown", (e) => { keys[e.key] = true; if (e.key.startsWith("Arrow") && state === "play") e.preventDefault(); }); addEventListener("keyup", (e) => (keys[e.key] = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.bb = { get s() { return { state, score, lives, level, segs: segs.length }; }, aim() { if (segs.length) { const s = segs.reduce((a, b) => (b.y > a.y ? b : a)); target = { x: s.x + C / 2, y: H - 10 + 50 }; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Bug Blaster</h2><p>Bug Blaster is inspired by Centipede, an arcade game released by Atari in 1981. It was one of the first arcade games co-designed by a woman, Dona Bailey, and it became one of the most popular games of the golden age of arcades. Its clever idea is that the mushrooms change the path of the centipede: every time you shoot it, you leave a new mushroom behind, so the battlefield keeps changing.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag / arrow keys / WASD</td><td>Move your blaster</td></tr><tr><td>Automatic</td><td>Shooting</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Clear mushrooms near the bottom: they make the caterpillar zig-zag down towards you faster.</li><li>Shoot the head to stop a whole chain, since the next segment becomes the new head.</li><li>Keep moving sideways when the spider appears.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Bug Blaster</h3><p>The caterpillar drops one row every time it hits a mushroom or the edge. Lots of mushrooms near the top mean it moves down quickly, so clear a few lanes.</p><p>Splitting the caterpillar creates more heads, and heads are worth ten times more than body segments. But more heads also means more danger!</p><p>When a caterpillar reaches your zone, it bounces back up a little. Stay at the bottom and keep firing straight up into its path.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/AlienInvaders/invaders">Alien Invaders</a><a href="/SpaceShooter/spaceshooter">Space Shooter</a><a href="/FlySwat/flyswat">Fly Swat</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

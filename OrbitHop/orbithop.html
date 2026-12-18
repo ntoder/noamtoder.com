@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Orbit Hop: a free one-tap space game. Time your launch to fly from planet to planet, get captured by each orbit, collect coins and travel as far as you can.">
+    <title>Orbit Hop · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/OrbitHop/orbithop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/OrbitHop/orbithop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/OrbitHop/orbithop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/OrbitHop/orbithop"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Orbit <span>Hop</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="420" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Orbit Hop</h2>
+                <p id="startText">Your little rocket is orbiting a planet. When you tap, it stops circling and flies off in a straight line, in the direction it was moving. If it passes through the dotted orbit circle of another planet, it gets caught and starts circling that planet instead. Fly from planet to planet as far as you can! Don't crash into a planet and don't fly off into empty space. Grab the coins on the way for bonus points.</p>
+                <button class="btn" id="startBtn">🚀 Launch</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Lost in space!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Try again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Your rocket flies straight along the direction it's moving. Tap when that line points through the next dotted circle.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Orbit Hop: your little rocket circles a planet. Tap to fly off in a straight line and get caught by the next planet's orbit!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "orbithopBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const COLS = ["#ff8a5c", "#5cc8ff", "#b48aff", "#7cff9a", "#ffd25c", "#ff6fae"];
+        let state = "ready", planets = [], cur = 0, ang = 0, ship = null, camY = 0, score = 0, t = 0, stars = [], trail = [], coins = 0;
+        Kit.stat("best", Kit.best(BEST));
+        for (let i = 0; i < 70; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 });
+        function planet(y, i) { const r = Math.max(16, 30 - i * 0.25 + Math.random() * 10); return { x: 60 + Math.random() * (W - 120), y, r, orb: r + 26 + Math.random() * 10, spd: (1.6 + Math.min(1.6, i * 0.04) + Math.random() * 0.6) * (Math.random() < 0.5 ? 1 : -1), col: COLS[i % COLS.length], coin: Math.random() < 0.5, mv: i > 8 && Math.random() < 0.4 ? 30 + Math.random() * 40 : 0, ph: Math.random() * 7, bx: 0 }; }
+        function ensure() { while (planets.length < cur + 5) { const last = planets[planets.length - 1]; const p = planet(last.y - (150 + Math.random() * 70 + Math.min(60, planets.length * 2)), planets.length); p.bx = p.x; planets.push(p); } }
+        function start() { planets = [planet(H - 140, 0)]; planets[0].x = planets[0].bx = W / 2; planets[0].coin = false; ensure(); cur = 0; ang = -Math.PI / 2; ship = null; camY = 0; score = 0; coins = 0; trail = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function launch() { if (state !== "play" || ship) return; const p = planets[cur], dir = Math.sign(p.spd); const x = p.x + Math.cos(ang) * p.orb, y = p.y + Math.sin(ang) * p.orb; const tx = -Math.sin(ang) * dir, ty = Math.cos(ang) * dir; ship = { x, y, vx: tx * 420, vy: ty * 420, from: cur }; beep(520, 0.06, "triangle", 0.04); }
+        function update(dt) { if (state !== "play") return; for (const p of planets) if (p.mv) p.x = p.bx + Math.sin(t * 1.2 + p.ph) * p.mv;
+            if (!ship) { ang += planets[cur].spd * dt; } else { ship.x += ship.vx * dt; ship.y += ship.vy * dt; trail.push({ x: ship.x, y: ship.y }); if (trail.length > 20) trail.shift();
+                for (let i = 0; i < planets.length; i++) { if (i === ship.from) continue; const p = planets[i], d = Math.hypot(ship.x - p.x, ship.y - p.y); if (d < p.r + 4) return crash(); if (d < p.orb + 4) { cur = i; ang = Math.atan2(ship.y - p.y, ship.x - p.x); ship = null; const gain = Math.max(1, i - 0); if (i > score) { score = i; } if (p.coin) { p.coin = false; coins++; beep(1200, 0.06, "triangle", 0.05); } Kit.stat("score", score * 10 + coins * 5); tune([660, 880], 0.05, "triangle", 0.04); ensure(); return; } }
+                if (ship.x < -30 || ship.x > W + 30 || ship.y - camY > H + 30 || ship.y - camY < -60) crash(); }
+            const target = planets[cur].y - H * 0.7; camY += (target - camY) * Math.min(1, dt * 2.5); }
+        function crash() { state = "over"; beep(140, 0.5, "sawtooth", 0.05); const sc = score * 10 + coins * 5; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Planets reached", "כוכבי לכת")}: ${score} · ${TT("coins", "מטבעות")}: ${coins}<br>${TT("Score", "ניקוד")}: ${sc}`; setTimeout(() => Kit.show("over"), 500); }
+        function draw() {
+            ctx.fillStyle = "#07071a"; ctx.fillRect(0, 0, W, H); for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${s.z * 0.8})`; const y = ((s.y - camY * s.z * 0.3) % H + H) % H; ctx.fillRect(s.x, y, s.z * 2, s.z * 2); }
+            if (!planets.length) { planets = [planet(H - 140, 0)]; planets[0].x = W / 2; planets.push({ ...planet(H - 330, 1) }); }
+            ctx.save(); ctx.translate(0, -camY);
+            planets.forEach((p, i) => { if (p.y - camY > H + 80 || p.y - camY < -80) return; ctx.strokeStyle = i === cur ? "rgba(255,255,255,.35)" : "rgba(255,255,255,.15)"; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(p.x, p.y, p.orb, 0, 7); ctx.stroke(); ctx.setLineDash([]); const g = ctx.createRadialGradient(p.x - p.r * 0.4, p.y - p.r * 0.4, 2, p.x, p.y, p.r); g.addColorStop(0, "#fff"); g.addColorStop(0.25, p.col); g.addColorStop(1, "#111"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); if (p.coin) Kit.text(ctx, "🪙", p.x, p.y - p.orb - 4, 16); });
+            trail.forEach((q, i) => { ctx.fillStyle = `rgba(255,180,80,${i / trail.length})`; ctx.beginPath(); ctx.arc(q.x, q.y, 3 * (i / trail.length), 0, 7); ctx.fill(); });
+            let sx, sy, sa; if (ship) { sx = ship.x; sy = ship.y; sa = Math.atan2(ship.vy, ship.vx); } else if (planets[cur]) { const p = planets[cur], dir = Math.sign(p.spd); sx = p.x + Math.cos(ang) * p.orb; sy = p.y + Math.sin(ang) * p.orb; sa = ang + (dir > 0 ? Math.PI / 2 : -Math.PI / 2); }
+            if (sx !== undefined) { ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -7); ctx.lineTo(-4, 0); ctx.lineTo(-8, 7); ctx.fill(); ctx.fillStyle = "#ff8a3d"; ctx.fillRect(-12, -2, 5, 4); ctx.restore(); }
+            ctx.restore();
+            Kit.text(ctx, `🪐 ${score}   🪙 ${coins}`, W / 2, 26, 18, "#fff", "center", undefined, 800);
+            if (state === "play" && score === 0 && !ship) Kit.text(ctx, TT("Tap to fly off in a straight line", "הקישו כדי לעוף בקו ישר"), W / 2, H - 30, 15, "#aab");
+        }
+        cv.addEventListener("pointerdown", (e) => { e.preventDefault(); launch(); }); addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat) { if (state === "play") e.preventDefault(); launch(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; for (let k = 0; k < 2; k++) update(Math.min(dt, 0.033) / 2); draw(); }).start();
+        if (window.__test) window.__test.oh = { get s() { return { state, score, coins, flying: !!ship }; }, ai() { if (state !== "play" || ship) return; const p = planets[cur], q = planets[cur + 1], dir = Math.sign(p.spd); const x = p.x + Math.cos(ang) * p.orb, y = p.y + Math.sin(ang) * p.orb, tx = -Math.sin(ang) * dir, ty = Math.cos(ang) * dir; const rx = q.x - x, ry = q.y - y, along = rx * tx + ry * ty; if (along <= 0) return; const perp = Math.abs(rx * ty - ry * tx); if (perp < q.orb * 0.7) launch(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Orbit Hop</h2><p>Orbit Hop is based on a real idea from physics: an object moving in a circle is always trying to fly off in a straight line, along a tangent. It only stays in orbit because gravity keeps pulling it towards the planet. Let go of that pull, and off it goes in a straight line, just like a ball released from a sling. Real spacecraft use planets' gravity in clever ways too, to change direction or pick up speed on long journeys.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Fly off in a straight line</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Your rocket leaves along the line it's travelling, not towards the planet's centre.</li><li>Aim through the middle of the next orbit, not at the planet itself.</li><li>Later, some planets move side to side, so watch their timing.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Orbit Hop</h3><p>Imagine a line sticking out from the front of your rocket. When that line crosses the next dotted circle, tap!</p><p>Planets that spin faster give you less time to aim. Wait for a full orbit if you're not sure. There's no time limit.</p><p>Higher planets are further apart and smaller. Coins are nice but optional: each planet is worth 10 points and each coin 5.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/GravitySlingshot/gravityslingshot">Gravity Slingshot</a><a href="/OrbitBuilder/orbit">Orbit Builder</a><a href="/SpaceDock/spacedock">Space Dock</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

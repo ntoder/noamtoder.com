@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Shuffleboard: free online table shuffleboard against the computer. Drag back to aim and set your power, slide pucks into the scoring zones and knock your opponent&#x27;s pucks off.">
+    <title>Shuffleboard · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Shuffleboard/shuffleboard"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Shuffleboard/shuffleboard"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Shuffleboard/shuffleboard"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Shuffleboard/shuffleboard"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Shuffle<span>board</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="420" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Shuffleboard</h2>
+                <p id="startText">You and the CPU take turns sliding four pucks each down the table. When all eight have been played, every puck still on the table scores the number of its zone: 3 at the far end, then 2, then 1. Pucks that slide off the end or the sides score nothing, so too much power is just as bad as too little! You can also knock the CPU's pucks off the table. The game lasts three ends.</p>
+                <button class="btn" id="startBtn">🥌 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag back (towards you) from your puck and let go. The longer you pull, the harder you push. Pull sideways to aim.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Shuffleboard: slide your pucks down the table into the scoring zones, and knock the CPU's pucks off the end!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "shuffleboardBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const L = 70, R = W - 70, TOP = 50, START = H - 90, PR = 15, FR = 210, ENDS = 3, PER = 4;
+        const ZONES = [[TOP, TOP + 50, 3], [TOP + 50, TOP + 110, 2], [TOP + 110, TOP + 170, 1]];
+        let state = "ready", pucks = [], turn = 1, shot = 0, end = 0, tot = [0, 0, 0], aim = null, moving = false, msg = null, t = 0, cpuT = 0, last = [0, 0, 0];
+        Kit.stat("best", Kit.best(BEST));
+        const zoneOf = (p) => { for (const [a, b, v] of ZONES) if (p.y >= a && p.y < b) return v; return 0; };
+        function newEnd() { pucks = []; shot = 0; turn = end % 2 === 0 ? 1 : 2; if (turn === 2) cpuT = 1; }
+        function start() { end = 0; tot = [0, 0, 0]; newEnd(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function launch(vx, vy, who) { pucks.push({ x: W / 2, y: START, vx, vy, who, alive: true }); moving = true; beep(260, 0.15, "triangle", 0.04); }
+        function step(dt) { let any = false; for (const p of pucks) { if (!p.alive) continue; const sp = Math.hypot(p.vx, p.vy); if (sp > 0) { const ns = Math.max(0, sp - FR * dt); p.vx *= ns / sp; p.vy *= ns / sp; p.x += p.vx * dt; p.y += p.vy * dt; if (ns > 0) any = true; } if (p.y < TOP - PR || p.x < L - PR || p.x > R + PR) { p.alive = false; beep(120, 0.1, "sine", 0.03); } }
+            for (let i = 0; i < pucks.length; i++) for (let j = i + 1; j < pucks.length; j++) { const a = pucks[i], b = pucks[j]; if (!a.alive || !b.alive) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); if (d < PR * 2 && d > 0) { const nx = dx / d, ny = dy / d, ov = PR * 2 - d; a.x -= nx * ov / 2; a.y -= ny * ov / 2; b.x += nx * ov / 2; b.y += ny * ov / 2; const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny; if (rel > 0) { a.vx -= rel * nx * 0.95; a.vy -= rel * ny * 0.95; b.vx += rel * nx * 0.95; b.vy += rel * ny * 0.95; beep(700, 0.03, "square", 0.04); } } }
+            if (!any && moving) { moving = false; shot++; if (shot >= PER * 2) return scoreEnd(); turn = turn === 1 ? 2 : 1; if (turn === 2) cpuT = 0.9; } }
+        function scoreEnd() { const s = [0, 0, 0]; for (const p of pucks) if (p.alive) s[p.who] += zoneOf(p); tot[1] += s[1]; tot[2] += s[2]; last = s; Kit.stat("score", tot[1] * 10); msg = { s: TT(`End ${end + 1}: you +${s[1]}, CPU +${s[2]}`, `סיבוב ${end + 1}: אתם +${s[1]}, המחשב +${s[2]}`), a: 2.2 }; tune(s[1] >= s[2] ? [523, 659, 784] : [392, 330], 0.08, "triangle", 0.04); state = "wait"; setTimeout(() => { if (state !== "wait") return; end++; if (end >= ENDS) return finish(); newEnd(); state = "play"; }, 2200); }
+        function finish() { state = "over"; const win = tot[1] > tot[2]; const sc = tot[1] * 10 + (win ? 200 : tot[1] === tot[2] ? 100 : 0); Kit.stat("score", sc); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${win ? TT("You win! 🏆", "ניצחתם! 🏆") : tot[1] === tot[2] ? TT("A draw!", "תיקו!") : TT("The CPU wins", "המחשב ניצח")} ${tot[1]} – ${tot[2]}<br>${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }
+        function cpu() { const mine = pucks.filter((p) => p.alive && p.who === 1 && zoneOf(p) >= 2); let tx, ty; if (mine.length && Math.random() < 0.6) { const m = mine.sort((a, b) => zoneOf(b) - zoneOf(a))[0]; tx = m.x; ty = m.y - 30; } else { tx = W / 2 + (Math.random() - 0.5) * 80; ty = TOP + 25 + Math.random() * 60; } const dx = tx - W / 2, dy = ty - START, d = Math.hypot(dx, dy), v = Math.sqrt(2 * FR * d) * (1 + (Math.random() - 0.5) * 0.07); launch((dx / d) * v + (Math.random() - 0.5) * 12, (dy / d) * v, 2); }
+        function update(dt) { if (msg) msg.a -= dt * 0.6; if (state !== "play") return; for (let k = 0; k < 4; k++) step(dt / 4); if (!moving && turn === 2) { cpuT -= dt; if (cpuT <= 0) cpu(); } }
+        function puck(x, y, who) { ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.arc(x + 2, y + 3, PR, 0, 7); ctx.fill(); ctx.fillStyle = who === 1 ? "#2f6fe0" : "#d83a30"; ctx.beginPath(); ctx.arc(x, y, PR, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.arc(x, y, PR * 0.55, 0, 7); ctx.fill(); }
+        function draw() {
+            ctx.fillStyle = "#2a1c12"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#11161d"; ctx.fillRect(L - 26, TOP - 30, R - L + 52, H - TOP + 30);
+            const g = ctx.createLinearGradient(L, 0, R, 0); g.addColorStop(0, "#d9b98a"); g.addColorStop(0.5, "#f0dcb8"); g.addColorStop(1, "#d9b98a"); ctx.fillStyle = g; ctx.fillRect(L, TOP, R - L, H - TOP);
+            ZONES.forEach(([a, b, v], i) => { ctx.fillStyle = ["rgba(200,60,40,.25)", "rgba(40,90,200,.2)", "rgba(40,160,80,.2)"][i]; ctx.fillRect(L, a, R - L, b - a); ctx.strokeStyle = "#7a5a3a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(L, b); ctx.lineTo(R, b); ctx.stroke(); Kit.text(ctx, String(v), L + 18, (a + b) / 2, 22, "#7a5a3a", "center", undefined, 800); Kit.text(ctx, String(v), R - 18, (a + b) / 2, 22, "#7a5a3a", "center", undefined, 800); });
+            ctx.strokeStyle = "#7a5a3a"; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.moveTo(L, START + 22); ctx.lineTo(R, START + 22); ctx.stroke(); ctx.setLineDash([]);
+            for (const p of pucks) if (p.alive) puck(p.x, p.y, p.who);
+            if (state === "play" && !moving && turn === 1) { puck(W / 2, START, 1); if (aim) { const dx = aim.sx - aim.x, dy = aim.sy - aim.y, pw = Math.min(1, Math.hypot(dx, dy) / 160); ctx.strokeStyle = `hsl(${120 - pw * 120},90%,55%)`; ctx.lineWidth = 4; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(W / 2, START); ctx.lineTo(W / 2 + dx * 1.6, START + dy * 1.6); ctx.stroke(); ctx.setLineDash([]); } }
+            const leftMe = PER - pucks.filter((p) => p.who === 1).length, leftCpu = PER - pucks.filter((p) => p.who === 2).length;
+            Kit.text(ctx, `${TT("You", "אתם")} ${tot[1]}  ·  ${TT("CPU", "מחשב")} ${tot[2]}   (${TT("end", "סיבוב")} ${Math.min(end + 1, ENDS)}/${ENDS})`, W / 2, 18, 14, "#f0dcb8", "center", undefined, 700);
+            for (let k = 0; k < leftMe; k++) puck(20, H - 40 - k * 36, 1); for (let k = 0; k < leftCpu; k++) puck(W - 20, H - 40 - k * 36, 2);
+            if (state === "play" && !moving && turn === 1 && !aim) Kit.text(ctx, TT("Drag back from your puck and let go", "גררו אחורה מהדיסקית ועזבו"), W / 2, H - 30, 14, "#3a2a1a", "center", undefined, 700);
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.7)"; Kit.rr(ctx, 40, H / 2 - 24, W - 80, 44, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, H / 2 - 2, 16, "#ffe14d", "center", undefined, 800); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || moving || turn !== 1) return; const p = Kit.point(cv, e); aim = { sx: p.x, sy: p.y, x: p.x, y: p.y }; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!aim) return; const p = Kit.point(cv, e); aim.x = p.x; aim.y = p.y; });
+        addEventListener("pointerup", () => { if (!aim) return; const dx = aim.sx - aim.x, dy = aim.sy - aim.y, len = Math.hypot(dx, dy); aim = null; if (len < 12 || dy >= -4) return; const pw = Math.min(1, len / 160), v = 200 + pw * 360; launch((dx / len) * v, (dy / len) * v, 1); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.sb = { get s() { return { state, end, shot, tot: tot.slice(1), turn, moving }; }, shoot(p) { if (state === "play" && !moving && turn === 1) { const v = 200 + p * 360; launch((Math.random() - 0.5) * 20, -v, 1); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Shuffleboard</h2><p>Table shuffleboard has been played for more than 500 years. It began in England, where people slid coins down long tables in pubs and great houses, and it became so popular that King Henry VIII is said to have played it. Today it's played on polished wooden tables up to 22 feet (about 6.7 metres) long, sprinkled with fine powder so the pucks glide. It's all about touch: knowing exactly how hard to push.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag back and let go</td><td>Slide a puck</td></tr><tr><td>Pull further</td><td>More power</td></tr><tr><td>Pull to the side</td><td>Aim left or right</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Aim for the 3 zone, but remember that the edge drops off right behind it.</li><li>Your last puck is powerful: it can knock out the CPU's best puck.</li><li>Pucks that stop in front of the zones block the CPU's straight shots.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Shuffleboard</h3><p>Practise your power first. Try a few gentle shots to learn how far each pull sends the puck, then aim for the 3 zone.</p><p>When the CPU has a puck in a high zone, hit it head-on with a strong shot. Your puck may stay in a good spot while theirs flies off the end.</p><p>If you go first in an end, a short 'guard' puck in the 1 zone can protect pucks you place behind it later.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Curling/curling">Curling</a><a href="/AirHockey/airhockey">Air Hockey</a><a href="/Bowling/bowling">Bowling</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

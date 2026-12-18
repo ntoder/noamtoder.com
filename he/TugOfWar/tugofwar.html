@@ -1,0 +1,127 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הקישו כשהסמן בתוך האזור הירוק בשביל משיכה אדירה! משכו את החתלתולים, הרובוטים והדובים מעבר לקו והיו האלופים.">
+    <title>משיכת חבל · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/TugOfWar/tugofwar"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TugOfWar/tugofwar"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TugOfWar/tugofwar"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TugOfWar/tugofwar">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">משיכת חבל</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="400"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>משיכת חבל</h2>
+                <p id="startText">הקבוצה שלכם משמאל, והקבוצה השנייה מושכת חזק מימין! קו לבן זז הלוך ושוב לאורך המד שבתחתית. הקישו כשהוא בתוך האזור הירוק בשביל משיכה חזקה, או באמצע הצהוב בשביל משיכה מושלמת. הקשה בזמן הלא נכון גורמת לקבוצה שלכם להחליק אחורה! כמה משיכות טובות ברצף בונות רצף שהופך אתכם לחזקים עוד יותר. משכו את הדגל האדום עד הקו הלבן שלכם כדי לנצח בסיבוב. נצחו את החתלתולים, הרובוטים והדובים!</p>
+                <button class="btn" id="startBtn">💪 מתחילים למשוך</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ לשחק שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הקישו (או לחצו רווח) כשהקו הלבן באזור הירוק. אל תקישו סתם מהר: התזמון הוא הכול!</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tug of War: tap when the marker is in the green zone for a mighty pull. Drag the other team over the line!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tugofwarBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const TEAMS = [{ n: ["Kittens", "החתלתולים"], e: "🐱", pull: 0.075 }, { n: ["Robots", "הרובוטים"], e: "🤖", pull: 0.105 }, { n: ["Bears", "הדובים"], e: "🐻", pull: 0.135 }];
+        let state = "ready", rope = 0, mark = 0, mdir = 1, mspeed = 1.4, zone = 0.5, zw = 0.22, lvl = 0, score = 0, msg = null, t = 0, combo = 0, shake = 0, wait = 0, pulls = [];
+        Kit.stat("best", Kit.best(BEST));
+        function round() { rope = 0; mark = 0; mdir = 1; mspeed = 1.3 + lvl * 0.35; zw = 0.24 - lvl * 0.035; zone = 0.3 + Math.random() * 0.4; combo = 0; state = "play"; }
+        function start() { lvl = 0; score = 0; Kit.stat("score", 0); round(); Kit.hide("start"); Kit.hide("over"); msg = { s: TT(`Round 1: vs the ${TEAMS[0].n[0]}`, `סיבוב 1: נגד ${TEAMS[0].n[1]}`), c: "#ffe14d", a: 2 }; }
+        function tap() { if (state !== "play") return; const d = Math.abs(mark - zone); let p; if (d < zw * 0.18) { p = 0.16; combo++; msg = { s: TT("PERFECT PULL!", "משיכה מושלמת!"), c: "#ffe14d", a: 0.7 }; beep(880, 0.07, "square", 0.05); } else if (d < zw / 2) { p = 0.1; combo++; beep(660, 0.05, "square", 0.04); } else { p = -0.03; combo = 0; beep(180, 0.08, "sine", 0.04); msg = { s: TT("Slipped!", "החלקה!"), c: "#c33", a: 0.5 }; } if (p > 0) p *= 1 + Math.min(combo, 6) * 0.06; rope -= p; shake = 0.15; pulls.push({ a: 0.4 }); zone = Math.max(zw / 2, Math.min(1 - zw / 2, zone + (Math.random() - 0.5) * 0.4)); }
+        function update(dt) { if (msg) msg.a -= dt; shake = Math.max(0, shake - dt); pulls.forEach((p) => (p.a -= dt)); pulls = pulls.filter((p) => p.a > 0);
+            if (state === "wait") { wait -= dt; if (wait <= 0) { if (lvl >= TEAMS.length) return finish(true); round(); msg = { s: TT(`Round ${lvl + 1}: vs the ${TEAMS[lvl].n[0]}`, `סיבוב ${lvl + 1}: נגד ${TEAMS[lvl].n[1]}`), c: "#ffe14d", a: 2 }; } return; }
+            if (state !== "play") return;
+            mark += mdir * mspeed * dt; if (mark > 1) { mark = 1; mdir = -1; } if (mark < 0) { mark = 0; mdir = 1; }
+            rope += TEAMS[lvl].pull * dt * (1 + Math.sin(t * 2.3) * 0.3);
+            if (rope <= -1) { const pts = 300 + lvl * 150; score += pts; Kit.stat("score", score); lvl++; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: TT(`You win the round! +${pts}`, `ניצחתם בסיבוב! +${pts}`), c: "#7cff9a", a: 2 }; state = "wait"; wait = 2; }
+            else if (rope >= 1) finish(false); }
+        function finish(won) { state = "over"; beep(won ? 1047 : 160, 0.4, won ? "triangle" : "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${won ? TT("Champions! You beat all three teams! 🏆", "אלופים! ניצחתם את כל שלוש הקבוצות! 🏆") : TT(`The ${TEAMS[lvl].n[0]} pulled you over!`, `${TEAMS[lvl].n[1]} משכו אתכם!`)}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); }
+        function draw() {
+            const he = document.documentElement.lang === "he", tm = TEAMS[Math.min(lvl, TEAMS.length - 1)];
+            ctx.fillStyle = "#8fd3ff"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#5cb85c"; ctx.fillRect(0, 230, W, H - 230); ctx.fillStyle = "#4a9a4a"; for (let k = 0; k < 12; k++) ctx.fillRect(k * 44, 236 + (k % 3) * 20, 20, 4);
+            ctx.fillStyle = "#7a5a3a"; ctx.fillRect(W / 2 - 2, 190, 4, 70); Kit.text(ctx, TT("MIDDLE", "אמצע"), W / 2, 270, 10, "#2a4a2a");
+            ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect(W / 2 - 130, 230, 4, 60); ctx.fillRect(W / 2 + 126, 230, 4, 60);
+            const off = rope * 130 + (shake > 0 ? Math.sin(t * 80) * 3 : 0);
+            ctx.strokeStyle = "#c9a26a"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(30, 216); ctx.lineTo(W - 30, 216); ctx.stroke();
+            ctx.fillStyle = "#e33"; ctx.beginPath(); ctx.moveTo(W / 2 + off, 216); ctx.lineTo(W / 2 + off - 10, 238); ctx.lineTo(W / 2 + off + 10, 238); ctx.fill();
+            for (let k = 0; k < 3; k++) { Kit.text(ctx, "🧒", W / 2 + off - 70 - k * 40, 205 + (pulls.length ? -3 : 0), 34); Kit.text(ctx, tm.e, W / 2 + off + 70 + k * 40, 205, 34); }
+            Kit.text(ctx, TT("YOU", "אתם"), 60, 30, 18, "#134", "center", undefined, 900); Kit.text(ctx, (he ? tm.n[1] : tm.n[0]).toUpperCase(), W - 70, 30, 18, "#134", "center", undefined, 900);
+            Kit.text(ctx, `${TT("Round", "סיבוב")} ${Math.min(lvl + 1, 3)}/3`, W / 2, 30, 15, "#134", "center", undefined, 700);
+            // timing meter
+            const mx = 40, mw = W - 80, my = 320; ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, mx, my, mw, 34, 17); ctx.fill(); ctx.fillStyle = "#3cd070"; Kit.rr(ctx, mx + (zone - zw / 2) * mw, my + 3, zw * mw, 28, 12); ctx.fill(); ctx.fillStyle = "#ffe14d"; ctx.fillRect(mx + (zone - zw * 0.09) * mw, my + 3, zw * 0.18 * mw, 28);
+            ctx.fillStyle = "#fff"; ctx.fillRect(mx + mark * mw - 3, my - 6, 6, 46);
+            Kit.text(ctx, combo >= 3 ? `🔥 ${TT("combo", "רצף")} ${combo}` : TT("Tap when the white line is in the green!", "הקישו כשהקו הלבן בתוך הירוק!"), W / 2, 380, 15, "#123", "center", undefined, 700);
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 80, 22, msg.c === "#ffe14d" ? "#a65e00" : msg.c === "#c33" ? "#c33" : "#1a7a3a", "center", undefined, 900); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { e.preventDefault(); tap(); }); addEventListener("keydown", (e) => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { if (state === "play") e.preventDefault(); tap(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.tw = { get s() { return { state, lvl, score, rope: +rope.toFixed(2) }; }, ai() { if (state === "play" && Math.abs(mark - zone) < zw * 0.3) tap(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על משיכת חבל</h2><p>משיכת חבל היא אחד מענפי הספורט הקבוצתיים העתיקים בעולם. בציורי קברים ממצרים העתיקה רואים אנשים מושכים זה נגד זה, והיא אפילו הייתה ענף אולימפי בין 1900 ל-1920. במשיכת חבל אמיתית הכול עניין של קצב: קבוצה שמושכת יחד בדיוק באותו רגע מנצחת קבוצה חזקה יותר שמושכת מתי שבא לה. לכן המשחק הזה מתגמל תזמון מושלם, ולא הקשה מהירה ככל האפשר.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / רווח</td><td>משיכת החבל</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>חכו שהקו יגיע לירוק: הקשה מתוזמנת שווה עשר הקשות גרועות.</li><li>המרכז הצהוב של האזור הוא משיכה מושלמת.</li><li>האזור הירוק זז אחרי כל משיכה, אז שימו לב לאן הוא הולך.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Tug of War</h3><p>Tapping at random makes your team slip, so be patient. Wait for the white line to cross into the green, then tap once.</p><p>Combos make each pull up to a third stronger. Three or four good pulls in a row can win a round very quickly.</p><p>The meter gets faster and the green zone smaller each round, and the Bears pull much harder than the Kittens. Stay calm and keep your rhythm.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/SumoPush/sumo">דחיפת סומו</a><a href="/he/RhythmTap/rhythmtap">קצב</a><a href="/he/ReactionTest/reaction">מבחן תגובה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
