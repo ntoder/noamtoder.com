@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="צבעו משבצות כך שכל שורה ועמודה יסתכמו ברמז שלהן. כל משבצת צבועה שווה את מספר העמודה שלה בשורה ואת מספר השורה שלה בעמודה. חידת היגיון יפנית חכמה עם מספרים!">
+    <title>קאקוראסו · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Kakurasu/kakurasu"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Kakurasu/kakurasu"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Kakurasu/kakurasu"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Kakurasu/kakurasu">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קאקוראסו</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קאקוראסו</h2>
+                <p id="startText">העמודות ממוספרות 1, 2, 3… משמאל לימין, והשורות ממוספרות 1, 2, 3… מלמעלה למטה. בכל שורה, חברו את מספרי העמודות של המשבצות שצבעתם. הסכום חייב להיות שווה לרמז שמימין. בכל עמודה, חברו את מספרי השורות של המשבצות הצבועות. הסכום חייב להיות שווה לרמז שלמטה. הקישו על משבצת כדי לצבוע אותה, שוב כדי לסמן ✕ (לא צבועה), ושוב כדי לנקות. פתרו ארבע רשתות, מ-4×4 עד 7×7!</p>
+                <button class="btn" id="startBtn">🔷 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל הרשתות נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ לשחק שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">המספרים מתחת לכל רמז מראים את הסכום הנוכחי: צהוב נמוך מדי, אדום גבוה מדי, ירוק בדיוק.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Kakurasu: shade squares so that each row and column adds up to its clue. A shaded square is worth its position number.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "kakurasuBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SIZES = [4, 5, 6, 7], GS = 340, OX = 70, OY = 90;
+        let state = "ready", lv = 0, n = 4, grid = [], rowT = [], colT = [], score = 0, tm = 0, msg = null, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function level() { n = SIZES[lv]; let sol; do { sol = Array.from({ length: n }, () => Array.from({ length: n }, () => Math.random() < 0.5)); rowT = sol.map((r) => r.reduce((a, v, c) => a + (v ? c + 1 : 0), 0)); colT = [...Array(n)].map((_, c) => sol.reduce((a, r, i) => a + (r[c] ? i + 1 : 0), 0)); } while (rowT.some((v) => v === 0) || colT.some((v) => v === 0)); grid = Array.from({ length: n }, () => Array(n).fill(0)); tm = 0; }
+        function start() { lv = 0; score = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const rowS = (r) => grid[r].reduce((a, v, c) => a + (v === 1 ? c + 1 : 0), 0), colS = (c) => grid.reduce((a, row, r) => a + (row[c] === 1 ? r + 1 : 0), 0);
+        function check() { for (let i = 0; i < n; i++) if (rowS(i) !== rowT[i] || colS(i) !== colT[i]) return; const pts = n * n * 10 + Math.max(0, Math.round(n * 25 - tm)) * 2; score += pts; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; state = "wait"; setTimeout(() => { if (state !== "wait") return; lv++; if (lv >= SIZES.length) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All four grids solved!", "כל ארבע הרשתות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } level(); state = "play"; }, 1700); }
+        function draw() {
+            ctx.fillStyle = "#16202c"; ctx.fillRect(0, 0, W, H); if (!grid.length) { n = 4; grid = [[0, 1, 0, 0], [1, 0, 2, 1], [0, 0, 1, 0], [0, 1, 0, 0]]; rowT = [2, 5, 3, 2]; colT = [2, 5, 3, 2]; }
+            const s = GS / n; Kit.text(ctx, TT(`Grid ${lv + 1}/4 · ${n}×${n}`, `רשת ${lv + 1}/4 · ${n}×${n}`), W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(tm)}s`, W / 2, 46, 13, "#9ab");
+            for (let i = 0; i < n; i++) { Kit.text(ctx, String(i + 1), OX + i * s + s / 2, OY - 14, 13, "#6c8"); Kit.text(ctx, String(i + 1), OX - 16, OY + i * s + s / 2, 13, "#6c8"); }
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const x = OX + c * s, y = OY + r * s, v = grid[r][c]; ctx.fillStyle = v === 1 ? "#3aa0ff" : "#e8edf3"; ctx.fillRect(x + 2, y + 2, s - 4, s - 4); if (v === 2) { ctx.strokeStyle = "#9aa"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + s * 0.3, y + s * 0.3); ctx.lineTo(x + s * 0.7, y + s * 0.7); ctx.moveTo(x + s * 0.7, y + s * 0.3); ctx.lineTo(x + s * 0.3, y + s * 0.7); ctx.stroke(); } if (v === 1) { Kit.text(ctx, String(c + 1), x + s * 0.3, y + s * 0.3, s * 0.2, "rgba(255,255,255,.75)"); Kit.text(ctx, String(r + 1), x + s * 0.72, y + s * 0.74, s * 0.2, "rgba(255,255,255,.5)"); } }
+            for (let i = 0; i < n; i++) { const rs = rowS(i), cs = colS(i); const rc = rs === rowT[i] ? "#7cff9a" : rs > rowT[i] ? "#ff7a8a" : "#ffe14d", cc = cs === colT[i] ? "#7cff9a" : cs > colT[i] ? "#ff7a8a" : "#ffe14d"; ctx.fillStyle = "rgba(255,255,255,.08)"; Kit.rr(ctx, OX + GS + 8, OY + i * s + s / 2 - 16, 52, 32, 8); ctx.fill(); Kit.text(ctx, String(rowT[i]), OX + GS + 34, OY + i * s + s / 2 - 3, 16, rc, "center", undefined, 800); Kit.text(ctx, `(${rs})`, OX + GS + 34, OY + i * s + s / 2 + 11, 10, "#9ab"); ctx.fillStyle = "rgba(255,255,255,.08)"; Kit.rr(ctx, OX + i * s + s / 2 - 22, OY + GS + 8, 44, 40, 8); ctx.fill(); Kit.text(ctx, String(colT[i]), OX + i * s + s / 2, OY + GS + 22, 16, cc, "center", undefined, 800); Kit.text(ctx, `(${cs})`, OX + i * s + s / 2, OY + GS + 38, 10, "#9ab"); }
+            Kit.text(ctx, TT("Tap: shade → ✕ → clear", "הקשה: צביעה ← ✕ ← ניקוי"), W / 2, H - 18, 13, "#9ab");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.75)"; Kit.rr(ctx, 80, OY + GS / 2 - 24, W - 160, 46, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, OY + GS / 2, 20, "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); if (r < 0 || c < 0 || r >= n || c >= n) return; grid[r][c] = (grid[r][c] + 1) % 3; beep(grid[r][c] === 1 ? 640 : 400, 0.03); check(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt; if (state === "play") tm += dt; draw(); }).start();
+        if (window.__test) window.__test.kk = { get s() { return { state, lv, n, score }; }, solve() { if (state !== "play") return; const sol = Array.from({ length: n }, () => Array(n).fill(0)); const rec = (r) => { if (r === n) return [...Array(n)].every((_, c) => sol.reduce((a, row, i) => a + (row[c] ? i + 1 : 0), 0) === colT[c]); for (let m = 0; m < 1 << n; m++) { let s2 = 0; for (let c = 0; c < n; c++) if (m >> c & 1) s2 += c + 1; if (s2 !== rowT[r]) continue; for (let c = 0; c < n; c++) sol[r][c] = m >> c & 1; if (rec(r + 1)) return true; } return false; }; rec(0); grid = sol.map((row) => row.map((v) => (v ? 1 : 0))); check(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קאקוראסו</h2><p>קאקוראסו היא חידת היגיון מיפן. היא נראית קצת כמו תשבץ ציורי, אבל הרמזים הם סכומים במקום אורכים. הטריק הוא שכל משבצת צבועה נספרת פעמיים: פעם לשורה שלה, לפי מספר העמודה, ופעם לעמודה שלה, לפי מספר השורה. הפתרון דורש לחשוב אילו מספרים יכולים להסתכם בכל רמז. למשל, ברשת 4×4, רמז 10 פירושו שכל המשבצות בשורה צבועות (1 + 2 + 3 + 4).</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על משבצת</td><td>צביעה ← ✕ ← ניקוי</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>רמז 1 פירושו שרק המשבצת הראשונה צבועה. רמז ששווה לסכום המקסימלי פירושו שכל המשבצות צבועות.</li><li>חפשו רמזים שאפשר להרכיב רק בדרך אחת, כמו 2 (רק משבצת 2) או 3 (משבצת 3, או 1 + 2).</li><li>סמנו ב-✕ משבצות שאתם יודעים שהן ריקות, כדי לא לשכוח.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Kakurasu</h3><p>Start with the easy clues. In a 5×5 grid, a row clue of 15 means the whole row is shaded, and a clue of 14 means everything except square 1.</p><p>Use the columns to check the rows. If a column clue is 1, only the top square of that column can be shaded, so every other square in that column gets an ✕.</p><p>When a row has two possible answers, look at what each one does to the column totals. Usually only one of them works.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PictureCross/picturecross">תמונה נסתרת</a><a href="/he/Futoshiki/futoshiki">פוטושיקי</a><a href="/he/Skyscrapers/skyscrapers">גורדי שחקים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

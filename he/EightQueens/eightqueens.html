@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הניחו מלכות כך שאף אחת לא תוכל לתקוף אחרת. התחילו בלוח קטן של 4×4 והתקדמו עד חידת שמונה המלכות המפורסמת!">
+    <title>שמונה המלכות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/EightQueens/eightqueens"><link rel="alternate" hreflang="en" href="https://noamtoder.com/EightQueens/eightqueens"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/EightQueens/eightqueens"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/EightQueens/eightqueens">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">שמונה המלכות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="540"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>שמונה המלכות</h2>
+                <p id="startText">בשחמט, מלכה יכולה לזוז כמה משבצות שהיא רוצה בקו ישר: לרוחב, למעלה ולמטה או באלכסון. המשימה שלכם היא להניח מלכות על הלוח כך שאף מלכה לא תוכל לתקוף אחרת. כלומר, אין שתי מלכות באותה שורה, באותה עמודה או באותו אלכסון! הקישו על משבצת כדי להניח מלכה, והקישו שוב כדי להסיר אותה. מתחילים עם 4 מלכות על לוח 4×4, ומסיימים עם 8 מלכות על לוח שחמט מלא.</p>
+                <button class="btn" id="startBtn">♛ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל הלוחות נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ לשחק שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">משבצות אדומות מותקפות על ידי מלכה שכבר הנחתם. מלכות נצבעות באדום כשהן תוקפות זו את זו.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Eight Queens: place queens on the board so that no two of them attack each other. Start small and work up to the full 8×8 board!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "eightqueensBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SIZES = [4, 5, 6, 7, 8], BS = 400, OX = (W - BS) / 2, OY = 70;
+        let state = "ready", lvl = 0, n = 4, Q = [], score = 0, tm = 0, msg = null, t = 0, showAtk = true, moves = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const S = () => BS / n;
+        const attacks = (a, b) => a[0] === b[0] || a[1] === b[1] || Math.abs(a[0] - b[0]) === Math.abs(a[1] - b[1]);
+        const bad = () => { const s = new Set(); for (let i = 0; i < Q.length; i++) for (let j = i + 1; j < Q.length; j++) if (attacks(Q[i], Q[j])) { s.add(i); s.add(j); } return s; };
+        function level() { n = SIZES[lvl]; Q = []; tm = 0; moves = 0; }
+        function start() { lvl = 0; score = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function toggle(r, c) { const i = Q.findIndex((q) => q[0] === r && q[1] === c); moves++; if (i >= 0) { Q.splice(i, 1); beep(300, 0.04); return; } if (Q.length >= n) { msg = { s: TT(`Only ${n} queens on this board`, `רק ${n} מלכות בלוח הזה`), a: 1.2 }; beep(150, 0.08); return; } Q.push([r, c]); beep(bad().size ? 200 : 620, 0.05, "triangle", 0.04); if (Q.length === n && !bad().size) solved(); }
+        function solved() { const pts = n * 50 + Math.max(0, Math.round(n * 30 - tm)) * 3; score += pts; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; state = "wait"; setTimeout(() => { if (state !== "wait") return; lvl++; if (lvl >= SIZES.length) return finish(); level(); state = "play"; }, 1600); }
+        function finish() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = TT(`You solved every board up to the full 8 queens! 👑<br>Score: ${score}`, `פתרתם את כל הלוחות עד שמונה המלכות! 👑<br>ניקוד: ${score}`); Kit.show("over"); }
+        const TOG = { x: OX, y: OY + BS + 16, w: 190, h: 34 }, CLR = { x: OX + BS - 120, y: OY + BS + 16, w: 120, h: 34 };
+        function draw() {
+            ctx.fillStyle = "#1d1830"; ctx.fillRect(0, 0, W, H); const s = S(), b = bad();
+            Kit.text(ctx, TT(`Board ${lvl + 1}/5 · place ${n} queens`, `לוח ${lvl + 1}/5 · הניחו ${n} מלכות`), W / 2, 24, 17, "#fff", "center", undefined, 800); Kit.text(ctx, `${TT("Queens", "מלכות")}: ${Q.length}/${n}   ⏱ ${Math.floor(tm)}s`, W / 2, 50, 14, "#bac");
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { ctx.fillStyle = (r + c) % 2 ? "#8b6a4a" : "#e9d3ad"; ctx.fillRect(OX + c * s, OY + r * s, s, s); if (showAtk && state === "play" && Q.some((q) => !(q[0] === r && q[1] === c) && attacks(q, [r, c]))) { ctx.fillStyle = "rgba(220,40,60,.22)"; ctx.fillRect(OX + c * s, OY + r * s, s, s); } }
+            Q.forEach((q, i) => Kit.text(ctx, "♛", OX + q[1] * s + s / 2, OY + q[0] * s + s / 2 + 2, s * 0.72, b.has(i) ? "#e0283c" : "#1a1030"));
+            ctx.strokeStyle = "#3a2a1a"; ctx.lineWidth = 4; ctx.strokeRect(OX, OY, BS, BS);
+            ctx.fillStyle = "rgba(255,255,255,.12)"; Kit.rr(ctx, TOG.x, TOG.y, TOG.w, TOG.h, 10); ctx.fill(); Kit.text(ctx, (showAtk ? "☑ " : "☐ ") + TT("Show attacked squares", "הצגת משבצות מותקפות"), TOG.x + TOG.w / 2, TOG.y + 17, 13, "#fff");
+            Kit.rr(ctx, CLR.x, CLR.y, CLR.w, CLR.h, 10); ctx.fill(); Kit.text(ctx, TT("Clear board", "ניקוי הלוח"), CLR.x + CLR.w / 2, CLR.y + 17, 13, "#fff");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.7)"; Kit.rr(ctx, 60, OY + BS / 2 - 24, W - 120, 46, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, OY + BS / 2, 20, "#ffe14d", "center", undefined, 900); ctx.globalAlpha = 1; }
+        }
+        const inR = (p, r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (inR(p, TOG)) { showAtk = !showAtk; return; } if (inR(p, CLR)) { Q = []; return; } const c = Math.floor((p.x - OX) / S()), r = Math.floor((p.y - OY) / S()); if (r >= 0 && c >= 0 && r < n && c < n) toggle(r, c); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt; if (state === "play") tm += dt; draw(); }).start();
+        if (window.__test) window.__test.eq = { get s() { return { state, lvl, n, score, q: Q.length }; }, solve() { if (state !== "play") return; const sol = []; const rec = (r) => { if (r === n) return true; for (let c = 0; c < n; c++) if (sol.every((q) => !attacks(q, [r, c]))) { sol.push([r, c]); if (rec(r + 1)) return true; sol.pop(); } return false; }; rec(0); Q = []; sol.forEach((q) => toggle(q[0], q[1])); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על שמונה המלכות</h2><p>חידת שמונה המלכות פורסמה לראשונה ב-1848 בידי מקס בצל, מחבר חידות שחמט גרמני, וגם המתמטיקאי המפורסם קרל פרידריך גאוס עסק בה. יש 92 דרכים להניח שמונה מלכות על לוח שחמט כך שאף אחת לא תוקפת אחרת. היום זה תרגיל קלאסי למתכנתים שלומדים 'backtracking' (חזרה לאחור): מנסים מהלך, ואם הוא מוביל למבוי סתום, חוזרים ומנסים אחר.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על משבצת</td><td>הנחה או הסרה של מלכה</td></tr><tr><td>הצגת משבצות מותקפות</td><td>הפעלה או כיבוי של הרמזים האדומים</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>בכל שורה צריכה להיות בדיוק מלכה אחת, אז עבדו שורה אחרי שורה.</li><li>מלכה בפינה תוקפת הרבה משבצות לאורך האלכסון, אז היזהרו איתה.</li><li>נתקעתם? הסירו את המלכה האחרונה ונסו את המשבצת הבאה. זה backtracking!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Eight Queens</h3><p>Since there must be exactly one queen in every row and every column, place one queen per row from top to bottom, choosing a square that isn't red.</p><p>If you reach a row where every square is red, go back up one row, move that queen to its next safe square and continue. Computers solve the puzzle exactly this way.</p><p>Faster solutions score a time bonus. On the 8×8 board, a pattern that works is a knight's-move staircase: each queen two columns along and one row down from the last, with a little adjusting.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Chess/chess">שחמט</a><a href="/he/KnightsTour/knightstour">מסע הפרש</a><a href="/he/LightUp/lightup">להדליק את האור</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

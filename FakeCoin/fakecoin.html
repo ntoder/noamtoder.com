@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Fake Coin balance puzzle, free online. Find the counterfeit coin with a balance scale in a limited number of weighings, from 3 coins up to the classic 12-coin puzzle.">
+    <title>Fake Coin · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/FakeCoin/fakecoin"><link rel="alternate" hreflang="en" href="https://noamtoder.com/FakeCoin/fakecoin"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/FakeCoin/fakecoin"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/FakeCoin/fakecoin"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Fake <span>Coin</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Fake Coin</h2>
+                <p id="startText">All the coins look the same, but one of them is a fake that weighs a little different. You have a balance scale and only a few weighings. Tap coins to put them on the left or right pan, then tap Weigh to see which side is heavier. When you're sure which coin is the fake, tap 'Pick the fake' and then the coin. But be careful: you only win if your weighings have really proved which coin it is! Lucky guesses don't count.</p>
+                <button class="btn" id="startBtn">⚖️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All levels done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a coin: once for the left pan, twice for the right pan, three times to take it off. Split the coins into three groups!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Fake Coin: one coin is a fake that weighs a little different. Find it using the balance scale, in as few weighings as possible!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "fakecoinBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LV = [{ n: 3, k: 1, type: "h" }, { n: 9, k: 2, type: "h" }, { n: 8, k: 2, type: "l" }, { n: 12, k: 3, type: "?" }];
+        let state = "ready", lv = 0, where = [], cands = [], used = 0, tilt = 0, tiltT = 0, log = [], accuse = false, score = 0, msg = null, t = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const L = () => LV[Math.min(lv, LV.length - 1)];
+        function level() { const l = L(); where = Array(l.n).fill(0); cands = []; for (let i = 0; i < l.n; i++) { if (l.type !== "l") cands.push([i, 1]); if (l.type !== "h") cands.push([i, -1]); } used = 0; tilt = 0; log = []; accuse = false; }
+        function start() { lv = 0; score = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const out = (c) => (where[c[0]] === 1 ? c[1] : where[c[0]] === 2 ? -c[1] : 0); // +1 left heavier
+        function weigh() { if (state !== "play" || accuse) return; const nl = where.filter((w) => w === 1).length, nr = where.filter((w) => w === 2).length; if (!nl || !nr) { msg = { s: TT("Put coins on both pans first", "שימו מטבעות בשתי הכפות קודם"), c: "#ffb0a0", a: 1.3 }; return; } if (used >= L().k) { msg = { s: TT("No weighings left! Tap 'Pick the fake'", "לא נשארו שקילות! הקישו 'בחירת המזויף'"), c: "#ffb0a0", a: 1.5 }; return; } if (nl !== nr) msg = { s: TT("Tip: different numbers of coins makes the scale less useful", "טיפ: מספר שונה של מטבעות בכל צד הופך את השקילה לפחות מועילה"), c: "#ffe14d", a: 2 };
+            const groups = { 1: [], 0: [], [-1]: [] }; cands.forEach((c) => groups[out(c)].push(c)); const opts = [1, 0, -1].filter((o) => groups[o].length); opts.sort((a, b) => groups[b].length - groups[a].length || Math.random() - 0.5); const o = nl === nr ? opts[0] : opts[0]; cands = groups[o]; used++; tilt = o; tiltT = 0; beep(o ? 300 : 500, 0.15, "triangle", 0.05);
+            const fmt = (s) => where.map((w, i) => (w === s ? i + 1 : 0)).filter(Boolean).join(","); log.push(`${fmt(1)} ${o === 1 ? ">" : o === -1 ? "<" : "="} ${fmt(2)}`); }
+        function guess(i) { const coins = new Set(cands.map((c) => c[0])); const right = coins.size === 1 && coins.has(i); if (right) { const pts = 200 + (L().k - used) * 50; score += pts; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: TT(`Coin ${i + 1} is the fake! +${pts}`, `מטבע ${i + 1} הוא המזויף! +${pts}`), c: "#7cff9a", a: 2.2 }; } else { const fake = cands.find((c) => c[0] !== i) || cands[0]; msg = { s: TT(`Not proven yet: it could still be coin ${fake[0] + 1}. The fake was coin ${fake[0] + 1}.`, `עדיין לא הוכח: זה יכול להיות מטבע ${fake[0] + 1}. המזויף היה מטבע ${fake[0] + 1}.`), c: "#ffb0a0", a: 3 }; beep(140, 0.4, "sawtooth", 0.05); } state = "wait"; setTimeout(() => { if (state !== "wait") return; lv++; if (lv >= LV.length) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } level(); state = "play"; }, 3000); }
+        const SX = W / 2, SY = 150;
+        function coinPos(i) { const w = where[i]; if (w === 0) { const per = 6, row = (i / per) | 0, col = i % per, cnt = Math.min(per, L().n - row * per); return { x: W / 2 + (col - (cnt - 1) / 2) * 62, y: 330 + row * 62 }; } const list = where.map((v, j) => (v === w ? j : -1)).filter((j) => j >= 0), k = list.indexOf(i); const px = SX + (w === 1 ? -120 : 120), a = (tiltT < 1 ? tiltT : 1) * tilt * 0.18, py = SY + 50 + (w === 1 ? a : -a) * 120; return { x: px + ((k % 3) - 1) * 30, y: py - 14 - ((k / 3) | 0) * 22 }; }
+        function draw() {
+            ctx.fillStyle = "#1c2a24"; ctx.fillRect(0, 0, W, H); const l = L();
+            const typeTxt = l.type === "h" ? TT("The fake is HEAVIER", "המזויף כבד יותר") : l.type === "l" ? TT("The fake is LIGHTER", "המזויף קל יותר") : TT("The fake could be heavier OR lighter!", "המזויף יכול להיות כבד יותר או קל יותר!");
+            Kit.text(ctx, TT(`Level ${lv + 1}/4: ${l.n} coins`, `שלב ${lv + 1}/4: ${l.n} מטבעות`), W / 2, 20, 16, "#fff", "center", undefined, 800); Kit.text(ctx, typeTxt, W / 2, 42, 14, "#ffd27a", "center", undefined, 700); Kit.text(ctx, `⚖️ ${TT("weighings left", "שקילות שנותרו")}: ${l.k - used}`, W / 2, 64, 14, "#cde");
+            const a = (tiltT < 1 ? tiltT : 1) * tilt * 0.18; ctx.fillStyle = "#8a6a3a"; ctx.fillRect(SX - 5, SY - 10, 10, 120); ctx.fillRect(SX - 40, SY + 106, 80, 10); ctx.save(); ctx.translate(SX, SY); ctx.rotate(-a); ctx.fillStyle = "#c9a26a"; ctx.fillRect(-130, -4, 260, 8); ctx.restore();
+            for (const sgn of [-1, 1]) { const px = SX + sgn * 120, py = SY + 50 + (sgn === -1 ? a : -a) * 120, ay = SY + Math.sin(-a) * sgn * 120; ctx.strokeStyle = "#bbb"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, ay); ctx.lineTo(px - 50, py); ctx.moveTo(px, ay); ctx.lineTo(px + 50, py); ctx.stroke(); ctx.fillStyle = "#d8c08a"; ctx.beginPath(); ctx.ellipse(px, py + 2, 56, 10, 0, 0, Math.PI); ctx.fill(); }
+            for (let i = 0; i < l.n; i++) { const p = coinPos(i); const g = ctx.createRadialGradient(p.x - 5, p.y - 5, 2, p.x, p.y, 17); g.addColorStop(0, "#fff3b0"); g.addColorStop(1, "#c99a1a"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, where[i] ? 14 : 22, 0, 7); ctx.fill(); if (accuse && !where[i]) { ctx.strokeStyle = "#ff5f7e"; ctx.lineWidth = 3; ctx.stroke(); } Kit.text(ctx, String(i + 1), p.x, p.y + 1, where[i] ? 12 : 16, "#5a3a00", "center", undefined, 800); }
+            log.forEach((s, i) => Kit.text(ctx, `${i + 1}. ${s}`, 14 + 0, 96 + i * 18, 12, "#9cb", "left"));
+            const btns = [{ x: 30, l: TT("⚖️ Weigh", "⚖️ שקילה"), on: !accuse }, { x: 180, l: TT("↺ Clear pans", "↺ ריקון כפות"), on: !accuse }, { x: 330, l: accuse ? TT("✖ Cancel", "✖ ביטול") : TT("🔍 Pick the fake", "🔍 בחירת המזויף"), on: true }];
+            btns.forEach((b) => { ctx.fillStyle = b.l.includes("🔍") || b.l.includes("✖") ? "#b03a4a" : "#2f6f5a"; Kit.rr(ctx, b.x, H - 56, 130, 40, 12); ctx.fill(); Kit.text(ctx, b.l, b.x + 65, H - 36, 14, "#fff", "center", undefined, 700); });
+            if (accuse) Kit.text(ctx, TT("Tap the coin you think is fake", "הקישו על המטבע שלדעתכם מזויף"), W / 2, 296, 15, "#ff8a9a", "center", undefined, 800);
+            else if (state === "play") Kit.text(ctx, TT("Tap a coin to put it on the left pan, again for the right pan, again to take it off", "הקישו על מטבע כדי לשים אותו בכף השמאלית, שוב לכף הימנית, ושוב כדי להוריד"), W / 2, 296, 11, "#9cb");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.8)"; Kit.rr(ctx, 14, 240, W - 28, 40, 10); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 260, msg.s.length > 50 ? 11 : 14, msg.c, "center", undefined, 800); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (p.y > H - 56 && p.y < H - 16) { if (p.x > 30 && p.x < 160) return weigh(); if (p.x > 180 && p.x < 310 && !accuse) { where = where.map(() => 0); tilt = 0; return; } if (p.x > 330 && p.x < 460) { accuse = !accuse; if (accuse) { where = where.map(() => 0); tilt = 0; } return; } } for (let i = 0; i < L().n; i++) { const q = coinPos(i); if (Math.hypot(p.x - q.x, p.y - q.y) < (where[i] ? 15 : 23)) { if (accuse) return guess(i); where[i] = (where[i] + 1) % 3; tilt = 0; beep(700, 0.02); return; } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; tiltT = Math.min(1, tiltT + dt * 2); if (msg) msg.a -= dt * 0.5; draw(); }).start();
+        const PLAN = [[[[0], [1]]], [[[0, 1, 2], [3, 4, 5]]], [[[0, 1, 2], [3, 4, 5]]], null];
+        if (window.__test) window.__test.fc = { get s() { return { state, lv, used, score, cands: cands.length }; }, auto() { if (state !== "play") return; const coins = [...new Set(cands.map((c) => c[0]))]; if (coins.length === 1 || used >= L().k) { accuse = true; return guess(coins[0]); } let best = null, bs = 1e9; const n = L().n; for (let tries = 0; tries < 400; tries++) { const k = 1 + ((Math.random() * Math.floor(n / 2)) | 0), idx = [...Array(n).keys()].sort(() => Math.random() - 0.5); const ws = Array(n).fill(0); idx.slice(0, k).forEach((i) => (ws[i] = 1)); idx.slice(k, 2 * k).forEach((i) => (ws[i] = 2)); const g = { 1: 0, 0: 0, [-1]: 0 }; cands.forEach((c) => g[ws[c[0]] === 1 ? c[1] : ws[c[0]] === 2 ? -c[1] : 0]++); const m = Math.max(g[1], g[0], g[-1]); if (m < bs) { bs = m; best = ws; } } where = best; weigh(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Fake Coin</h2><p>Coin-weighing puzzles are a favourite of mathematicians. The famous 12-coin problem, where the fake might be heavier or lighter and you only get three weighings, became popular in the 1940s and is still a classic interview and olympiad question. The secret is that a balance has three possible results: left heavier, right heavier, or balanced. So each weighing can split the possibilities into three groups, not two. That's why splitting the coins into thirds works so well.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a coin</td><td>Left pan → right pan → off</td></tr><tr><td>⚖️ Weigh</td><td>Use one weighing</td></tr><tr><td>🔍 Pick the fake</td><td>Choose your answer</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Always put the same number of coins on each pan.</li><li>Split into three groups: left pan, right pan and left off. If it balances, the fake is in the group left off!</li><li>In this game the scale is sneaky: it will always give the least helpful answer, so plan carefully.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Fake Coin</h3><p>With 9 coins and a heavier fake, weigh 3 against 3. If one side is heavier, the fake is there. If it balances, it's in the 3 you left off. Then weigh 1 against 1 from that group.</p><p>Each weighing has three outcomes, so with 2 weighings you can tell apart 3 × 3 = 9 possibilities, and with 3 weighings 27. The 12-coin puzzle has 24 possibilities (12 coins, each heavier or lighter), which just fits!</p><p>For 12 coins, start with 4 against 4. The hardest part is the second weighing: try moving some coins from one pan to the other and swapping in coins you know are real.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BalanceScale/balancescale">Balance Scale</a><a href="/CodeBreaker/codebreaker">Code Breaker</a><a href="/RiverCrossing/rivercrossing">River Crossing</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

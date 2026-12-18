@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="The Bridge and Torch puzzle, free online. Get everyone across a rickety bridge at night before the torch burns out. Three levels, from the classic 17-minute puzzle up.">
+    <title>Torch Bridge · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/TorchBridge/torchbridge"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TorchBridge/torchbridge"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TorchBridge/torchbridge"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TorchBridge/torchbridge"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Torch <span>Bridge</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="470"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Torch Bridge</h2>
+                <p id="startText">A family needs to cross an old bridge at night. The bridge can hold only two people at a time, and every crossing needs the torch, so after each trip someone has to carry it back. Everyone walks at a different speed (the number under each person is how many minutes they take), and a pair walks at the speed of the slower one. The torch only lasts a certain number of minutes. Get everyone across before it burns out!</p>
+                <button class="btn" id="startBtn">🔦 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All across!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap one or two people on the torch's side, then Cross. Watch the torch bar: it shows how many minutes are left.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Torch Bridge: get everyone across the old bridge at night. Only two can cross at once, they need the torch, and the torch is about to burn out!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "torchbridgeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LV = [[1, 2, 5, 10], [1, 3, 6, 8, 12], [1, 2, 4, 6, 8, 9]], FACES = ["🧒", "👩", "👨", "👴", "🐢", "🦥"];
+        let state = "ready", lv = 0, times = [], side = [], torch = 0, sel = [], used = 0, limit = 0, score = 0, msg = null, t = 0, anim = 0, tries = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function optimal(ts) { const n = ts.length, full = (1 << n) - 1, dist = new Map([["0,0", 0]]), pq = [[0, 0, 0]]; while (pq.length) { pq.sort((a, b) => a[0] - b[0]); const [d, m, s] = pq.shift(); if (m === full && s === 1) return d; if (d > (dist.get(m + "," + s) ?? 1e9)) continue; const here = []; for (let i = 0; i < n; i++) if (((m >> i) & 1) === s) here.push(i); const groups = []; for (let a = 0; a < here.length; a++) { groups.push([here[a]]); for (let b = a + 1; b < here.length; b++) groups.push([here[a], here[b]]); } for (const g of groups) { let nm = m; g.forEach((i) => (nm ^= 1 << i)); const nd = d + Math.max(...g.map((i) => ts[i])), k = nm + "," + (1 - s); if (nd < (dist.get(k) ?? 1e9)) { dist.set(k, nd); pq.push([nd, nm, 1 - s]); } } } return 0; }
+        function level() { times = LV[lv]; side = times.map(() => 0); torch = 0; sel = []; used = 0; limit = optimal(times); anim = 0; }
+        function start() { lv = 0; score = 0; tries = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function tap(i) { if (state !== "play" || anim) return; const k = sel.indexOf(i); if (k >= 0) { sel.splice(k, 1); return; } if (side[i] !== torch) return; if (sel.length >= 2) { msg = { s: TT("Only two at a time on the bridge!", "רק שניים בכל פעם על הגשר!"), c: "#ffb0a0", a: 1.2 }; return; } sel.push(i); beep(600, 0.03); }
+        function cross() { if (state !== "play" || anim || !sel.length) { if (!sel.length) msg = { s: TT("Someone has to carry the torch!", "מישהו צריך לסחוב את הלפיד!"), c: "#ffb0a0", a: 1.2 }; return; } anim = 0.001; beep(300, 0.1, "triangle", 0.04); }
+        function arrive() { anim = 0; used += Math.max(...sel.map((i) => times[i])); torch = 1 - torch; sel.forEach((i) => (side[i] = torch)); sel = []; if (used > limit) { tries++; msg = { s: TT(`The torch burned out after ${limit} minutes! Try again.`, `הלפיד כבה אחרי ${limit} דקות! נסו שוב.`), c: "#ffb0a0", a: 2.4 }; beep(140, 0.4, "sawtooth", 0.05); state = "wait"; setTimeout(() => { if (state !== "wait") return; level(); state = "play"; }, 2200); return; } if (side.every((v) => v === 1)) { const pts = 400 - Math.min(300, tries * 60); score += pts; tries = 0; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: TT(`Everyone crossed in ${used} minutes! +${pts}`, `כולם עברו ב-${used} דקות! +${pts}`), c: "#7cff9a", a: 2.4 }; state = "wait"; setTimeout(() => { if (state !== "wait") return; lv++; if (lv >= LV.length) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All three bridges crossed!", "כל שלושת הגשרים נחצו!")}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } level(); state = "play"; }, 2400); } }
+        const L0 = 120, R0 = W - 120, BY = 270;
+        function pos(i) { const k = sel.indexOf(i); if (k >= 0) { const sx = torch === 0 ? L0 + 30 : R0 - 30, f = anim ? (torch === 0 ? anim : -anim) * (R0 - L0 - 60) : 0; return { x: sx + f + (k - (sel.length - 1) / 2) * 44, y: BY - 32 }; } const list = side.map((v, j) => (v === side[i] && !sel.includes(j) ? j : -1)).filter((j) => j >= 0), q = list.indexOf(i); return { x: side[i] === 0 ? 34 + (q % 2) * 52 : W - 34 - (q % 2) * 52, y: 180 + ((q / 2) | 0) * 70 }; }
+        function draw() {
+            ctx.fillStyle = "#0c1024"; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 40; k++) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect((k * 97) % W, (k * 53) % 140, 2, 2); }
+            ctx.fillStyle = "#2a3a2a"; ctx.fillRect(0, 150, L0, H); ctx.fillRect(R0, 150, W - R0, H); ctx.fillStyle = "#0a0a14"; ctx.fillRect(L0, BY + 10, R0 - L0, H);
+            ctx.fillStyle = "#7a5a3a"; ctx.fillRect(L0 - 6, BY - 4, R0 - L0 + 12, 12); for (let x = L0; x < R0; x += 18) { ctx.fillStyle = "#5a3e22"; ctx.fillRect(x, BY - 4, 3, 12); } ctx.strokeStyle = "#a08060"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(L0, BY - 40); ctx.quadraticCurveTo(W / 2, BY - 10, R0, BY - 40); ctx.stroke();
+            Kit.text(ctx, `${TT("Bridge", "גשר")} ${Math.min(lv + 1, 3)}/3`, W / 2, 22, 15, "#cde", "center", undefined, 700);
+            const frac = limit ? Math.min(1, used / limit) : 0; ctx.fillStyle = "rgba(255,255,255,.12)"; Kit.rr(ctx, 60, 38, W - 120, 16, 8); ctx.fill(); ctx.fillStyle = frac > 0.8 ? "#ff6a3a" : "#ffb84d"; Kit.rr(ctx, 60, 38, (W - 120) * (1 - frac), 16, 8); ctx.fill(); Kit.text(ctx, `🔥 ${TT("torch", "לפיד")}: ${limit - used} ${TT("min left", "דק׳ נותרו")}`, W / 2, 70, 15, "#ffd27a", "center", undefined, 800);
+            Kit.text(ctx, TT("Pairs walk at the slower person's speed", "זוג הולך במהירות של האיטי מביניהם"), W / 2, 96, 12, "#89a");
+            const tx = pos(sel[0] ?? -1); const torchX = sel.length ? pos(sel[0]).x + 18 : torch === 0 ? 20 : W - 20, torchY = sel.length ? pos(sel[0]).y - 22 : 150; Kit.text(ctx, "🔥", torchX, torchY, 22 + Math.sin(t * 12) * 2);
+            times.forEach((m, i) => { const p = pos(i); ctx.fillStyle = sel.includes(i) ? "rgba(255,225,77,.55)" : side[i] === torch && state === "play" ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)"; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.fill(); Kit.text(ctx, FACES[i], p.x, p.y, 26); ctx.fillStyle = "#ffd27a"; Kit.rr(ctx, p.x - 16, p.y + 20, 32, 16, 8); ctx.fill(); Kit.text(ctx, `${m}′`, p.x, p.y + 28, 11, "#2a1a00", "center", undefined, 800); });
+            ctx.fillStyle = state === "play" && !anim ? "#e67e22" : "#666"; Kit.rr(ctx, W / 2 - 70, H - 64, 140, 44, 22); ctx.fill(); Kit.text(ctx, TT("🚶 Cross!", "🚶 לחצות!"), W / 2, H - 42, 18, "#fff", "center", undefined, 800);
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.8)"; Kit.rr(ctx, 20, 116, W - 40, 36, 10); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 134, msg.s.length > 40 ? 12 : 14, msg.c, "center", undefined, 800); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y > H - 64 && p.y < H - 20 && Math.abs(p.x - W / 2) < 70) return cross(); for (let i = 0; i < times.length; i++) { const q = pos(i); if (Math.hypot(p.x - q.x, p.y - q.y) < 26) return tap(i); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt * 0.6; if (anim) { anim += dt * 1.2; if (anim >= 1) arrive(); } draw(); }).start();
+        if (window.__test) window.__test.tb = { get s() { return { state, lv, used, limit, score }; }, async solve() { const n = times.length, ts = times, full = (1 << n) - 1; const prev = new Map(), dist = new Map([["0,0", 0]]), pq = [[0, 0, 0]]; while (pq.length) { pq.sort((a, b) => a[0] - b[0]); const [d, m, s] = pq.shift(); if (m === full && s === 1) break; const here = []; for (let i = 0; i < n; i++) if (((m >> i) & 1) === s) here.push(i); for (let a = 0; a < here.length; a++) for (let b = a; b < here.length; b++) { const g = a === b ? [here[a]] : [here[a], here[b]]; let nm = m; g.forEach((i) => (nm ^= 1 << i)); const nd = d + Math.max(...g.map((i) => ts[i])), k = nm + "," + (1 - s); if (nd < (dist.get(k) ?? 1e9)) { dist.set(k, nd); prev.set(k, [m + "," + s, g]); pq.push([nd, nm, 1 - s]); } } } const steps = []; let k = full + ",1"; while (prev.has(k)) { const [pk, g] = prev.get(k); steps.unshift(g); k = pk; } for (const g of steps) { sel = []; g.forEach((i) => tap(i)); cross(); await new Promise((r) => setTimeout(r, 1000)); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Torch Bridge</h2><p>The bridge and torch puzzle became famous in the 1990s, partly because some companies asked it in job interviews. In the classic version, four people take 1, 2, 5 and 10 minutes to cross, and the torch lasts exactly 17 minutes. Most people's first idea is to let the fastest person walk everyone across and come back each time, but that takes 19 minutes. The trick is to send the two slowest people across together, so that their slow walks happen at the same time.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a person</td><td>Choose who crosses</td></tr><tr><td>🚶 Cross!</td><td>Walk across with the torch</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The fastest person is great for carrying the torch back.</li><li>Let the two slowest people cross together.</li><li>Before the slow pair goes, make sure a fast person is already waiting on the far side to bring the torch back.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Torch Bridge</h3><p>Count the minutes of your plan before you start. Remember that every return trip with the torch also costs time.</p><p>In the classic 1-2-5-10 puzzle: 1 and 2 cross (2 min), 1 returns (1), 5 and 10 cross (10), 2 returns (2), 1 and 2 cross (2). Total: 17!</p><p>With more people, repeat the same pattern: use the two fastest people to ferry the torch, and send the slow ones across in pairs.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/RiverCrossing/rivercrossing">River Crossing</a><a href="/WaterJugs/waterjugs">Water Jugs</a><a href="/Hanoi/hanoi">Tower of Hanoi</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

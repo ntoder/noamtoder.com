@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הציבו כוכב אחד בכל שורה, בכל עמודה ובכל אזור צבעוני, וודאו ששני כוכבים לא נוגעים זה בזה, אפילו לא בפינות. חידת היגיון יפהפייה!">
+    <title>קרב כוכבים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/StarBattle/starbattle"><link rel="alternate" hreflang="en" href="https://noamtoder.com/StarBattle/starbattle"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/StarBattle/starbattle"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/StarBattle/starbattle">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קרב כוכבים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="510"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קרב כוכבים</h2>
+                <p id="startText">הרשת מחולקת לאזורים צבעוניים. הציבו כוכבים כך שבכל שורה, בכל עמודה ובכל אזור צבעוני יהיה בדיוק כוכב אחד. כוכבים לא יכולים לגעת זה בזה: לא בצד, וגם לא באלכסון! הקישו פעם אחת על משבצת כדי להציב כוכב, שוב כדי לשים נקודה (תזכורת שאין שם כוכב), ושוב כדי לנקות. כוכבים ששוברים כלל נצבעים באדום. פתרו ארבע מפות שמיים, מ-5×5 עד 8×8.</p>
+                <button class="btn" id="startBtn">⭐ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל השמיים נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ לשחק שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">התחילו מהאזורים הקטנים ביותר. שימו נקודה בכל משבצת סביב כוכב: אף כוכב אחר לא יכול להיות שם.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Star Battle: place one star in every row, every column and every coloured region. Stars can't touch, not even at the corners!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "starbattleBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SIZES = [5, 6, 7, 8], GS = 400, OX = (W - GS) / 2, OY = 70;
+        const COLS = ["#ffb3ba", "#ffdfba", "#fff3a0", "#baffc9", "#bae1ff", "#d7baff", "#ffc4ec", "#c4f0e8", "#e8d8c0"];
+        let state = "ready", lv = 0, n = 5, reg = [], mark = [], score = 0, tm = 0, msg = null, t = 0, sol = [];
+        Kit.stat("best", Kit.best(BEST));
+        function generate() { let perm; for (;;) { perm = [...Array(n).keys()].sort(() => Math.random() - 0.5); if (perm.every((c, r) => r === 0 || Math.abs(c - perm[r - 1]) > 1)) break; } sol = perm; reg = Array.from({ length: n }, () => Array(n).fill(-1)); const fr = perm.map((c, r) => { reg[r][c] = r; return [[r, c]]; }); let left = n * n - n; while (left > 0) { const k = (Math.random() * n) | 0; const f = fr[k]; const opts = []; for (const [r, c] of f) for (const [a, b] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) if (a >= 0 && b >= 0 && a < n && b < n && reg[a][b] < 0) opts.push([a, b]); if (!opts.length) continue; const [a, b] = opts[(Math.random() * opts.length) | 0]; reg[a][b] = k; f.push([a, b]); left--; } }
+        function level() { n = SIZES[lv]; generate(); mark = Array.from({ length: n }, () => Array(n).fill(0)); tm = 0; }
+        function start() { lv = 0; score = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function conflicts() { const bad = new Set(), stars = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (mark[r][c] === 1) stars.push([r, c]); for (let i = 0; i < stars.length; i++) for (let j = i + 1; j < stars.length; j++) { const [a, b] = stars[i], [c, d] = stars[j]; if (a === c || b === d || reg[a][b] === reg[c][d] || (Math.abs(a - c) <= 1 && Math.abs(b - d) <= 1)) { bad.add(a + "," + b); bad.add(c + "," + d); } } return { bad, count: stars.length }; }
+        function tap(r, c) { mark[r][c] = (mark[r][c] + 1) % 3; beep(mark[r][c] === 1 ? 880 : 420, 0.03); const { bad, count } = conflicts(); if (count === n && !bad.size) { const pts = n * n * 10 + Math.max(0, Math.round(n * 30 - tm)) * 2; score += pts; Kit.stat("score", score); tune([523, 659, 784, 1047, 1319], 0.07, "triangle", 0.05); msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; state = "wait"; setTimeout(() => { if (state !== "wait") return; lv++; if (lv >= SIZES.length) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All four sky maps solved!", "כל ארבע מפות השמיים נפתרו!")} ⭐<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } level(); state = "play"; }, 1700); } }
+        function draw() {
+            ctx.fillStyle = "#141a30"; ctx.fillRect(0, 0, W, H); if (!reg.length) { n = 5; reg = [[0, 0, 1, 1, 1], [0, 2, 2, 1, 3], [0, 2, 4, 3, 3], [4, 4, 4, 3, 3], [4, 4, 4, 4, 3]]; mark = Array.from({ length: n }, () => Array(n).fill(0)); mark[0][1] = 1; mark[2][4] = 1; }
+            const s = GS / n, { bad } = conflicts(); Kit.text(ctx, TT(`Sky ${lv + 1}/4 · ${n}×${n} · one star per row, column and colour`, `שמיים ${lv + 1}/4 · ${n}×${n} · כוכב אחד בכל שורה, עמודה וצבע`), W / 2, 22, 14, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(tm)}s`, W / 2, 46, 13, "#abc");
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const x = OX + c * s, y = OY + r * s; ctx.fillStyle = COLS[reg[r][c] % COLS.length]; ctx.fillRect(x, y, s, s); ctx.strokeStyle = "rgba(0,0,0,.15)"; ctx.lineWidth = 1; ctx.strokeRect(x, y, s, s); const m = mark[r][c]; if (m === 1) Kit.text(ctx, "★", x + s / 2, y + s / 2 + 2, s * 0.72, bad.has(r + "," + c) ? "#d0283c" : "#f0a800"); else if (m === 2) { ctx.fillStyle = "#556"; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * 0.08, 0, 7); ctx.fill(); } }
+            ctx.strokeStyle = "#1a1a2a"; ctx.lineWidth = 3.5; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const x = OX + c * s, y = OY + r * s; if (c < n - 1 && reg[r][c] !== reg[r][c + 1]) { ctx.beginPath(); ctx.moveTo(x + s, y); ctx.lineTo(x + s, y + s); ctx.stroke(); } if (r < n - 1 && reg[r][c] !== reg[r + 1][c]) { ctx.beginPath(); ctx.moveTo(x, y + s); ctx.lineTo(x + s, y + s); ctx.stroke(); } } ctx.strokeRect(OX, OY, GS, GS);
+            Kit.text(ctx, TT("Tap: star → dot (no star here) → clear. Stars can't touch, even diagonally.", "הקשה: כוכב ← נקודה (אין כאן כוכב) ← ניקוי. כוכבים לא נוגעים, גם לא באלכסון."), W / 2, OY + GS + 24, 12, "#abc");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.75)"; Kit.rr(ctx, 80, OY + GS / 2 - 24, W - 160, 46, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, OY + GS / 2, 20, "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); if (r >= 0 && c >= 0 && r < n && c < n) tap(r, c); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt; if (state === "play") tm += dt; draw(); }).start();
+        if (window.__test) window.__test.sb2 = { get s() { return { state, lv, n, score }; }, solve() { if (state !== "play") return; mark = Array.from({ length: n }, () => Array(n).fill(0)); sol.forEach((c, r) => { if (r < n - 1) mark[r][c] = 1; }); mark[n - 1][sol[n - 1]] = 0; tap(n - 1, sol[n - 1]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קרב כוכבים</h2><p>קרב כוכבים הומצא בידי הנס אנדבאק ב-2003 לאליפות העולם בחידות, ומהר מאוד הפך לאחת מחידות ההיגיון האהובות בעולם. הגרסאות המלאות משתמשות ברשת 10×10 עם שני כוכבים בכל שורה, עמודה ואזור, אבל גרסת הכוכב האחד כאן פועלת בדיוק לפי אותו היגיון. כמו בסודוקו, אפשר להסיק כל צעד בלי לנחש, בעזרת השאלה 'איפה בכלל יכול להיות הכוכב של האזור הזה?'</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על משבצת</td><td>כוכב ← נקודה ← ניקוי</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>אזור שהוא קו ישר של משבצות חייב לקבל את הכוכב שלו בשורה או בעמודה הזו, אז שאר השורה או העמודה מקבלים נקודות.</li><li>כשמציבים כוכב, שימו נקודות בכל שמונה המשבצות סביבו ובשאר השורה, העמודה והאזור שלו.</li><li>חפשו אזור שכל המשבצות האפשריות שלו באותה שורה: אז אף אזור אחר לא יכול להשתמש בשורה הזו.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Star Battle</h3><p>Small regions are the best place to start. If a region has only two or three squares, the star must be in one of them, and those squares often share a row or column.</p><p>Dots are your friends. After every star, fill in all the dots it creates. Often a region ends up with only one square left without a dot, and that's where its star goes.</p><p>On bigger grids, look for two regions that only use the same two rows. Their two stars must fill those rows, so no other region can put a star in either row.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/EightQueens/eightqueens">שמונה המלכות</a><a href="/he/Hitori/hitori">היטורי</a><a href="/he/Tents/tents">אוהלים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

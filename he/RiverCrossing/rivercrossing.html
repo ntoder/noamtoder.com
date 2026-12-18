@@ -1,0 +1,128 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="העבירו את כולם לצד השני של הנהר בסירה קטנה בלי לשבור את הכללים: הזאב, העז והכרוב, האבירים והדרקונים, ומשפחה כבדה!">
+    <title>חציית הנהר · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/RiverCrossing/rivercrossing"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RiverCrossing/rivercrossing"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RiverCrossing/rivercrossing"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RiverCrossing/rivercrossing">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">חציית הנהר</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>חציית הנהר</h2>
+                <p id="startText">שלוש חידות חציית נהר מפורסמות! בכל אחת צריך להעביר את כולם מהגדה השמאלית לגדה הימנית בסירה קטנה. הקישו על הדמויות כדי להעלות אותן לסירה (הקשה נוספת מורידה), ואז הקישו 'לחצות'. לכל חידה יש כלל משלה, שמופיע למעלה, ושבירה שלו פירושה להתחיל את החידה מחדש. פתרו במספר הנסיעות הקטן ביותר וקבלו בונוס!</p>
+                <button class="btn" id="startBtn">⛵ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כולם הגיעו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ לשחק שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הקישו על דמויות בגדה שבה נמצאת הסירה כדי להעלות אותן, ואז הקישו 'לחצות'. לפעמים צריך להחזיר מישהו!</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // River Crossing: get everyone across the river in a small boat without breaking the rules. Three famous logic puzzles!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "rivercrossingBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LV = [
+            { items: [["farmer", "🧑‍🌾"], ["wolf", "🐺"], ["goat", "🐐"], ["cabbage", "🥬"]], cap: 2, best: 7, rower: (b) => b.includes(0),
+              rule: ["The farmer must row. Never leave the wolf alone with the goat, or the goat alone with the cabbage!", "החקלאי חייב לחתור. לעולם אל תשאירו את הזאב לבד עם העז, או את העז לבד עם הכרוב!"],
+              bad: (bank) => { const f = bank.includes(0), w = bank.includes(1), g = bank.includes(2), c = bank.includes(3); if (f) return null; if (w && g) return ["The wolf ate the goat!", "הזאב טרף את העז!"]; if (g && c) return ["The goat ate the cabbage!", "העז אכלה את הכרוב!"]; return null; } },
+            { items: [["knight", "🛡️"], ["knight", "🛡️"], ["knight", "🛡️"], ["dragon", "🐉"], ["dragon", "🐉"], ["dragon", "🐉"]], cap: 2, best: 11, rower: (b) => b.length > 0,
+              rule: ["The boat holds two. If dragons ever outnumber knights on a bank (with at least one knight there), the knights run away!", "בסירה יש מקום לשניים. אם בגדה כלשהי יש יותר דרקונים מאבירים (וגם לפחות אביר אחד), האבירים בורחים!"],
+              bad: (bank) => { const k = bank.filter((i) => i < 3).length, d = bank.filter((i) => i >= 3).length; return k > 0 && d > k ? ["The dragons scared the knights away!", "הדרקונים הבריחו את האבירים!"] : null; } },
+            { items: [["dad", "👨"], ["mum", "👩"], ["kid", "👧"], ["kid", "👦"]], cap: 2, best: 9, kg: [80, 80, 40, 40], rower: (b) => b.length > 0,
+              rule: ["The boat can carry at most 80 kg. Mum and Dad weigh 80 kg each, and each child weighs 40 kg. Someone must row every trip!", "הסירה יכולה לשאת לכל היותר 80 ק\"ג. אמא ואבא שוקלים 80 ק\"ג כל אחד, וכל ילד שוקל 40 ק\"ג. מישהו חייב לחתור בכל נסיעה!"],
+              bad: () => null }];
+        let state = "ready", lv = 0, side = [], boat = 0, aboard = [], trips = 0, score = 0, msg = null, t = 0, anim = 0, fails = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const L = () => LV[Math.min(lv, LV.length - 1)];
+        function level() { side = L().items.map(() => 0); boat = 0; aboard = []; trips = 0; anim = 0; }
+        function start() { lv = 0; score = 0; fails = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function tapItem(i) { if (state !== "play" || anim) return; const k = aboard.indexOf(i); if (k >= 0) { aboard.splice(k, 1); beep(300, 0.03); return; } if (side[i] !== boat) return; if (aboard.length >= L().cap) { msg = { s: TT("The boat is full", "הסירה מלאה"), c: "#ffb0a0", a: 1 }; return; } if (L().kg && aboard.reduce((a, j) => a + L().kg[j], 0) + L().kg[i] > 80) { msg = { s: TT("Too heavy! Max 80 kg", "כבד מדי! מקסימום 80 ק\"ג"), c: "#ffb0a0", a: 1.2 }; beep(150, 0.08); return; } aboard.push(i); beep(600, 0.03); }
+        function go() { if (state !== "play" || anim) return; if (!L().rower(aboard)) { msg = { s: lv === 0 ? TT("Only the farmer can row!", "רק החקלאי יכול לחתור!") : TT("Someone has to row the boat!", "מישהו צריך לחתור!"), c: "#ffb0a0", a: 1.3 }; beep(150, 0.08); return; } anim = 0.001; beep(220, 0.2, "sine", 0.04); }
+        function arrive() { boat = 1 - boat; aboard.forEach((i) => (side[i] = boat)); trips++; anim = 0; for (const s of [0, 1]) { const bank = side.map((v, i) => (v === s ? i : -1)).filter((i) => i >= 0); const b = L().bad(bank); if (b) return fail(TT(b[0], b[1])); } aboard = []; if (side.every((v) => v === 1)) win(); }
+        function fail(why) { fails++; score = Math.max(0, score - 30); Kit.stat("score", score); msg = { s: why + " " + TT("Try again!", "נסו שוב!"), c: "#ffb0a0", a: 2.4 }; beep(140, 0.4, "sawtooth", 0.05); state = "wait"; setTimeout(() => { if (state !== "wait") return; level(); state = "play"; }, 2000); }
+        function win() { const extra = Math.max(0, trips - L().best), pts = 300 + Math.max(0, 200 - extra * 40); score += pts; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: trips === L().best ? TT(`Perfect: ${trips} trips! +${pts}`, `מושלם: ${trips} נסיעות! +${pts}`) : TT(`Everyone's across in ${trips} trips! +${pts}`, `כולם עברו ב-${trips} נסיעות! +${pts}`), c: "#7cff9a", a: 2.4 }; state = "wait"; setTimeout(() => { if (state !== "wait") return; lv++; if (lv >= LV.length) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All three puzzles solved!", "כל שלוש החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } level(); state = "play"; }, 2200); }
+        const RX0 = 150, RX1 = W - 150, BY = 300;
+        function pos(i) { const onBoat = aboard.indexOf(i); if (onBoat >= 0) { const bx = boat === 0 ? RX0 + 40 : RX1 - 40, f = anim ? (boat === 0 ? anim : -anim) * (RX1 - RX0 - 80) : 0; return { x: bx + f + (onBoat - 0.5) * 40, y: BY - 22 }; } const list = side.map((v, j) => (v === side[i] && !aboard.includes(j) ? j : -1)).filter((j) => j >= 0), k = list.indexOf(i); const col = k % 2, row = (k / 2) | 0; return { x: side[i] === 0 ? 40 + col * 52 : W - 40 - col * 52, y: 180 + row * 60 }; }
+        function draw() {
+            ctx.fillStyle = "#9ad4f0"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#6ab04c"; ctx.fillRect(0, 120, RX0, H - 120); ctx.fillRect(RX1, 120, W - RX1, H - 120); ctx.fillStyle = "#2e86c1"; ctx.fillRect(RX0, 120, RX1 - RX0, H - 120); for (let k = 0; k < 8; k++) { ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.beginPath(); ctx.moveTo(RX0 + 10 + ((k * 37 + t * 20) % (RX1 - RX0 - 30)), 150 + k * 40); ctx.lineTo(RX0 + 30 + ((k * 37 + t * 20) % (RX1 - RX0 - 30)), 150 + k * 40); ctx.stroke(); }
+            const he = document.documentElement.lang === "he"; ctx.fillStyle = "rgba(255,255,255,.85)"; Kit.rr(ctx, 12, 10, W - 24, 92, 12); ctx.fill(); Kit.text(ctx, `${TT("Puzzle", "חידה")} ${lv + 1}/3 · ${TT("trips", "נסיעות")}: ${trips}`, W / 2, 26, 14, "#123", "center", undefined, 800);
+            const words = L().rule[he ? 1 : 0].split(" "); let line = "", ly = 50; ctx.font = "13px system-ui"; for (const w of words) { if (ctx.measureText(line + w).width > W - 50) { Kit.text(ctx, line.trim(), W / 2, ly, 13, "#234"); ly += 17; line = ""; } line += w + " "; } Kit.text(ctx, line.trim(), W / 2, ly, 13, "#234");
+            const bx = (boat === 0 ? RX0 + 40 : RX1 - 40) + (anim ? (boat === 0 ? anim : -anim) * (RX1 - RX0 - 80) : 0); ctx.fillStyle = "#8a5a32"; ctx.beginPath(); ctx.moveTo(bx - 50, BY - 6); ctx.lineTo(bx + 50, BY - 6); ctx.lineTo(bx + 36, BY + 16); ctx.lineTo(bx - 36, BY + 16); ctx.fill();
+            L().items.forEach((it, i) => { const p = pos(i); ctx.fillStyle = aboard.includes(i) ? "rgba(255,225,77,.6)" : side[i] === boat && state === "play" ? "rgba(255,255,255,.35)" : "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.fill(); Kit.text(ctx, it[1], p.x, p.y + 1, 28); if (L().kg) Kit.text(ctx, `${L().kg[i]}`, p.x, p.y + 27, 10, "#123", "center", undefined, 700); });
+            ctx.fillStyle = state === "play" && !anim ? "#e67e22" : "#999"; Kit.rr(ctx, W / 2 - 70, H - 64, 140, 44, 22); ctx.fill(); Kit.text(ctx, TT("⛵ Cross!", "⛵ לחצות!"), W / 2, H - 42, 18, "#fff", "center", undefined, 800);
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.7)"; Kit.rr(ctx, 20, 360, W - 40, 40, 10); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 380, msg.s.length > 40 ? 13 : 15, msg.c, "center", undefined, 800); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y > H - 64 && p.y < H - 20 && Math.abs(p.x - W / 2) < 70) return go(); for (let i = 0; i < L().items.length; i++) { const q = pos(i); if (Math.hypot(p.x - q.x, p.y - q.y) < 26) return tapItem(i); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt * 0.6; if (anim) { anim += dt * 1.1; if (anim >= 1) arrive(); } draw(); }).start();
+        const SOL = [[[0, 2], [0], [0, 1], [0, 2], [0, 3], [0], [0, 2]], [[3, 4], [3], [3, 5], [3], [0, 1], [0, 4], [0, 2], [5], [4, 5], [4], [3, 4]], [[2, 3], [2], [1], [3], [2, 3], [2], [0], [3], [2, 3]]];
+        if (window.__test) window.__test.rc = { get s() { return { state, lv, trips, score, fails }; }, async solve() { for (const grp of SOL[lv]) { aboard = []; grp.forEach((i) => tapItem(i)); go(); await new Promise((r) => setTimeout(r, 1100)); } }, wrong() { aboard = []; tapItem(0); tapItem(3); go(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על חציית הנהר</h2><p>חידות חציית נהר הן בנות יותר מ-1,200 שנה. חידת הזאב, העז והכרוב מופיעה באוסף שנקרא 'בעיות לחידוד הצעירים', שחיבר בסביבות שנת 800 אלקווין מיורק, מורה בחצרו של קרל הגדול. הטריק בכל החידות האלה הוא שלפעמים צריך להחזיר משהו לצד השני, וזה מרגיש כמו ללכת אחורה. מתמטיקאים פותרים אותן בכך שהם מציירים כל מצב אפשרי כנקודה ומחברים את הנקודות במהלכים חוקיים.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על דמות</td><td>העלאה או הורדה מהסירה</td></tr><tr><td>⛵ לחצות!</td><td>חתירה לגדה השנייה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>זה בסדר להחזיר מישהו. לעתים קרובות זו הדרך היחידה!</li><li>בחידה הראשונה, חשבו איזו חיה היא עושת הצרות.</li><li>בחידת המשפחה, שני הילדים יחד שוקלים בדיוק כמו הורה אחד.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at River Crossing</h3><p>Write down who's on each bank before every crossing and check the rule for both banks, the one you're leaving and the one you're going to.</p><p>The goat is the key in the first puzzle: it can't be left with the wolf or the cabbage, so the goat is the one that has to travel back and forth.</p><p>The best solutions take 7, 11 and 9 trips. Matching them gives you the full 200-point bonus, and each extra trip costs 40.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/WaterJugs/waterjugs">כדי המים</a><a href="/he/Hanoi/hanoi">מגדלי האנוי</a><a href="/he/TorchBridge/torchbridge">הגשר והלפיד</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
