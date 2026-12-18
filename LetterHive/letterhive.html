@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Letter Hive: a free honeycomb word puzzle. Make words of four or more letters from seven letters, always using the centre letter, and hunt for the pangram that uses all seven.">
+    <title>Letter Hive · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/LetterHive/letterhive"><link rel="alternate" hreflang="en" href="https://noamtoder.com/LetterHive/letterhive"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/LetterHive/letterhive"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/LetterHive/letterhive"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Letter <span>Hive</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="540"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Letter Hive</h2>
+                <p id="startText">Make as many English words as you can from the seven letters in the hive. Every word must have at least four letters and must include the golden letter in the middle. You can use a letter more than once! Four-letter words are worth 10 points, and longer words are worth 10 points per letter. Every hive has at least one word that uses all seven letters, called a pangram. Find it for a big 70-point bonus! You have three minutes.</p>
+                <button class="btn" id="startBtn">🐝 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New hive</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the letters, then Enter. 🔀 shuffles the outside letters, which often helps you spot new words.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Letter Hive: make words from seven letters. Every word must use the middle letter. Find the word that uses all seven!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "letterhiveBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const TIME = 180, CX = W / 2, CY = 300, R = 50;
+        let WL = null; import("/words-en.js").then((m) => (WL = m));
+        let state = "ready", letters = [], center = "", order = [], typed = "", found = [], answers = [], score = 0, left = TIME, msg = null, t = 0, pang = "";
+        Kit.stat("best", Kit.best(BEST));
+        function newHive() { const pool = WL.COMMON.filter((w) => w.length >= 7 && new Set(w).size === 7 && !w.includes("s")); for (let k = 0; k < 60; k++) { const p = pool[(Math.random() * pool.length) | 0], set = [...new Set(p)]; const c = set[(Math.random() * 7) | 0]; const ok = WL.WORDS.filter((w) => w.length >= 4 && w.includes(c) && [...w].every((ch) => set.includes(ch))); if (ok.length >= 18 && ok.length <= 70) { pang = p; center = c; letters = set.filter((x) => x !== c); answers = ok; return; } } }
+        const pangram = (w) => new Set(w).size === 7;
+        const pts = (w) => (w.length === 4 ? 1 : w.length) + (pangram(w) ? 7 : 0);
+        function start() { if (!WL) { setTimeout(start, 200); return; } newHive(); order = [0, 1, 2, 3, 4, 5]; typed = ""; found = []; score = 0; left = TIME; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function submit() { const w = typed; typed = ""; if (!w) return; let err = null; if (w.length < 4) err = TT("Too short: 4+ letters", "קצר מדי: 4 אותיות ומעלה"); else if (!w.includes(center)) err = TT(`Must use ${center.toUpperCase()}`, `חייב להשתמש ב-${center.toUpperCase()}`); else if (found.includes(w)) err = TT("Already found", "כבר נמצאה"); else if (!answers.includes(w)) err = TT("Not in our word list", "לא ברשימת המילים"); if (err) { msg = { s: err, c: "#ffb0a0", a: 1.2 }; beep(170, 0.1, "square", 0.04); return; } found.push(w); found.sort(); const p = pts(w) * 10; score += p; Kit.stat("score", score); msg = { s: pangram(w) ? TT(`🎉 PANGRAM! ${w.toUpperCase()} +${p}`, `🎉 פנגרם! ${w.toUpperCase()} +${p}`) : `${w.toUpperCase()} +${p}`, c: pangram(w) ? "#ffe14d" : "#7cff9a", a: 1.6 }; tune(pangram(w) ? [523, 659, 784, 1047, 1319] : [587, 880], 0.07, "triangle", 0.05); if (found.length === answers.length) end(); }
+        function end() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Words found", "מילים שנמצאו")}: ${found.length}/${answers.length} · ${score}<br><small>${TT("The seven-letter word was", "המילה עם כל שבע האותיות")}: <b>${pang.toUpperCase()}</b></small>`; Kit.show("over"); }
+        const pos = (k) => (k < 0 ? { x: CX, y: CY } : { x: CX + Math.cos((k * Math.PI) / 3 - Math.PI / 2) * R * 1.78, y: CY + Math.sin((k * Math.PI) / 3 - Math.PI / 2) * R * 1.78 });
+        function hex(x, y, r, fill) { ctx.fillStyle = fill; ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); ctx.fill(); }
+        const BT = [{ id: "del", x: 40, l: () => TT("Delete", "מחיקה") }, { id: "mix", x: 190, l: () => "🔀" }, { id: "ok", x: 340, l: () => TT("Enter", "אישור") }];
+        function draw() {
+            ctx.fillStyle = "#1e1a10"; ctx.fillRect(0, 0, W, H);
+            if (!letters.length) { letters = [..."hivelt"]; center = "r"; }
+            Kit.text(ctx, `⏱ ${Math.floor(left / 60)}:${String(Math.ceil(left % 60) % 60).padStart(2, "0")}`, 60, 28, 18, left < 20 ? "#ff7a8a" : "#ffe14d", "center", undefined, 800); Kit.text(ctx, `${found.length}/${answers.length || "?"} ${TT("words", "מילים")}`, W - 70, 28, 15, "#edc");
+            const pr = answers.length ? found.length / answers.length : 0; ctx.fillStyle = "rgba(255,255,255,.1)"; Kit.rr(ctx, 40, 48, W - 80, 8, 4); ctx.fill(); ctx.fillStyle = "#f5c518"; Kit.rr(ctx, 40, 48, (W - 80) * pr, 8, 4); ctx.fill();
+            Kit.text(ctx, found.slice(-7).map((w) => w.toUpperCase()).join(" · "), W / 2, 78, 13, "#cba");
+            Kit.text(ctx, typed ? [...typed].map((c) => c.toUpperCase()).join("") : TT("tap the letters", "הקישו על האותיות"), W / 2, 150, typed ? 34 : 15, typed ? "#fff" : "#887", "center", undefined, 800);
+            if (typed) { const w = ctx.measureText(typed.toUpperCase()).width; ctx.fillStyle = "#f5c518"; ctx.fillRect(W / 2 + w / 2 + 4, 134, 3, 32); }
+            hex(CX, CY, R, "#f5c518"); Kit.text(ctx, center.toUpperCase(), CX, CY + 2, 34, "#1a1200", "center", undefined, 800);
+            order.forEach((li, k) => { const p = pos(k); hex(p.x, p.y, R, "#e9e3d3"); Kit.text(ctx, (letters[li] || "").toUpperCase(), p.x, p.y + 2, 32, "#222", "center", undefined, 800); });
+            BT.forEach((b) => { ctx.fillStyle = "rgba(255,255,255,.12)"; Kit.rr(ctx, b.x, 470, 100, 44, 22); ctx.fill(); Kit.text(ctx, b.l(), b.x + 50, 492, 16, "#fff", "center", undefined, 700); });
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.7)"; Kit.rr(ctx, 60, 182, W - 120, 30, 15); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 198, 14, msg.c, "center", undefined, 700); ctx.globalAlpha = 1; }
+        }
+        function add(c) { if (typed.length < 15) { typed += c; beep(640, 0.02); } }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); if (Math.hypot(q.x - CX, q.y - CY) < R * 0.9) return add(center); for (let k = 0; k < 6; k++) { const p = pos(k); if (Math.hypot(q.x - p.x, q.y - p.y) < R * 0.9) return add(letters[order[k]]); } for (const b of BT) if (q.x > b.x && q.x < b.x + 100 && q.y > 470 && q.y < 514) { if (b.id === "del") typed = typed.slice(0, -1); else if (b.id === "mix") order.sort(() => Math.random() - 0.5); else submit(); } });
+        addEventListener("keydown", (e) => { if (state !== "play" || e.ctrlKey || e.metaKey) return; if (e.key === "Enter") { e.preventDefault(); submit(); } else if (e.key === "Backspace") { e.preventDefault(); typed = typed.slice(0, -1); } else if (e.key === " ") { e.preventDefault(); order.sort(() => Math.random() - 0.5); } else { const k = e.key.toLowerCase(); if (k === center || letters.includes(k)) add(k); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt * 0.7; if (state === "play") { left -= dt; if (left <= 0) { left = 0; end(); } } draw(); }).start();
+        if (window.__test) window.__test.lh = { get s() { return { state, found: found.length, total: answers.length, score, pang }; }, type(w) { typed = w; submit(); }, answers() { return answers; }, fast() { left = 1; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Letter Hive</h2><p>Letter Hive is inspired by the famous Spelling Bee puzzle from The New York Times. The idea of making words from a fixed set of letters is much older, though: newspapers printed 'how many words can you make?' puzzles for generations. The rule that every word must use the centre letter is what makes it tricky, because you can't just find small words in the outside letters. This version picks a new hive every game from a list of common English words.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a letter or type it</td><td>Add it to the word</td></tr><tr><td>Enter</td><td>Check the word</td></tr><tr><td>🔀 or Space</td><td>Shuffle the letters</td></tr><tr><td>Delete / Backspace</td><td>Remove a letter</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with the pangram: look for -ING, -ED or -ER endings that use lots of the letters.</li><li>Letters can repeat, so words like LOLL or ALLEY are allowed if the letters are there.</li><li>Shuffle often. Seeing the letters in a new order helps your brain find new words.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Letter Hive</h3><p>Begin with short endings and beginnings. If the hive has E and D, try adding -ED to words you've already found. If it has I, N and G, look for -ING words.</p><p>Only words with at least four letters count, so think of three-letter words and see if you can add one letter: CAT becomes CART, CHAT or COAT.</p><p>The progress bar shows how much of the hive you've found. Finding the pangram early gives you lots of new letter combinations to try.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/WordGrid/wordgrid">Word Grid</a><a href="/WordLadder/wordladder">Word Ladder</a><a href="/WordGuess/wordguess">Word Guess</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

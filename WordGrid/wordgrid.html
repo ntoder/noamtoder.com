@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Word Grid: a free online letter grid word game like Boggle. Drag through neighbouring letters to spell English words, beat the 2-minute timer, and see the words you missed.">
+    <title>Word Grid · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/WordGrid/wordgrid"><link rel="alternate" hreflang="en" href="https://noamtoder.com/WordGrid/wordgrid"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/WordGrid/wordgrid"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/WordGrid/wordgrid"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Word <span>Grid</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="620"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Word Grid</h2>
+                <p id="startText">Find as many English words as you can in two minutes! Drag your finger (or mouse) through letters that touch each other, including diagonally. Let go to check the word. Words need at least three letters, and you can't use the same square twice in one word. Longer words are worth more: 3–4 letters = 10, 5 = 20, 6 = 30, 7 = 50, 8+ = 110!</p>
+                <button class="btn" id="startBtn">🔤 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Time's up!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New grid</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag across touching letters and let go to score. On a keyboard you can also type the letters and press Enter.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Word Grid: drag through touching letters to spell as many words as you can before the timer runs out.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "wordgridBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const DICE = ["AAEEGN", "ABBJOO", "ACHOPS", "AFFKPS", "AOOTTW", "CIMOTU", "DEILRX", "DELRVY", "DISTTY", "EEGHNW", "EEINSU", "EHRTVW", "EIOSST", "ELRTTY", "HIMNUQ", "HLNNRZ"];
+        const N = 4, S = 92, G = 10, OX = (W - (N * S + (N - 1) * G)) / 2, OY = 120, TIME = 120;
+        let WL = null, PRE = null; import("/words-en.js").then((m) => { WL = m; PRE = new Set(); for (const w of m.WORDS) for (let i = 1; i <= w.length; i++) PRE.add(w.slice(0, i)); });
+        let state = "ready", grid = [], path = [], found = [], score = 0, left = TIME, msg = null, t = 0, all = [], dragging = false;
+        Kit.stat("best", Kit.best(BEST));
+        const face = (i) => (grid[i] === "Q" ? "QU" : grid[i]);
+        const adj = (a, b) => a !== b && Math.abs(((a / N) | 0) - ((b / N) | 0)) <= 1 && Math.abs((a % N) - (b % N)) <= 1;
+        const pts = (w) => (w.length <= 4 ? 1 : w.length === 5 ? 2 : w.length === 6 ? 3 : w.length === 7 ? 5 : 11);
+        function solve() { const out = new Set(); const rec = (i, s, used) => { const ns = s + face(i).toLowerCase(); if (!PRE.has(ns)) return; if (ns.length >= 3 && WL.IS_WORD.has(ns)) out.add(ns); used.add(i); for (let j = 0; j < N * N; j++) if (!used.has(j) && adj(i, j)) rec(j, ns, used); used.delete(i); }; for (let i = 0; i < N * N; i++) rec(i, "", new Set()); return [...out].sort((a, b) => b.length - a.length || a.localeCompare(b)); }
+        function newBoard() { for (let k = 0; k < 40; k++) { const d = DICE.slice().sort(() => Math.random() - 0.5); grid = d.map((s) => s[(Math.random() * 6) | 0]); all = solve(); if (all.length >= 40) return; } }
+        function start() { if (!PRE) { setTimeout(start, 200); return; } newBoard(); found = []; path = []; score = 0; left = TIME; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const word = () => path.map(face).join("").toLowerCase();
+        function submit() { const w = word(); path = []; if (w.length < 3) return; if (found.includes(w)) { msg = { s: TT("Already found", "כבר נמצאה"), c: "#ffd07a", a: 1 }; beep(300, 0.05); return; } if (!WL.IS_WORD.has(w)) { msg = { s: TT(`${w.toUpperCase()}: not in our list`, `${w.toUpperCase()}: לא ברשימה`), c: "#ffb0a0", a: 1 }; beep(160, 0.1, "square", 0.04); return; } found.unshift(w); const p = pts(w) * 10; score += p; Kit.stat("score", score); msg = { s: `${w.toUpperCase()} +${p}`, c: "#7cff9a", a: 1.2 }; tune(w.length >= 5 ? [523, 659, 784, 1047] : [523, 784], 0.06, "triangle", 0.05); }
+        function end() { state = "over"; path = []; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); const missed = all.filter((w) => !found.includes(w)).slice(0, 6).map((w) => w.toUpperCase()).join(", "); $("overText").innerHTML = `${TT("Words found", "מילים שנמצאו")}: ${found.length}/${all.length} · ${score}<br><small>${TT("Long words you missed", "מילים ארוכות שפספסתם")}: ${missed}</small>`; Kit.show("over"); beep(300, 0.3, "sine", 0.05); }
+        const cell = (i) => ({ x: OX + (i % N) * (S + G), y: OY + ((i / N) | 0) * (S + G) });
+        function hitCell(q, strict) { for (let i = 0; i < N * N; i++) { const c = cell(i), m = strict ? 16 : 0; if (q.x > c.x + m && q.x < c.x + S - m && q.y > c.y + m && q.y < c.y + S - m) return i; } return -1; }
+        function draw() {
+            ctx.fillStyle = "#1b1530"; ctx.fillRect(0, 0, W, H);
+            if (!grid.length) grid = "WORDGRIDPLAYFUNS".split("");
+            Kit.text(ctx, `⏱ ${Math.ceil(left)}s`, 70, 30, 20, left < 15 ? "#ff7a8a" : "#ffe14d", "center", undefined, 800); Kit.text(ctx, `${found.length} ${TT("words", "מילים")}`, W - 70, 30, 16, "#cbe");
+            const w = word(); Kit.text(ctx, w ? w.toUpperCase() : state === "play" ? TT("drag across the letters", "גררו על האותיות") : "", W / 2, 76, w ? 30 : 15, w ? (w.length >= 3 && WL && WL.IS_WORD.has(w) ? "#7cff9a" : "#fff") : "#89a", "center", undefined, 800);
+            if (path.length > 1) { ctx.strokeStyle = "rgba(255,184,77,.6)"; ctx.lineWidth = 14; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath(); path.forEach((i, k) => { const c = cell(i); k ? ctx.lineTo(c.x + S / 2, c.y + S / 2) : ctx.moveTo(c.x + S / 2, c.y + S / 2); }); ctx.stroke(); }
+            for (let i = 0; i < N * N; i++) { const c = cell(i), on = path.includes(i); ctx.fillStyle = on ? "#ffb84d" : "#f3ead8"; Kit.rr(ctx, c.x, c.y, S, S, 14); ctx.fill(); ctx.fillStyle = "rgba(0,0,0,.15)"; Kit.rr(ctx, c.x, c.y + S - 8, S, 8, 4); ctx.fill(); Kit.text(ctx, face(i) === "QU" ? "Qu" : face(i), c.x + S / 2, c.y + S / 2 + 2, 44, "#2a1d10", "center", undefined, 800); }
+            const ly = OY + N * (S + G) + 14; Kit.text(ctx, found.slice(0, 14).map((w) => w.toUpperCase()).join("  "), W / 2, ly + 6, 13, "#cbe"); Kit.text(ctx, found.slice(14, 28).map((w) => w.toUpperCase()).join("  "), W / 2, ly + 26, 13, "#99a");
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 104, 16, msg.c, "center", undefined, 700); ctx.globalAlpha = 1; }
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const i = hitCell(Kit.point(cv, e), false); if (i < 0) return; dragging = true; path = [i]; beep(600, 0.02); cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!dragging || state !== "play") return; const i = hitCell(Kit.point(cv, e), true); if (i < 0) return; if (path.length > 1 && i === path[path.length - 2]) { path.pop(); return; } if (!path.includes(i) && adj(path[path.length - 1], i)) { path.push(i); beep(600 + path.length * 40, 0.02); } });
+        addEventListener("pointerup", () => { if (dragging) { dragging = false; if (state === "play") submit(); } });
+        addEventListener("keydown", (e) => { if (state !== "play") return; if (e.key === "Enter") { submit(); return; } if (e.key === "Backspace") { path.pop(); return; } const k = e.key.toUpperCase(); if (!/^[A-Z]$/.test(k)) return; const last = path[path.length - 1]; for (let i = 0; i < N * N; i++) if (grid[i] === k && !path.includes(i) && (last === undefined || adj(last, i))) { path.push(i); return; } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt; if (state === "play") { left -= dt; if (left <= 0) end(); } draw(); }).start();
+        if (window.__test) window.__test.wg = { get s() { return { state, found: found.length, possible: all.length, score, left: Math.round(left) }; }, play(w) { if (state !== "play") return; const rec = (i, k, used) => { if (face(i).toLowerCase() !== w.slice(k, k + face(i).length)) return null; const nk = k + face(i).length; if (nk === w.length) return [i]; for (let j = 0; j < 16; j++) if (!used.has(j) && adj(i, j)) { used.add(j); const r = rec(j, nk, used); used.delete(j); if (r) return [i, ...r]; } return null; }; for (let i = 0; i < 16; i++) { const r = rec(i, 0, new Set([i])); if (r) { path = r; submit(); return; } } }, words() { return all; }, fast() { left = 1; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Word Grid</h2><p>Word Grid is inspired by Boggle, the classic word game invented by Allan Turoff and first sold in 1972. The letters come from sixteen dice, each with six letters, so the grid always has a good mix of vowels and consonants. When the time runs out, the game shows you how many words were hiding in your grid and some of the long ones you missed. There are usually many more than you'd expect!</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag across letters</td><td>Spell a word</td></tr><tr><td>Let go</td><td>Check the word</td></tr><tr><td>Type + Enter</td><td>Keyboard play</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look for common endings like -ING, -ED, -ER and -S to turn one word into several.</li><li>Find a short word, then see if you can make it longer: RAT, RATE, RATES, GRATES.</li><li>Qu counts as two letters on one square.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Word Grid</h3><p>Scan the grid for vowels first. Every English word needs at least one, and the words you can make depend on where the vowels sit.</p><p>Plurals count as separate words. If you find CAT and there's an S touching the T, CATS is another 10 points.</p><p>At the end, check the list of long words you missed. You'll start spotting the same patterns in your next grid.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/WordLadder/wordladder">Word Ladder</a><a href="/WordSearch/wordsearch">Word Search</a><a href="/WordScramble/wordscramble">Word Scramble</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

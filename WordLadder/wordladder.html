@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Word Ladder puzzle game, free online. Change one letter at a time to climb from the start word to the goal word. Five ladders, hints, and a great way to practise English spelling.">
+    <title>Word Ladder · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/WordLadder/wordladder"><link rel="alternate" hreflang="en" href="https://noamtoder.com/WordLadder/wordladder"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/WordLadder/wordladder"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/WordLadder/wordladder"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Word <span>Ladder</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="580"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Word Ladder</h2>
+                <p id="startText">You get a start word and a goal word, both four letters long. Change one letter at a time to turn the start word into the goal word. Every word you make on the way must be a real English word. Tap a letter, then tap a new letter on the keyboard. The fewer steps you take, the more points you score. Five ladders to climb!</p>
+                <button class="btn" id="startBtn">🪜 Start climbing</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All ladders done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a letter square, then a key. Letters with a green line already match the goal. Backspace undoes a step.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Word Ladder: turn one word into another by changing one letter at a time. Every step must be a real word.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "wordladderBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // on-screen QWERTY keyboard drawn on the canvas: kbd.draw(y, w) and kbd.hit(x, y) -> "a".."z", "⌫", "⏎" or null
+        const kbd = (() => {
+            const ROWS = ["qwertyuiop", "asdfghjkl", "⏎zxcvbnm⌫"]; let keys = [], flash = {};
+            function draw(y0, w0, opts = {}) { keys = []; const kw = Math.min(44, (w0 - 20) / 10), kh = opts.h || 46, gap = 4; ROWS.forEach((row, r) => { const chars = [...row]; const wide = (c) => (c === "⏎" || c === "⌫" ? 1.5 : 1); const tot = chars.reduce((a, c) => a + wide(c) * kw, 0); let x = (w0 - tot) / 2; for (const c of chars) { const w = wide(c) * kw - gap, y = y0 + r * (kh + gap); keys.push({ c, x, y, w, h: kh }); const dim = opts.disabled && opts.disabled.has && opts.disabled.has(c); ctx.fillStyle = flash[c] > 0 ? "#ffe14d" : opts.color && opts.color(c) ? opts.color(c) : dim ? "rgba(255,255,255,.06)" : "rgba(255,255,255,.16)"; Kit.rr(ctx, x, y, w, kh, 7); ctx.fill(); Kit.text(ctx, c === "⏎" ? "↵" : c.toUpperCase(), x + w / 2, y + kh / 2 + 1, c.length > 1 || c === "⏎" || c === "⌫" ? 18 : 17, dim ? "#667" : "#fff", "center", undefined, 700); x += wide(c) * kw; } }); for (const k in flash) flash[k] -= 0.05; return y0 + 3 * (kh + gap); }
+            function hit(x, y) { for (const k of keys) if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) { flash[k.c] = 1; return k.c; } return null; }
+            function key(e) { if (e.ctrlKey || e.metaKey || e.altKey) return null; if (e.key === "Backspace") return "⌫"; if (e.key === "Enter") return "⏎"; const k = e.key.toLowerCase(); return /^[a-z]$/.test(k) ? k : null; }
+            return { draw, hit, key };
+        })();
+        let WL = null, G4 = null, ALL4 = null; import("/words-en.js").then((m) => { WL = m; ALL4 = m.WORDS.filter((w) => w.length === 4); G4 = m.COMMON.filter((w) => w.length === 4); });
+        let state = "ready", puz = 0, chain = [], goal = "", par = 0, slot = 0, score = 0, hints = 0, msg = null, t = 0, shake = 0, solved = 0;
+        const TOTAL = 5; Kit.stat("best", Kit.best(BEST));
+        const near = (a, b) => { let d = 0; for (let i = 0; i < 4; i++) if (a[i] !== b[i]) d++; return d === 1; };
+        function bfs(from, list, to) { const set = new Set(list), prev = new Map([[from, null]]), q = [from]; while (q.length) { const w = q.shift(); if (w === to) break; for (let i = 0; i < 4; i++) for (let c = 97; c < 123; c++) { const n = w.slice(0, i) + String.fromCharCode(c) + w.slice(i + 1); if (set.has(n) && !prev.has(n)) { prev.set(n, w); q.push(n); } } } return prev; }
+        function pathTo(prev, to) { if (!prev.has(to)) return null; const p = []; for (let w = to; w; w = prev.get(w)) p.unshift(w); return p; }
+        function makePuzzle(d) { for (let tries = 0; tries < 300; tries++) { const s = G4[(Math.random() * Math.min(G4.length, 700)) | 0], prev = bfs(s, G4); const far = [...prev.keys()].filter((w) => pathTo(prev, w).length - 1 === d && G4.indexOf(w) < 900); if (far.length) return [s, far[(Math.random() * far.length) | 0]]; } return ["cold", "warm"]; }
+        function newPuzzle() { const [s, e] = makePuzzle([3, 3, 4, 4, 5][puz]); chain = [s]; goal = e; par = pathTo(bfs(s, G4), e).length - 1; slot = 0; hints = 0; }
+        function start() { if (!WL) { setTimeout(start, 200); return; } puz = 0; score = 0; solved = 0; Kit.stat("score", 0); newPuzzle(); state = "play"; Kit.hide("start"); Kit.hide("over"); }
+        const cur = () => chain[chain.length - 1];
+        function tryLetter(c) { const w = cur(), n = w.slice(0, slot) + c + w.slice(slot + 1); if (n === w) return; if (!WL.IS_WORD.has(n)) { shake = 0.4; msg = { s: TT(`"${n.toUpperCase()}" isn't in our word list`, `"${n.toUpperCase()}" לא ברשימת המילים שלנו`), c: "#ffb0a0", a: 1.4 }; beep(160, 0.12, "square", 0.04); return; } if (chain.includes(n)) { shake = 0.3; msg = { s: TT("You already used that word", "כבר השתמשתם במילה הזו"), c: "#ffb0a0", a: 1.2 }; return; } chain.push(n); beep(520 + chain.length * 30, 0.06, "triangle", 0.05); slot = (slot + 1) % 4; if (n === goal) win(); }
+        function win() { const steps = chain.length - 1, pts = Math.max(20, 100 + Math.max(0, par + 3 - steps) * 20 - hints * 40); score += pts; solved++; Kit.stat("score", score); msg = { s: steps === par ? TT(`Perfect! ${steps} steps (+${pts})`, `מושלם! ${steps} צעדים (+${pts})`) : TT(`Solved in ${steps} steps (+${pts})`, `נפתר ב-${steps} צעדים (+${pts})`), c: "#7cff9a", a: 2.2 }; tune([523, 659, 784], 0.08, "triangle", 0.05); state = "pause"; setTimeout(next, 1800); }
+        function next() { if (state === "over" || state === "ready") return; puz++; if (puz >= TOTAL) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Ladders climbed", "סולמות שטופסו")}: ${solved}/${TOTAL} · ${score}`; Kit.show("over"); return; } newPuzzle(); state = "play"; }
+        function hint() { if (state !== "play") return; const p = pathTo(bfs(cur(), ALL4, goal), goal); if (!p || p.length < 2) return; const n = p[1]; hints++; for (let i = 0; i < 4; i++) if (n[i] !== cur()[i]) slot = i; chain.push(n); beep(400, 0.08); if (n === goal) win(); }
+        function undo() { if (state === "play" && chain.length > 1) { chain.pop(); beep(300, 0.05); } }
+        function skip() { if (state !== "play") return; msg = { s: TT(`One answer: ${pathTo(bfs(chain[0], G4), goal).join(" → ").toUpperCase()}`, `תשובה אפשרית: ${pathTo(bfs(chain[0], G4), goal).join(" → ").toUpperCase()}`), c: "#ffe14d", a: 3 }; state = "pause"; setTimeout(next, 3200); }
+        const BTN = [{ id: "undo", x: 20 }, { id: "hint", x: 175 }, { id: "skip", x: 330 }];
+        function draw() {
+            ctx.fillStyle = "#14202e"; ctx.fillRect(0, 0, W, H);
+            if (!chain.length) { Kit.text(ctx, "COLD → WARM", W / 2, 200, 34, "#7ef9ff", "center", undefined, 800); return; }
+            Kit.text(ctx, `${TT("Ladder", "סולם")} ${Math.min(puz + 1, TOTAL)}/${TOTAL} · ${TT("best possible", "הכי קצר אפשרי")}: ${par} ${TT("steps", "צעדים")}`, W / 2, 22, 14, "#9ab");
+            // goal
+            tiles(goal, 58, 44, "#2e7d4f", -1, false); Kit.text(ctx, TT("goal ⬆", "מטרה ⬆"), W / 2, 112, 12, "#7cff9a");
+            // chain (last few)
+            const show = chain.slice(-5, -1); show.forEach((w, i) => Kit.text(ctx, w.toUpperCase(), W / 2, 140 + i * 28, 20, "#8aa", "center", undefined, 700));
+            if (chain.length > 5) Kit.text(ctx, "⋮", W / 2, 128, 14, "#678");
+            const sx = shake > 0 ? Math.sin(t * 60) * 8 * shake : 0; ctx.save(); ctx.translate(sx, 0); tiles(cur(), 262, 64, "#2a3f5c", state === "play" ? slot : -1, true); ctx.restore();
+            Kit.text(ctx, TT("tap a letter, then pick a new one", "הקישו על אות ואז בחרו אות חדשה"), W / 2, 346, 12, "#789");
+            BTN.forEach((b) => { ctx.fillStyle = "rgba(255,255,255,.1)"; Kit.rr(ctx, b.x, 362, 130, 36, 9); ctx.fill(); Kit.text(ctx, { undo: TT("↶ Undo", "↶ ביטול"), hint: TT("💡 Hint", "💡 רמז"), skip: TT("⏭ Skip", "⏭ דילוג") }[b.id], b.x + 65, 381, 14, "#dde"); });
+            kbd.draw(414, W, { h: 50 });
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.75)"; Kit.rr(ctx, 20, 222, W - 40, 34, 10); ctx.fill(); Kit.text(ctx, msg.s, W / 2, 240, msg.s.length > 40 ? 12 : 15, msg.c); ctx.globalAlpha = 1; }
+        }
+        function tiles(w, y, s, col, sel, big) { const g = 8, x0 = (W - (4 * s + 3 * g)) / 2; [...w].forEach((ch, i) => { const x = x0 + i * (s + g); ctx.fillStyle = i === sel ? "#ffb84d" : col; Kit.rr(ctx, x, y, s, s, 10); ctx.fill(); const changed = big && chain.length > 1 && chain[chain.length - 2][i] !== ch; Kit.text(ctx, ch.toUpperCase(), x + s / 2, y + s / 2 + 2, s * 0.55, i === sel ? "#1a1000" : changed ? "#7ef9ff" : "#fff", "center", undefined, 800); if (big && ch === goal[i]) { ctx.fillStyle = "#7cff9a"; ctx.fillRect(x + 10, y + s - 6, s - 20, 3); } }); return x0; }
+        function input(c) { if (state !== "play" || !c) return; if (c === "⌫") return undo(); if (c === "⏎") return; tryLetter(c); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); const s = 64, g = 8, x0 = (W - (4 * s + 3 * g)) / 2; if (q.y > 262 && q.y < 326) { const i = Math.floor((q.x - x0) / (s + g)); if (i >= 0 && i < 4) { slot = i; beep(700, 0.02); } return; } for (const b of BTN) if (q.x > b.x && q.x < b.x + 130 && q.y > 362 && q.y < 398) return b.id === "undo" ? undo() : b.id === "hint" ? hint() : skip(); input(kbd.hit(q.x, q.y)); });
+        addEventListener("keydown", (e) => { if (state !== "play") return; if (e.key === "ArrowLeft") { slot = (slot + 3) % 4; e.preventDefault(); return; } if (e.key === "ArrowRight" || e.key === "Tab") { slot = (slot + 1) % 4; e.preventDefault(); return; } const k = kbd.key(e); if (k) { e.preventDefault(); input(k); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; shake = Math.max(0, shake - dt); if (msg) msg.a -= dt * 0.6; draw(); }).start();
+        if (window.__test) window.__test.wl = { get s() { return { state, puz, score, solved, cur: chain.length ? cur() : "", goal, par, loaded: !!WL }; }, solve() { if (state === "play") { const p = pathTo(bfs(cur(), ALL4, goal), goal); if (p && p[1]) { const n = p[1]; for (let i = 0; i < 4; i++) if (n[i] !== cur()[i]) slot = i; tryLetter(n[slot]); } } }, bad() { slot = 0; tryLetter("q"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Word Ladder</h2><p>Word ladders were invented by Lewis Carroll, the author of Alice in Wonderland. He called them 'Doublets' and published them in a magazine in 1879. His first puzzle asked readers to turn HEAD into TAIL. Word ladders are a great way to practise spelling, because you have to think about which letters can change and still leave a real word. This version builds a new set of ladders every time from a list of common English words.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a letter square</td><td>Choose which letter to change</td></tr><tr><td>Tap a key or type</td><td>Put in a new letter</td></tr><tr><td>← → arrows</td><td>Move between letters</td></tr><tr><td>Backspace</td><td>Undo a step</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Look at which letters already match the goal (green lines), and leave them alone.</li><li>Vowels are often the key: COLD → CORD → WORD changes the middle first.</li><li>Stuck? Use a hint, but each hint costs 40 points.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Word Ladder</h3><p>Count how many letters are different between your word and the goal. That's the fewest steps you could possibly need, but often you need a few extra because some in-between words don't exist.</p><p>When you're stuck, try changing a vowel. Words like BAT, BET, BIT, BOT and BUT show how many words share the same consonants.</p><p>The 'best possible' number at the top is the length of the shortest ladder. Matching it gives you the biggest bonus.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/WordGuess/wordguess">Word Guess</a><a href="/WordScramble/wordscramble">Word Scramble</a><a href="/WordSearch/wordsearch">Word Search</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

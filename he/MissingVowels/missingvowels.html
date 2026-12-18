@@ -1,0 +1,136 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="כל התנועות נעלמו והרווחים במקומות הלא נכונים! השתמשו ברמז כדי לגלות את המילה באנגלית: PPL → APPLE.">
+    <title>תנועות חסרות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/MissingVowels/missingvowels"><link rel="alternate" hreflang="en" href="https://noamtoder.com/MissingVowels/missingvowels"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/MissingVowels/missingvowels"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/MissingVowels/missingvowels">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">תנועות חסרות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="470"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>תנועות חסרות</h2>
+                <p id="startText">כל חידה היא מילה או ביטוי באנגלית שכל התנועות שלו (A, E, I, O ו-U) הוצאו, והרווחים הוזזו למקומות הלא נכונים. התווית הצהובה מציינת את הקטגוריה. הקלידו את התשובה המלאה, כולל התנועות, כדי לפתור. למשל, בקטגוריה פירות, B NN הופך ל-BANANA. יש 30 שניות לכל אחת מעשר החידות. נתקעתם? הקישו על 'גילוי תנועה' לעזרה, אבל זה עולה נקודות.</p>
+                <button class="btn" id="startBtn">🔡 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ לשחק שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הקלידו במקלדת או הקישו על האותיות. המשבצות הריקות מראות כמה ארוכה כל מילה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Missing Vowels: all the vowels (A, E, I, O, U) have been taken out and the spaces moved around. Work out the hidden words!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "missingvowelsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // on-screen QWERTY keyboard drawn on the canvas: kbd.draw(y, w) and kbd.hit(x, y) -> "a".."z", "⌫", "⏎" or null
+        const kbd = (() => {
+            const ROWS = ["qwertyuiop", "asdfghjkl", "⏎zxcvbnm⌫"]; let keys = [], flash = {};
+            function draw(y0, w0, opts = {}) { keys = []; const kw = Math.min(44, (w0 - 20) / 10), kh = opts.h || 46, gap = 4; ROWS.forEach((row, r) => { const chars = [...row]; const wide = (c) => (c === "⏎" || c === "⌫" ? 1.5 : 1); const tot = chars.reduce((a, c) => a + wide(c) * kw, 0); let x = (w0 - tot) / 2; for (const c of chars) { const w = wide(c) * kw - gap, y = y0 + r * (kh + gap); keys.push({ c, x, y, w, h: kh }); const dim = opts.disabled && opts.disabled.has && opts.disabled.has(c); ctx.fillStyle = flash[c] > 0 ? "#ffe14d" : opts.color && opts.color(c) ? opts.color(c) : dim ? "rgba(255,255,255,.06)" : "rgba(255,255,255,.16)"; Kit.rr(ctx, x, y, w, kh, 7); ctx.fill(); Kit.text(ctx, c === "⏎" ? "↵" : c.toUpperCase(), x + w / 2, y + kh / 2 + 1, c.length > 1 || c === "⏎" || c === "⌫" ? 18 : 17, dim ? "#667" : "#fff", "center", undefined, 700); x += wide(c) * kw; } }); for (const k in flash) flash[k] -= 0.05; return y0 + 3 * (kh + gap); }
+            function hit(x, y) { for (const k of keys) if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) { flash[k.c] = 1; return k.c; } return null; }
+            function key(e) { if (e.ctrlKey || e.metaKey || e.altKey) return null; if (e.key === "Backspace") return "⌫"; if (e.key === "Enter") return "⏎"; const k = e.key.toLowerCase(); return /^[a-z]$/.test(k) ? k : null; }
+            return { draw, hit, key };
+        })();
+        const SETS = [["Animals", "חיות", "elephant giraffe monkey rabbit tiger zebra penguin kangaroo octopus dolphin"], ["Fruits", "פירות", "banana orange pineapple avocado apricot watermelon coconut"],
+            ["Countries", "מדינות", "israel italy canada australia mexico india nigeria"], ["School subjects", "מקצועות בבית הספר", "history science geography music maths english"],
+            ["Things in the sky", "דברים בשמיים", "rainbow cloud moon airplane sunset rocket"], ["Food", "אוכל", "ice cream|pizza|hot dog|chocolate|popcorn|pancake|spaghetti|french fries"],
+            ["Sports", "ספורט", "football|basketball|table tennis|swimming|volleyball|ice hockey"], ["Things at home", "דברים בבית", "television|kitchen|bedroom|window|cupboard|washing machine"],
+            ["Jobs", "מקצועות", "teacher|doctor|police officer|firefighter|astronaut|engineer"], ["Weather", "מזג אוויר", "sunshine|thunderstorm|rainbow|snowflake|hurricane|heat wave"]];
+        const POOL = SETS.flatMap(([e, h, s]) => (s.includes("|") ? s.split("|") : s.split(" ")).map((w) => ({ e, h, w })));
+        const TOTAL = 10, QT = 30;
+        let state = "ready", list = [], q = 0, cur = null, puzzle = "", typed = "", left = QT, score = 0, hints = 0, shown = new Set(), wait = 0, t = 0, msg = null, right = 0, revealed = false;
+        Kit.stat("best", Kit.best(BEST));
+        const target = () => cur.w.replace(/ /g, "");
+        function scramble(w) { const c = w.toUpperCase().replace(/[AEIOU ]/g, ""); const parts = []; let i = 0; while (i < c.length) { const n = Math.min(c.length - i, 2 + ((Math.random() * 3) | 0)); parts.push(c.slice(i, i + n)); i += n; } return parts.join(" "); }
+        function round() { cur = list[q]; puzzle = scramble(cur.w); typed = ""; left = QT; hints = 0; shown = new Set(); revealed = false; }
+        function start() { list = POOL.slice().sort(() => Math.random() - 0.5).slice(0, TOTAL).sort((a, b) => a.w.length - b.w.length); q = 0; score = 0; right = 0; round(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function check() { if (typed === target()) { right++; const p = Math.max(20, 50 + Math.ceil(left) * 5 - hints * 30); score += p; Kit.stat("score", score); msg = { s: `${cur.w.toUpperCase()} +${p}`, c: "#7cff9a", a: 1.6 }; tune([523, 659, 784], 0.07, "triangle", 0.05); state = "wait"; wait = 1.4; } else if (typed.length >= target().length) { msg = { s: TT("Not quite, try again", "לא בדיוק, נסו שוב"), c: "#ffb0a0", a: 1 }; beep(160, 0.12, "square", 0.04); } }
+        function hint() { if (state !== "play") return; const tg = target(); for (let i = 0; i < tg.length; i++) if ("aeiou".includes(tg[i]) && !shown.has(i)) { shown.add(i); hints++; beep(500, 0.06); return; } }
+        function giveUp() { msg = { s: TT(`It was ${cur.w.toUpperCase()}`, `התשובה: ${cur.w.toUpperCase()}`), c: "#ffe14d", a: 2 }; revealed = true; state = "wait"; wait = 2; beep(200, 0.2, "sine", 0.04); }
+        function next() { q++; if (q >= TOTAL) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Solved", "נפתרו")}: ${right}/${TOTAL} · ${score}`; Kit.show("over"); return; } round(); state = "play"; }
+        function input(c) { if (state !== "play" || !c) return; if (c === "⌫") { typed = typed.slice(0, -1); return; } if (c === "⏎") return check(); if (typed.length < target().length) { typed += c; beep(620, 0.02); if (typed.length === target().length) check(); } }
+        const BT = [{ id: "hint", x: 40, l: () => TT("💡 Show a vowel", "💡 גילוי תנועה") }, { id: "skip", x: 250, l: () => TT("🏳 Give up", "🏳 ויתור") }];
+        function draw() {
+            ctx.fillStyle = "#26163a"; ctx.fillRect(0, 0, W, H); if (!cur) { cur = POOL[0]; puzzle = "L PHN T"; }
+            Kit.text(ctx, `${TT("Word", "מילה")} ${Math.min(q + 1, TOTAL)}/${TOTAL}`, 70, 24, 14, "#b9a"); Kit.text(ctx, `⏱ ${Math.ceil(left)}`, W - 50, 24, 16, left < 8 ? "#ff7a8a" : "#ffe14d", "center", undefined, 800);
+            const he = document.documentElement.lang === "he"; ctx.fillStyle = "#f5c518"; Kit.rr(ctx, W / 2 - 120, 44, 240, 30, 15); ctx.fill(); Kit.text(ctx, he ? cur.h : cur.e, W / 2, 59, 15, "#2a1a00", "center", undefined, 800);
+            Kit.text(ctx, puzzle, W / 2, 112, 38, "#fff", "center", "ui-monospace, Menlo, Consolas, monospace", 800);
+            // answer slots (with spaces shown as gaps)
+            const tg = target(), words = cur.w.split(" "); const sw = Math.min(34, (W - 40) / (tg.length + words.length - 1) - 4); let x = (W - (tg.length * (sw + 4) + (words.length - 1) * (sw / 2))) / 2, k = 0;
+            words.forEach((wd, wi) => { for (let j = 0; j < wd.length; j++, k++) { const ch = typed[k] || (shown.has(k) || revealed ? tg[k] : ""); ctx.fillStyle = k === typed.length && state === "play" ? "rgba(255,225,77,.35)" : "rgba(255,255,255,.12)"; Kit.rr(ctx, x, 150, sw, sw * 1.2, 6); ctx.fill(); Kit.text(ctx, ch.toUpperCase(), x + sw / 2, 150 + sw * 0.62, sw * 0.6, typed[k] ? "#fff" : "#f5c518", "center", undefined, 800); x += sw + 4; } x += sw / 2; });
+            BT.forEach((b) => { ctx.fillStyle = "rgba(255,255,255,.12)"; Kit.rr(ctx, b.x, 214, 190, 36, 18); ctx.fill(); Kit.text(ctx, b.l(), b.x + 95, 232, 14, "#fff", "center", undefined, 700); });
+            if (msg && msg.a > 0) { ctx.globalAlpha = Math.min(1, msg.a); Kit.text(ctx, msg.s, W / 2, 272, 18, msg.c, "center", undefined, 800); ctx.globalAlpha = 1; }
+            kbd.draw(296, W, { h: 50 });
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); for (const b of BT) if (p.x > b.x && p.x < b.x + 190 && p.y > 214 && p.y < 250) return b.id === "hint" ? hint() : giveUp(); input(kbd.hit(p.x, p.y)); });
+        addEventListener("keydown", (e) => { if (state !== "play") return; const k = kbd.key(e); if (k) { e.preventDefault(); input(k); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt; if (state === "play") { left -= dt; if (left <= 0) { left = 0; giveUp(); } } else if (state === "wait") { wait -= dt; if (wait <= 0) next(); } draw(); }).start();
+        if (window.__test) window.__test.mv = { get s() { return { state, q, right, score, w: cur && cur.w, puzzle }; }, solve() { if (state === "play") { typed = ""; for (const c of target()) input(c); } }, wrong() { if (state === "play") { typed = ""; for (const c of target()) input("z"); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על תנועות חסרות</h2><p>חידות 'תנועות חסרות' התפרסמו בשעשועון הבריטי Only Connect, שבו הן הסיבוב האחרון. הן עובדות כי במילים באנגלית רוב המידע נמצא בעיצורים. המוח טוב מאוד בהשלמת פערים, ולכן אפשר לעתים קרובות לקרוא מילה גם כשחסרות בה אותיות. הרווחים שהוזזו מקשים, כי אי אפשר לסמוך על המקום שבו מילה אחת נגמרת והבאה מתחילה. (בעברית אנחנו רגילים לזה: רוב הזמן כותבים בלי ניקוד!)</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקלדה או הקשה על אותיות</td><td>מילוי התשובה</td></tr><tr><td>Backspace</td><td>מחיקת אות</td></tr><tr><td>💡 גילוי תנועה</td><td>חשיפת תנועה אחת (−30)</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>התעלמו מהרווחים בחידה: הם שם כדי לבלבל.</li><li>ספרו את המשבצות: הן מראות כמה אותיות יש בתשובה, ואיפה הרווחים האמיתיים.</li><li>אמרו את העיצורים בקול. TLVSN נשמע מאוד כמו TELEVISION!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Missing Vowels</h3><p>Start with the category. If it's Animals and the puzzle has an L, a P, an H, an N and a T, there aren't many animals that could be.</p><p>Look at the answer boxes before the puzzle. A gap between two groups of boxes means the answer is two words, like ICE CREAM.</p><p>Your score for each word is 50 plus 5 for every second left. A hint costs 30, so if you're nearly out of time, a hint is often worth it.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/WordGuess/wordguess">נחשו את המילה</a><a href="/he/OddOneOut/oddoneout">יוצא דופן</a><a href="/he/LetterHive/letterhive">כוורת האותיות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
