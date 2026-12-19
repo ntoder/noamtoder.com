@@ -279,7 +279,8 @@ function showLogin(msg) {
   $("lgPass2").classList.toggle("hidden", !setupMode);
   $("lgBtn").textContent = setupMode ? T("lgCreate") : T("lgSignIn"); $("lgBtn").disabled = false;
   if (msg !== undefined) $("lgErr").textContent = msg;
-  $("lgNote").innerHTML = !navigator.onLine ? esc(T("lgOffline")) : `<a href="#" id="lgSwitch">${esc(setupMode ? T("lgBack") : T("lgFirst"))}</a>`;
+  // the first-time admin setup link is hidden now that the admin exists; it only appears at /calendar/?setup
+  $("lgNote").innerHTML = !navigator.onLine ? esc(T("lgOffline")) : /[?&]setup\b/.test(location.search) ? `<a href="#" id="lgSwitch">${esc(setupMode ? T("lgBack") : T("lgFirst"))}</a>` : "";
   const sw = $("lgSwitch"); if (sw) sw.onclick = (e) => { e.preventDefault(); setupMode = !setupMode; showLogin(""); };
 }
 $("lgForm").addEventListener("submit", async (e) => {
