@@ -1,7 +1,7 @@
 // sw.js — lets the Game Hub be installed as an app and keeps games playable offline.
 // Pages: try the network first (so updates show up straight away), fall back to the saved copy.
-// Firebase / ads / analytics are never cached.
-const CACHE = "gamehub-v94";
+// Firebase data / ads / analytics are never cached (only the Firebase code library is).
+const CACHE = "gamehub-v95";
 const CORE = ["/", "/game-shell.css", "/games.js", "/progress.js", "/hub.js", "/i18n.js", "/firebase-config.js", "/favicon.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -12,7 +12,12 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
     const url = new URL(e.request.url);
-    if (e.request.method !== "GET" || url.origin !== location.origin) return; // let Firebase, ads etc. go straight to the network
+    // The Firebase code library itself (not your data) is kept so pages like /calendar can start offline
+    if (e.request.method === "GET" && url.host === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/")) {
+        e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); } return res; })));
+        return;
+    }
+    if (e.request.method !== "GET" || url.origin !== location.origin) return; // let Firebase data, ads etc. go straight to the network
     e.respondWith(
         fetch(e.request).then((res) => {
             if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }

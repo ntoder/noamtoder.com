@@ -271,5 +271,41 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if false;
     }
+
+    // ---------- Family calendar (noamtoder.com/calendar) ----------
+    // Separate logins: usernames become username@cal.noamtoder.com. Only "noam" is the calendar admin.
+    function calAdmin() {
+      return signedIn() && request.auth.token.email == 'noam@cal.noamtoder.com';
+    }
+    function calMember() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/calMembers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/calMembers/$(request.auth.uid)).data.active == true;
+    }
+    // Who may use the calendar. Only the admin adds or turns people off.
+    match /calMembers/{uid} {
+      allow read: if calAdmin() || calMember();
+      allow create, delete: if calAdmin();
+      allow update: if calAdmin()
+        || (calMember() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'color']));
+    }
+    // Shared calendars (e.g. "Family"): the admin creates them and picks who is in them.
+    match /calCalendars/{calId} {
+      allow read: if calAdmin() || (calMember() && request.auth.uid in resource.data.members);
+      allow write: if calAdmin();
+    }
+    // Events: "access" = who can see it, "editors" = who can change or delete it.
+    match /calEvents/{id} {
+      allow read: if calAdmin() || (calMember() && request.auth.uid in resource.data.access);
+      allow create: if calMember()
+        && request.resource.data.owner == request.auth.uid
+        && request.auth.uid in request.resource.data.access
+        && request.auth.uid in request.resource.data.editors;
+      allow update: if calAdmin()
+        || (calMember() && request.auth.uid in resource.data.editors
+            && request.resource.data.owner == resource.data.owner);
+      allow delete: if calAdmin() || (calMember() && request.auth.uid in resource.data.editors);
+    }
   }
 }
