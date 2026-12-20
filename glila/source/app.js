@@ -111,8 +111,8 @@ function draw(a, b) {
   const roll = (cx, R) => `<rect x="${cx - 5}" y="4" width="10" height="136" rx="4" fill="#6b4423"/><rect x="${cx - 13}" y="14" width="26" height="8" rx="3" fill="#8a5a30"/><rect x="${cx - 13}" y="122" width="26" height="8" rx="3" fill="#8a5a30"/><rect x="${cx - R}" y="${yt}" width="${2 * R}" height="${yb - yt}" rx="7" fill="url(#k)"/>`
   let cols = ''; for (let i = 0; i < 3; i++) for (let j = 0; j < 11; j++) cols += `<rect x="${cxL + lr + 26 + i * ((cxR - rr - cxL - lr - 34) / 3)}" y="${yt + 12 + j * 7.4}" width="${(cxR - rr - cxL - lr - 34) / 3 - 18}" height="2.6" fill="#4a4236" opacity="${(j * 7 + i) % 5 ? .75 : .35}"/>`
   const here = a !== null && gap(b).here, d = a === null || here ? 0 : Math.sign(frac(b) - frac(a))
-  // parchment slides right when rolling forward
-  const arrow = d ? `<g transform="translate(350 72) scale(${d} 1)"><path d="M-95 -13H35V-38L100 0L35 38V13H-95Z" fill="#0a5c8f" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></g>` : ''
+  // points to where the reading is: later in the Torah is to the left
+  const arrow = d ? `<g transform="translate(350 72) scale(${-d} 1)"><path d="M-95 -13H35V-38L100 0L35 38V13H-95Z" fill="#0a5c8f" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></g>` : ''
   const X = f => 680 - f * 660; let seg = ''
   const bs = [1, 2, 3, 4, 5].map(k => frac(T.verse(k, 1, 1).pos) / 245).concat(1)
   for (let k = 0; k < 5; k++) { const x2 = X(bs[k]), x1 = X(bs[k + 1]); seg += `<rect x="${x1 + 1.5}" y="152" width="${x2 - x1 - 3}" height="9" rx="2" fill="#c3c9d3"/><text x="${(x1 + x2) / 2}" y="184" text-anchor="middle" font-size="16" fill="#5a5e69">${BOOK[opt.lang][k + 1]}</text>` }
