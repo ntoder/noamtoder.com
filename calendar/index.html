@@ -101,6 +101,35 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .tbl td i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; margin-inline-end: 6px; }
 .tag { font-size: .72rem; background: var(--panel2); border-radius: 6px; padding: 2px 6px; color: var(--muted); }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2d2a55; padding: 10px 16px; border-radius: 12px; font-size: .9rem; z-index: 30; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+/* week view */
+#week { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.wk-head, .wk-all { display: grid; grid-template-columns: 52px repeat(7, 1fr); border-bottom: 1px solid var(--line); }
+.wk-head div { text-align: center; padding: 6px 2px; font-size: .78rem; color: var(--muted); cursor: pointer; }
+.wk-head div b { display: block; font-size: 1.15rem; color: var(--text); }
+.wk-head div.today b { color: var(--today); }
+.wk-head div small { display: block; font-size: .66rem; direction: rtl; }
+.wk-all > div { border-inline-start: 1px solid var(--line); padding: 2px; min-height: 22px; }
+.wk-all > div:first-child { border: 0; font-size: .66rem; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.wk-body { flex: 1; overflow: auto; position: relative; }
+.wk-grid { display: grid; grid-template-columns: 52px repeat(7, 1fr); position: relative; margin-top: 10px; }
+.wk-hours div { font-size: .7rem; color: var(--muted); text-align: end; padding-inline-end: 6px; transform: translateY(-7px); }
+.wk-col { position: relative; border-inline-start: 1px solid var(--line); cursor: pointer; }
+.wk-col.today { background: rgba(255,210,80,.04); }
+.wk-col.sat { background: rgba(255,210,80,.025); }
+.wk-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); pointer-events: none; }
+.wk-line.half { border-top-style: dashed; opacity: .5; }
+.wk-ev { position: absolute; border-radius: 7px; padding: 3px 5px; font-size: .74rem; color: #fff; overflow: hidden; line-height: 1.25; box-shadow: 0 1px 0 rgba(0,0,0,.25); cursor: pointer; border: 1px solid rgba(0,0,0,.25); }
+.wk-ev b { display: block; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-ev span { opacity: .85; font-size: .68rem; }
+.wk-now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--danger); pointer-events: none; z-index: 2; }
+.wk-now::before { content: ""; position: absolute; inset-inline-start: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+.wk-chip { font-size: .7rem; border-radius: 5px; padding: 1px 4px; margin-bottom: 2px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+@media (max-width: 820px) {
+  .wk-head, .wk-all, .wk-grid { grid-template-columns: 34px repeat(7, 1fr); }
+  .wk-head div small { display: none; }
+  .wk-ev { padding: 2px 3px; font-size: .62rem; }
+  .wk-ev span { display: none; }
+}
 @media (max-width: 820px) {
   #side { display: none; }
   header h2 { min-width: 0; font-size: 1rem; flex: 1; }
@@ -136,7 +165,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
     <button class="icon" id="next">›</button>
     <h2 id="title"></h2>
     <button class="btn small" id="todayBtn" data-t="today">Today</button>
-    <div class="seg"><button id="vMonth" class="on" data-t="month">Month</button><button id="vList" data-t="list">List</button></div>
+    <div class="seg"><button id="vMonth" class="on" data-t="month">Month</button><button id="vWeek" data-t="week">Week</button><button id="vList" data-t="list">List</button></div>
     <span class="sp"></span>
     <input id="search" type="search">
     <span id="sync"><i></i><span id="syncTxt"></span></span>
@@ -147,6 +176,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
   </header>
   <main>
     <div id="grid"></div>
+    <div id="week" class="hidden"></div>
     <div id="list" class="hidden"></div>
     <aside id="side">
       <h3 id="sideTitle"></h3>
@@ -245,13 +275,13 @@ const $ = (id) => document.getElementById(id);
 const COLORS = ["#7c5cff", "#3a9bff", "#22b07d", "#f0a030", "#ff5f7e", "#e05cd0", "#14b8c4", "#7a8296"];
 
 const TXT = {
-  en: { appName: "Calendar", today: "Today", month: "Month", list: "List", new: "+ New", addHere: "+ Add on this day", add: "+ Add", add2: "Add", fTitle: "Title", fDate: "Date", fRepeat: "Repeats", fAll: "All day", fStart: "Starts", fEnd: "Ends", fCal: "Calendar", fShare: "Share with", fCanEdit: "They can edit it too", fColor: "Colour", fNotes: "Notes", delete: "Delete", cancel: "Cancel", save: "Save", close: "Close", settings: "Settings", signedAs: "Signed in as", signOut: "Sign out", myColor: "My colour", chpw: "Change my password", change: "Change", curpw: "Current password", newpw: "New password", again: "Type it again", installT: "Install on this device", installS: "Adds an icon to your desktop or home screen. It opens even when you're offline.", install: "Install", export: "Download a backup", exportS: "A copy of the events you can see.", download: "Download",
+  en: { appName: "Calendar", today: "Today", month: "Month", week: "Week", allDayShort: "all day", list: "List", new: "+ New", addHere: "+ Add on this day", add: "+ Add", add2: "Add", fTitle: "Title", fDate: "Date", fRepeat: "Repeats", fAll: "All day", fStart: "Starts", fEnd: "Ends", fCal: "Calendar", fShare: "Share with", fCanEdit: "They can edit it too", fColor: "Colour", fNotes: "Notes", delete: "Delete", cancel: "Cancel", save: "Save", close: "Close", settings: "Settings", signedAs: "Signed in as", signOut: "Sign out", myColor: "My colour", chpw: "Change my password", change: "Change", curpw: "Current password", newpw: "New password", again: "Type it again", installT: "Install on this device", installS: "Adds an icon to your desktop or home screen. It opens even when you're offline.", install: "Install", export: "Download a backup", exportS: "A copy of the events you can see.", download: "Download",
         people: "People & calendars", people2: "People", addPerson: "Add a person", pName: "Name", pUser: "Username", pPass: "Password", pNote: "Give them their username and password. They can change the password later in ⚙️ Settings.", sharedCals: "Shared calendars", newCal: "+ New calendar", members: "Who's in it (everyone in it can see and edit its events)", calNamePh: "e.g. Family",
         myCal: "My calendar", sharedWithMe: "Shared with me", show: "Show", newEv: "New event", editEv: "Edit event", viewEv: "Event", noEv: "Nothing planned", untitled: "(no title)", allDay: "All day", search: "Search…", rep: { none: "Doesn't repeat", daily: "Every day", weekly: "Every week", monthly: "Every month", yearly: "Every year", hyearly: "Every year (Hebrew date)" },
         sOk: "Synced", sOff: "Offline: changes are saved and will sync", sWait: "Saving…", upcoming: "Coming up", nothingSoon: "Nothing in the next 3 months.", results: "Search results", noRes: "No events match.", deleted: "Event deleted", savedT: "Saved", confirmDel: "Delete this event for everyone who can see it?", from: "from", readOnly: "Only {n} can change this event.", sharedWith: "shared with",
         lgText: "Sign in with the username and password you were given.", lgSetup: "First-time setup: create the admin account. The username must be “noam”.", lgUser: "Username", lgPass: "Password", lgPass2: "Type the password again", lgSignIn: "Sign in", lgCreate: "Create admin account", lgFirst: "First time setting this up?", lgBack: "Back to sign in", lgWorking: "One moment…", lgBad: "Wrong username or password.", lgNoAccess: "This account doesn't have access to the calendar.", lgOffline: "You're offline. Sign in once while online, and after that it works offline too.", lgDisabled: "Access for this account has been turned off.",
         tooShort: "Use at least 8 characters.", mismatch: "The two passwords don't match.", pwChanged: "Password changed", badUser: "Usernames can use a–z, 0–9, dots, dashes and underscores.", userTaken: "That username is already taken.", added: "Added", removeQ: "Turn off access for {n}? Their events stay, but they won't be able to sign in.", off: "off", on: "on", turnOff: "Turn off", turnOn: "Turn on", admin: "admin", you: "you", edit: "Edit", noCals: "No shared calendars yet.", delCalQ: "Delete this calendar and all its events?", installHow: "In Chrome or Edge, open the ⋮ menu and choose 'Install'. On iPhone, tap Share → 'Add to Home Screen'.", needRules: "The calendar's database rules aren't published yet." },
-  he: { appName: "יומן", today: "היום", month: "חודש", list: "רשימה", new: "+ חדש", addHere: "+ הוספה ביום הזה", add: "+ הוספה", add2: "הוספה", fTitle: "כותרת", fDate: "תאריך", fRepeat: "חזרה", fAll: "כל היום", fStart: "התחלה", fEnd: "סיום", fCal: "יומן", fShare: "שיתוף עם", fCanEdit: "גם הם יכולים לערוך", fColor: "צבע", fNotes: "הערות", delete: "מחיקה", cancel: "ביטול", save: "שמירה", close: "סגירה", settings: "הגדרות", signedAs: "מחובר בתור", signOut: "התנתקות", myColor: "הצבע שלי", chpw: "שינוי הסיסמה שלי", change: "שינוי", curpw: "הסיסמה הנוכחית", newpw: "סיסמה חדשה", again: "שוב", installT: "התקנה במכשיר הזה", installS: "מוסיף סמל לשולחן העבודה או למסך הבית. נפתח גם בלי אינטרנט.", install: "התקנה", export: "הורדת גיבוי", exportS: "עותק של האירועים שאתם רואים.", download: "הורדה",
+  he: { appName: "יומן", today: "היום", month: "חודש", week: "שבוע", allDayShort: "כל היום", list: "רשימה", new: "+ חדש", addHere: "+ הוספה ביום הזה", add: "+ הוספה", add2: "הוספה", fTitle: "כותרת", fDate: "תאריך", fRepeat: "חזרה", fAll: "כל היום", fStart: "התחלה", fEnd: "סיום", fCal: "יומן", fShare: "שיתוף עם", fCanEdit: "גם הם יכולים לערוך", fColor: "צבע", fNotes: "הערות", delete: "מחיקה", cancel: "ביטול", save: "שמירה", close: "סגירה", settings: "הגדרות", signedAs: "מחובר בתור", signOut: "התנתקות", myColor: "הצבע שלי", chpw: "שינוי הסיסמה שלי", change: "שינוי", curpw: "הסיסמה הנוכחית", newpw: "סיסמה חדשה", again: "שוב", installT: "התקנה במכשיר הזה", installS: "מוסיף סמל לשולחן העבודה או למסך הבית. נפתח גם בלי אינטרנט.", install: "התקנה", export: "הורדת גיבוי", exportS: "עותק של האירועים שאתם רואים.", download: "הורדה",
         people: "אנשים ויומנים", people2: "אנשים", addPerson: "הוספת אדם", pName: "שם", pUser: "שם משתמש", pPass: "סיסמה", pNote: "תנו להם את שם המשתמש והסיסמה. הם יכולים לשנות את הסיסמה אחר כך ב-⚙️ הגדרות.", sharedCals: "יומנים משותפים", newCal: "+ יומן חדש", members: "מי בפנים (כולם יכולים לראות ולערוך את האירועים)", calNamePh: "למשל: משפחה",
         myCal: "היומן שלי", sharedWithMe: "שותף איתי", show: "הצגה", newEv: "אירוע חדש", editEv: "עריכת אירוע", viewEv: "אירוע", noEv: "אין תוכניות", untitled: "(ללא כותרת)", allDay: "כל היום", search: "חיפוש…", rep: { none: "ללא חזרה", daily: "כל יום", weekly: "כל שבוע", monthly: "כל חודש", yearly: "כל שנה", hyearly: "כל שנה (תאריך עברי)" },
         sOk: "מסונכרן", sOff: "אין אינטרנט: השינויים נשמרו ויסונכרנו", sWait: "שומר…", upcoming: "בקרוב", nothingSoon: "אין כלום בשלושת החודשים הקרובים.", results: "תוצאות חיפוש", noRes: "אין אירועים מתאימים.", deleted: "האירוע נמחק", savedT: "נשמר", confirmDel: "למחוק את האירוע לכל מי שרואה אותו?", from: "מאת", readOnly: "רק {n} יכול לשנות את האירוע הזה.", sharedWith: "משותף עם",
@@ -350,13 +380,14 @@ const eventsOn = (d) => Object.values(events).filter((e) => occurs(e, d)).sort(s
 const timeTxt = (e) => (e.allDay ? T("allDay") : e.start ? e.start + (e.end ? "–" + e.end : "") : "");
 
 // ---------- render ----------
-let cursor = new Date(), sel = ymd(new Date()), view = "month", query = "";
+let cursor = new Date(), sel = ymd(new Date()), view = (() => { try { const v = localStorage.getItem("cal-view"); return ["month", "week", "list"].includes(v) ? v : "month"; } catch (e) { return "month"; } })(), query = "";
 function render() {
   if (!me || !started) return;
-  $("title").textContent = cursor.toLocaleDateString(LOC(), { month: "long", year: "numeric" });
-  $("grid").classList.toggle("hidden", view !== "month"); $("list").classList.toggle("hidden", view === "month");
-  $("vMonth").classList.toggle("on", view === "month"); $("vList").classList.toggle("on", view !== "month");
-  view === "month" ? renderMonth() : renderList(); renderSide(); renderCals();
+  $("title").textContent = view === "week" ? weekTitle() : cursor.toLocaleDateString(LOC(), { month: "long", year: "numeric" });
+  $("grid").classList.toggle("hidden", view !== "month"); $("week").classList.toggle("hidden", view !== "week"); $("list").classList.toggle("hidden", view !== "list");
+  $("vMonth").classList.toggle("on", view === "month"); $("vWeek").classList.toggle("on", view === "week"); $("vList").classList.toggle("on", view === "list");
+  view === "month" ? renderMonth() : view === "week" ? renderWeek() : renderList(); renderSide(); renderCals();
+  try { localStorage.setItem("cal-view", view); } catch (e) {}
 }
 function renderMonth() {
   const g = $("grid"), first = new Date(cursor), start = new Date(first); start.setDate(1 - first.getDay());
@@ -377,6 +408,52 @@ function renderCals() {
   $("cals").innerHTML = `<b>${T("show")}</b>` + layers.map(([id, n, c]) => `<label><input type="checkbox" data-l="${id}" ${hidden.has(id) ? "" : "checked"}><i style="background:${c}"></i>${esc(n)}</label>`).join("");
 }
 $("cals").addEventListener("change", (e) => { const l = e.target.dataset.l; if (!l) return; e.target.checked ? hidden.delete(l) : hidden.add(l); try { localStorage.setItem("cal-hidden", JSON.stringify([...hidden])); } catch (er) {} render(); });
+// ---------- week view ----------
+const weekStart = (d) => { const s = new Date(d); s.setDate(d.getDate() - d.getDay()); s.setHours(0, 0, 0, 0); return s; };
+function weekTitle() { const s = weekStart(parse(sel)), e = new Date(s); e.setDate(s.getDate() + 6); const o = { day: "numeric", month: "short" }; if (isPhone()) return `${s.getDate()}–${e.getDate()} ${e.toLocaleDateString(LOC(), { month: "short" })}`; return `${s.toLocaleDateString(LOC(), o)} – ${e.toLocaleDateString(LOC(), { ...o, year: "numeric" })}`; }
+const mins = (t) => { if (!t) return null; const [h, m] = t.split(":").map(Number); return h * 60 + (m || 0); };
+let weekScrolled = "";
+function renderWeek() {
+  const box = $("week"), ws = weekStart(parse(sel)), today = ymd(new Date()), PX = isPhone() ? 44 : 52;
+  const days = [...Array(7)].map((_, i) => { const d = new Date(ws); d.setDate(ws.getDate() + i); return d; });
+  const perDay = days.map((d) => eventsOn(d));
+  let lo = 7 * 60, hi = 19 * 60;
+  perDay.flat().forEach((e) => { const a = mins(e.start), b = mins(e.end) ?? (a !== null ? a + 60 : null); if (!e.allDay && a !== null) { lo = Math.min(lo, a); hi = Math.max(hi, b); } });
+  const H0 = Math.floor(lo / 60), H1 = Math.min(24, Math.ceil(hi / 60)), height = (H1 - H0) * PX;
+  const y = (m) => ((m - H0 * 60) / 60) * PX;
+  let head = `<div></div>`, all = `<div>${esc(T("allDayShort"))}</div>`, cols = "";
+  days.forEach((d, i) => {
+    const k = ymd(d); head += `<div class="${k === today ? "today" : ""}" data-d="${k}">${esc(d.toLocaleDateString(LOC(), { weekday: "short" }))}<b>${d.getDate()}</b><small>${esc(hebShort(d))}</small></div>`;
+    const allDay = perDay[i].filter((e) => e.allDay || !e.start);
+    all += `<div data-d="${k}">${allDay.map((e) => `<div class="wk-chip" data-id="${e.id}" style="background:${colorOf(e)}">${esc(e.title || T("untitled"))}</div>`).join("")}</div>`;
+    // timed events, side by side when they overlap
+    const timed = perDay[i].filter((e) => !e.allDay && e.start).map((e) => { const a = mins(e.start), b = Math.max(a + 20, mins(e.end) ?? a + 60); return { e, a, b }; }).sort((p, q) => p.a - q.a || q.b - p.b);
+    const groups = []; let g = null;
+    for (const it of timed) { if (!g || it.a >= g.end) { g = { items: [], end: it.b }; groups.push(g); } g.items.push(it); g.end = Math.max(g.end, it.b); }
+    let evs = "";
+    for (const grp of groups) { const lanes = []; for (const it of grp.items) { let l = lanes.findIndex((end) => end <= it.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = it.b; it.lane = l; } const n = lanes.length;
+      for (const it of grp.items) { const w = 100 / n, top = y(it.a), h = Math.max(18, y(it.b) - top - 1); evs += `<div class="wk-ev" data-id="${it.e.id}" style="top:${top}px;height:${h}px;inset-inline-start:calc(${it.lane * w}% + 1px);width:calc(${w}% - 3px);background:${colorOf(it.e)}"><b>${esc(it.e.title || T("untitled"))}</b><span>${esc(timeTxt(it.e))}</span></div>`; } }
+    let lines = ""; for (let h = H0; h < H1; h++) lines += `<div class="wk-line" style="top:${y(h * 60)}px"></div><div class="wk-line half" style="top:${y(h * 60 + 30)}px"></div>`;
+    const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+    const now = k === today && nowM >= H0 * 60 && nowM <= H1 * 60 ? `<div class="wk-now" style="top:${y(nowM)}px"></div>` : "";
+    cols += `<div class="wk-col${k === today ? " today" : ""}${d.getDay() === 6 ? " sat" : ""}" data-d="${k}" style="height:${height}px">${lines}${evs}${now}</div>`;
+  });
+  let hours = `<div class="wk-hours" style="height:${height}px;position:relative">`; for (let h = H0; h < H1; h++) hours += `<div style="position:absolute;top:${y(h * 60)}px;inset-inline-end:0">${h ? pad(h) + ":00" : ""}</div>`; hours += "</div>";
+  box.innerHTML = `<div class="wk-head">${head}</div><div class="wk-all">${all}</div><div class="wk-body"><div class="wk-grid">${hours}${cols}</div></div>`;
+  box.dataset.h0 = H0; box.dataset.px = PX;
+  const body = box.querySelector(".wk-body"), key = ymd(ws);
+  if (weekScrolled !== key) { weekScrolled = key; const first = Math.min(...perDay.flat().filter((e) => !e.allDay && e.start).map((e) => mins(e.start)), new Date().getHours() * 60); body.scrollTop = Math.max(0, y(first) - 20); }
+}
+$("week").addEventListener("click", (e) => {
+  const ev = e.target.closest("[data-id]"); if (ev) return openEvent(events[ev.dataset.id]);
+  const h = e.target.closest(".wk-head [data-d]"); if (h) { sel = h.dataset.d; view = "month"; const d = parse(sel); cursor = new Date(d.getFullYear(), d.getMonth(), 1); return render(); }
+  const col = e.target.closest(".wk-col, .wk-all [data-d]"); if (!col) return;
+  const r = col.getBoundingClientRect(), isCol = col.classList.contains("wk-col"), box = $("week"), m = +box.dataset.h0 * 60 + Math.floor(((e.clientY - r.top) / +box.dataset.px) * 2) * 30; // measure before redrawing
+  sel = col.dataset.d; render();
+  if (isCol) { openEvent(null, sel); $("fStart").value = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; $("fEnd").value = `${pad(Math.floor((m + 60) / 60) % 24)}:${pad(m % 60)}`; }
+  else { openEvent(null, sel); $("fAll").checked = true; $("fAll").onchange(); }
+});
+
 function renderList() {
   const box = $("list"), q = query.trim().toLowerCase();
   if (q) { const hits = Object.values(events).filter((e) => ((e.title || "") + " " + (e.notes || "")).toLowerCase().includes(q)).sort((a, b) => b.date.localeCompare(a.date)); box.innerHTML = `<h4>${T("results")}</h4>` + (hits.length ? hits.map((e) => evHtml(e, parse(e.date))).join("") : `<div class="empty">${T("noRes")}</div>`); return; }
@@ -390,15 +467,16 @@ const isPhone = () => matchMedia("(max-width: 820px)").matches;
 $("grid").addEventListener("click", (e) => { const c = e.target.closest(".cell"); if (!c) return; sel = c.dataset.d; const d = parse(sel); if (d.getMonth() !== cursor.getMonth()) cursor = new Date(d.getFullYear(), d.getMonth(), 1); render(); if (isPhone()) openDay(); });
 $("grid").addEventListener("dblclick", (e) => { const c = e.target.closest(".cell"); if (c && !isPhone()) openEvent(null, c.dataset.d); });
 for (const box of ["dayList", "list", "dsList"]) $(box).addEventListener("click", (e) => { const el = e.target.closest(".ev"); if (el) { $("daySheet").classList.add("hidden"); openEvent(events[el.dataset.id]); } });
-$("prev").onclick = () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1); render(); };
-$("next").onclick = () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1); render(); };
+$("prev").onclick = () => { if (view === "week") return shiftWeek(-7); cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1); render(); };
+function shiftWeek(n) { const d = parse(sel); d.setDate(d.getDate() + n); sel = ymd(d); cursor = new Date(d.getFullYear(), d.getMonth(), 1); render(); }
+$("next").onclick = () => { if (view === "week") return shiftWeek(7); cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1); render(); };
 $("todayBtn").onclick = () => { const n = new Date(); cursor = new Date(n.getFullYear(), n.getMonth(), 1); sel = ymd(n); render(); };
-$("vMonth").onclick = () => { view = "month"; render(); }; $("vList").onclick = () => { view = "list"; render(); };
+$("vMonth").onclick = () => { view = "month"; const d = parse(sel); cursor = new Date(d.getFullYear(), d.getMonth(), 1); render(); }; $("vWeek").onclick = () => { view = "week"; weekScrolled = ""; render(); }; $("vList").onclick = () => { view = "list"; render(); };
 $("search").addEventListener("input", (e) => { query = e.target.value; if (query) view = "list"; render(); });
 $("newBtn").onclick = $("fab").onclick = $("sideAdd").onclick = () => openEvent(null, sel);
 function openDay() { const d = parse(sel), list = eventsOn(d); $("dsTitle").textContent = d.toLocaleDateString(LOC(), { weekday: "long", day: "numeric", month: "long" }); $("dsHeb").textContent = hebLong(d); $("dsList").innerHTML = list.length ? list.map((e) => evHtml(e)).join("") : `<div class="empty">${T("noEv")}</div>`; $("daySheet").classList.remove("hidden"); }
 $("dsClose").onclick = () => $("daySheet").classList.add("hidden"); $("dsAdd").onclick = () => { $("daySheet").classList.add("hidden"); openEvent(null, sel); };
-addEventListener("keydown", (e) => { if (!started || e.target.matches("input, textarea, select")) return; const rtl = document.documentElement.dir === "rtl"; if (e.key === "ArrowLeft") $(rtl ? "next" : "prev").click(); if (e.key === "ArrowRight") $(rtl ? "prev" : "next").click(); if (e.key === "n") openEvent(null, sel); if (e.key === "t") $("todayBtn").click(); if (e.key === "Escape") document.querySelectorAll(".back").forEach((b) => b.classList.add("hidden")); });
+addEventListener("keydown", (e) => { if (!started || e.target.matches("input, textarea, select")) return; const rtl = document.documentElement.dir === "rtl"; if (e.key === "ArrowLeft") $(rtl ? "next" : "prev").click(); if (e.key === "ArrowRight") $(rtl ? "prev" : "next").click(); if (e.key === "n") openEvent(null, sel); if (e.key === "t") $("todayBtn").click(); if (e.key === "w") $("vWeek").click(); if (e.key === "m") $("vMonth").click(); if (e.key === "Escape") document.querySelectorAll(".back").forEach((b) => b.classList.add("hidden")); });
 document.querySelectorAll(".back").forEach((b) => b.addEventListener("click", (e) => { if (e.target === b) b.classList.add("hidden"); }));
 
 function colorPicker(boxId, get, set) { const box = $(boxId); box.innerHTML = COLORS.map((c) => `<button type="button" data-c="${c}" style="background:${c}"></button>`).join(""); const paint = () => [...box.children].forEach((b) => b.classList.toggle("on", b.dataset.c === get())); box.onclick = (e) => { const b = e.target.closest("button"); if (b) { set(b.dataset.c); paint(); } }; paint(); }
@@ -511,6 +589,7 @@ function applyLang() {
 }
 $("langBtn").onclick = () => { lang = lang === "he" ? "en" : "he"; try { localStorage.setItem("gh_lang", lang); } catch (e) {} applyLang(); render(); };
 
+setInterval(() => { if (view === "week" && started && !document.hidden) renderWeek(); }, 60000); // keeps the red "now" line moving
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyLang();
 </script>
