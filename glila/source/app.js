@@ -224,12 +224,14 @@ function drawSheet() {
   el.hidden = false; listed = []; let body = '', tabs = ''
   if (sheet.mode === 'set') body = `<label class="f">${L.israel}<select id="oil"><option value="1" ${opt.il ? 'selected' : ''}>${L.il}</option><option value="0" ${opt.il ? '' : 'selected'}>${L.ch}</option></select></label><label class="f">${L.cols}<small>${L.colsHow}</small><input id="on" type="number" inputmode="numeric" min="100" max="400" value="${opt.n}"></label><p>${L.about}</p>`
   else {
-    const tb = sheet.mode === 'at' ? ['par', 'pas'] : ['up', 'par', 'yt', 'pas']
+    const tb = sheet.mode === 'at' ? ['par', 'yt', 'pas'] : ['up', 'par', 'yt', 'pas']
     tabs = `<div class="tabs" role="tablist">${tb.map(k => `<button role="tab" data-tab="${k}" aria-selected="${k === sheet.tab}">${L[k]}</button>`).join('')}</div>`
     const list = a => a.map((x, i) => item(x, x.sub, i === a.length - 1)).join('')
+    // The sefer may be open at any part of a reading, so list each part by itself
+    const split = a => sheet.mode !== 'at' ? a : a.flatMap(x => { const M = x.parts.filter(p => p.main); return M.length < 2 ? [x] : M.map(p => ({ ...x, parts: [p], sub: label(p, 0, x.parts) })) })
     if (sheet.tab === 'up') body = '<h3></h3>' + list(upcoming())
     if (sheet.tab === 'par') for (let b = 1; b <= 5; b++) body += `<h3>${BOOK[opt.lang][b]}</h3><div class="grid">${R.par.filter(p => p.parts[0].r[0] === b).map(p => item(p)).join('')}</div>`
-    if (sheet.tab === 'yt') { const g = opt.il ? R.il : R.ch; for (const [k, h] of [['fast', L.fast], ['rc', L.rc], ['yt', L.yomtov], ['sp', L.sp]]) body += `<h3>${h}</h3>` + list(g[k]) }
+    if (sheet.tab === 'yt') { const g = opt.il ? R.il : R.ch; for (const [k, h] of [['fast', L.fast], ['rc', L.rc], ['yt', L.yomtov], ['sp', L.sp]]) body += `<h3>${h}</h3>` + list(split(g[k])) }
     if (sheet.tab === 'pas') {
       const [b, c, v] = sheet.pas, cs = [...new Set(T.verses.filter(x => x.b === b).map(x => x.c))], vs = T.verses.filter(x => x.b === b && x.c === c).map(x => x.v), o = (a, s, f) => a.map(x => `<option value="${x}" ${x === s ? 'selected' : ''}>${f(x)}</option>`).join(''), num = x => opt.lang === 'he' ? gem(x) : x
       body = `<div class="pas"><label>${L.sefer}<select data-pas="0">${o([1, 2, 3, 4, 5], b, x => BOOK[opt.lang][x])}</select></label><label>${L.perek}<select data-pas="1">${o(cs, c, num)}</select></label><label>${L.pasuk}<select data-pas="2">${o(vs, v, num)}</select></label></div><div class="words" lang="he">${esc(safe(spot([b, c, v]).words))}</div><button class="btn main" id="pgo" style="width:100%;margin-top:14px">${sheet.mode === 'at' ? L.goAt : L.go}</button>`
