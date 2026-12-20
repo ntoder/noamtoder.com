@@ -170,7 +170,7 @@ const K = 4
 
 export class Torah {
   constructor(raw) {
-    this.pages = raw.p.map(p => p.split('|')); this.v = raw.v
+    this.text = []; this.pages = raw.p.map(p => p.split('|').map(t => { this.text.push(t); return t.replace(/ /g, '') })); this.v = raw.v
     this.lines = []; let pos = 0; const parts = []
     this.pages.forEach((p, i) => p.forEach((t, j) => { this.lines.push({ pos, page: i + 1, line: j + 1 }); pos += t.length; parts.push(t) }))
     this.T = norm(parts.join('')); this.N = pos
@@ -188,7 +188,11 @@ export class Torah {
   lineAt(pos) { let a = 0, b = this.lines.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (this.lines[m].pos <= pos) a = m; else b = m - 1 } return this.lines[a] }
   // last verse that starts at or before this line
   verseAt(pos) { const ln = this.lineAt(pos), i = this.lines.indexOf(ln); let a = 0, b = this.verses.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (this.verses[m].n <= i) a = m; else b = m - 1 } return this.verses[a] }
-  verse(b, c, v) { const x = this.v[b + ':' + c + ':' + v]; if (!x) return null; const l = this.lines[x[0]]; return { b, c, v, pos: l.pos, page: l.page, line: l.line, words: x[1] } }
+  verse(b, c, v) { const x = this.v[b + ':' + c + ':' + v]; if (!x) return null; const l = this.lines[x[0]], w = this.text[x[0]].split(' ')
+    const first = w.slice(x[1]); let n = first.join('').length
+    // a full line of the sefer, counted from where the pasuk begins
+    for (let i = x[0] + 1; n < 28 && i < this.text.length; i++) for (const y of this.text[i].split(' ')) { if (n >= 28) break; first.push(y); n += y.length }
+    return { b, c, v, pos: l.pos, exact: l.pos + w.slice(0, x[1]).join('').length, page: l.page, line: l.line, words: first.join(' ') } }
 
   // Where could this string of letters (with mistakes) be? -> [{pos, s}]
   vote(s) {
