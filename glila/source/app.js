@@ -45,6 +45,8 @@ const spot = r => { const v = T.verse(...r); const i = T.T.indexOf(norm(v.words)
 const frac = pos => { const l = T.lineAt(pos), n = T.pages[l.page - 1].length; return l.page - 1 + (l.line - 0.5) / n }
 const PAR = R.par.map(p => ({ ...p, pos: spot(p.parts[0].r).exact }))
 const parshaAt = pos => PAR.filter(p => p.pos <= pos + 15).pop() || PAR[0]
+// last pasuk that has begun by this letter (two can start on one line)
+const pasukAt = pos => { let i = T.verses.indexOf(T.verseAt(pos)); while (i > 0 && spot([T.verses[i].b, T.verses[i].c, T.verses[i].v]).exact > pos) i--; return T.verses[i] }
 const label = (p, i, ps) => { const M = ps.filter(x => x.main); if (p.k === 'M') return t().maf; if (p.main) return M.filter(x => x.k !== 'M').length > 1 ? t().part(M.indexOf(p) + 1) : t().begin; return t().al[+p.k] || '' }
 
 /* ---------- screen ---------- */
@@ -61,7 +63,7 @@ function render() {
   if (state === 'work') h = `<div class="ans"><div class="at" id="step">${esc(shot.step)}</div><div class="bar"><i style="width:${shot.prog}%"></i></div></div>`
   else if (state === 'none' || state === 'err' || state === 'rerr') h = `<div class="ans bad"><div class="dir">${L[state]}</div><div class="how">${L[state + 'How']}</div></div>`
   else if (at !== null) {
-    const g = gap(v.exact), par = parshaAt(at), vs = T.verseAt(at)
+    const g = gap(v.exact), par = parshaAt(at), vs = pasukAt(at)
     const nowTxt = L.atNow(`${name(par)}, ${ref([vs.b, vs.c, vs.v])}`)
     if (g.here) h = `<div class="ans here"><div class="dir">${L.here}</div><div class="how">${g.mark ? L.hereHow : L.hereAbout}</div><div class="at">${esc(nowTxt)}</div>${next()}</div>`
     else h = `<div class="ans"><div class="dir">${g.d > 0 ? L.fwd(g.txt) : L.back(g.txt)}</div><div class="how">${g.d > 0 ? L.howF : L.howB}</div><div class="at">${esc(nowTxt)}</div>${found && !found.sure ? `<div class="note">${L.maybe}</div>` : ''}</div>`
