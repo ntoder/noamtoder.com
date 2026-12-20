@@ -41,7 +41,7 @@ const name = x => opt.lang === 'he' ? bare(x.he) : x.en
 const safe = s => s.replace(/(^|\s)([ובלכמשה]*)יהוה/g, '$1$2ה׳').replace(/אלה(?=[יךכםנ])/g, 'אלק')
 
 /* ---------- places ---------- */
-const spot = r => { const v = T.verse(...r); const i = T.T.indexOf(norm(v.words), v.pos); v.exact = i >= 0 && i - v.pos < 120 ? i : v.pos; return v }
+const spot = r => T.verse(...r)
 const frac = pos => { const l = T.lineAt(pos), n = T.pages[l.page - 1].length; return l.page - 1 + (l.line - 0.5) / n }
 const PAR = R.par.map(p => ({ ...p, pos: spot(p.parts[0].r).exact }))
 const parshaAt = pos => PAR.filter(p => p.pos <= pos + 15).pop() || PAR[0]
@@ -50,6 +50,9 @@ const pasukAt = pos => { let i = T.verses.indexOf(T.verseAt(pos)); while (i > 0 
 const label = (p, i, ps) => { const M = ps.filter(x => x.main); if (p.k === 'M') return t().maf; if (p.main) return M.filter(x => x.k !== 'M').length > 1 ? t().part(M.indexOf(p) + 1) : t().begin; return t().al[+p.k] || '' }
 
 /* ---------- screen ---------- */
+// shrink the line of ksav until it fits on one line
+const fitWords = () => document.querySelectorAll('.words').forEach(e => { e.style.fontSize = ''; const i = e.firstChild, room = e.clientWidth - 16; if (i && i.offsetWidth > room) e.style.fontSize = Math.max(12, parseFloat(getComputedStyle(e).fontSize) * room / i.offsetWidth) + 'px' })
+addEventListener('resize', fitWords); document.fonts && document.fonts.load('27px Stam', 'א').then(fitWords, () => {})
 function render() {
   const L = t(); document.documentElement.lang = opt.lang; document.documentElement.dir = opt.lang === 'he' ? 'rtl' : 'ltr'
   $('title').textContent = L.app; $('lang').textContent = L.other; $('set').textContent = L.set
@@ -57,7 +60,8 @@ function render() {
   const p = target.parts[target.i], v = spot(p.r), many = target.parts.length > 1
   let chips = ''
   if (many) { const show = target.all ? target.parts : target.parts.filter(x => x.main || x === p || x.k === 'M'); chips = show.length > 1 || !target.all ? `<div class="chips">${show.map(x => { const i = target.parts.indexOf(x); return `<button class="chip" data-part="${i}" aria-pressed="${i === target.i}">${esc(label(x, i, target.parts))}</button>` }).join('')}${show.length < target.parts.length ? `<button class="chip" data-all="1">${opt.lang === 'he' ? 'עליות…' : 'Aliyot…'}</button>` : ''}</div>` : '' }
-  $('target').innerHTML = `<div class="trow"><div><div class="tref">${L.to}</div><div class="tname">${esc(name(target))}</div><div class="tref">${name(target) === ref(p.r) ? '' : esc(ref(p.r)) + ' · '}${esc(L.amudLine(Math.max(1, Math.round((v.page - 0.5) * opt.n / 245 + 0.5)), v.line))}</div></div><button class="btn" id="change">${L.change}</button></div><div class="words" lang="he">${esc(safe(v.words))}</div>${chips}`
+  $('target').innerHTML = `<div class="trow"><div><div class="tref">${L.to}</div><div class="tname">${esc(name(target))}</div><div class="tref">${name(target) === ref(p.r) ? '' : esc(ref(p.r)) + ' · '}${esc(L.amudLine(Math.max(1, Math.round((v.page - 0.5) * opt.n / 245 + 0.5)), v.line))}</div></div><button class="btn" id="change">${L.change}</button></div><div class="words" lang="he"><span>${esc(safe(v.words))}</span></div>${chips}`
+  fitWords()
   // answer
   const A = $('answer'); let h = ''
   if (state === 'work') h = `<div class="ans"><div class="at" id="step">${esc(shot.step)}</div><div class="bar"><i style="width:${shot.prog}%"></i></div></div>`
@@ -236,11 +240,11 @@ function drawSheet() {
     if (sheet.tab === 'yt') { const g = opt.il ? R.il : R.ch; for (const [k, h] of [['fast', L.fast], ['rc', L.rc], ['yt', L.yomtov], ['sp', L.sp]]) body += `<h3>${h}</h3>` + list(split(g[k])) }
     if (sheet.tab === 'pas') {
       const [b, c, v] = sheet.pas, cs = [...new Set(T.verses.filter(x => x.b === b).map(x => x.c))], vs = T.verses.filter(x => x.b === b && x.c === c).map(x => x.v), o = (a, s, f) => a.map(x => `<option value="${x}" ${x === s ? 'selected' : ''}>${f(x)}</option>`).join(''), num = x => opt.lang === 'he' ? gem(x) : x
-      body = `<div class="pas"><label>${L.sefer}<select data-pas="0">${o([1, 2, 3, 4, 5], b, x => BOOK[opt.lang][x])}</select></label><label>${L.perek}<select data-pas="1">${o(cs, c, num)}</select></label><label>${L.pasuk}<select data-pas="2">${o(vs, v, num)}</select></label></div><div class="words" lang="he">${esc(safe(spot([b, c, v]).words))}</div><button class="btn main" id="pgo" style="width:100%;margin-top:14px">${sheet.mode === 'at' ? L.goAt : L.go}</button>`
+      body = `<div class="pas"><label>${L.sefer}<select data-pas="0">${o([1, 2, 3, 4, 5], b, x => BOOK[opt.lang][x])}</select></label><label>${L.perek}<select data-pas="1">${o(cs, c, num)}</select></label><label>${L.pasuk}<select data-pas="2">${o(vs, v, num)}</select></label></div><div class="words" lang="he"><span>${esc(safe(spot([b, c, v]).words))}</span></div><button class="btn main" id="pgo" style="width:100%;margin-top:14px">${sheet.mode === 'at' ? L.goAt : L.go}</button>`
     }
   }
   const same = el.dataset.k === sheet.mode + sheet.tab, y = same ? el.querySelector('.sbody')?.scrollTop : 0; el.dataset.k = sheet.mode + sheet.tab
-  el.innerHTML = `<div class="shead"><h2>${sheet.mode === 'set' ? L.set : sheet.mode === 'at' ? L.pickAt : L.pick}</h2><button class="plain" id="sclose">${L.close}</button></div>${tabs}<div class="sbody">${body}</div>`; el.querySelector('.sbody').scrollTop = y || 0
+  el.innerHTML = `<div class="shead"><h2>${sheet.mode === 'set' ? L.set : sheet.mode === 'at' ? L.pickAt : L.pick}</h2><button class="plain" id="sclose">${L.close}</button></div>${tabs}<div class="sbody">${body}</div>`; el.querySelector('.sbody').scrollTop = y || 0; fitWords()
 }
 const closeSheet = () => { if (sheet) history.back() }
 addEventListener('popstate', () => { if (sheet) { sheet = null; drawSheet(); render() } })
