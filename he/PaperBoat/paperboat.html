@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="נווטו סירת נייר קטנה במורד נחל מתפתל. התחמקו מסלעים ומבולי עץ צפים, רכבו על חיצי המים המהירים, ואספו כוכבים בדרך.">
+    <title>סירת נייר · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/PaperBoat/paperboat"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PaperBoat/paperboat"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PaperBoat/paperboat"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PaperBoat/paperboat">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">סירת נייר</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="380" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>סירת נייר</h2>
+                <p id="startText">סירת הנייר שלכם צפה במורד נחל שמתפתל ימינה ושמאלה. נווטו כדי להישאר במים: פגיעה בגדה, בסלע אפור או בבול עץ צף עולה אחד משלושת הלבבות. כוכבים שווים 25 נקודות, וחצים לבנים מסמנים מים מהירים ששווים בונוס. הזרם מושך בעדינות לאמצע הנחל, והנחל נעשה צר ומהיר יותר ככל שמתקדמים.</p>
+                <button class="btn" id="startBtn">⛵ הפלגה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>הסירה נטרפה!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ הפלגה חוזרת</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">החזיקו והחליקו לכיוון שאליו רוצים להגיע, או השתמשו ב-← → / A D.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Paper Boat: steer a little paper boat down a winding stream. Dodge rocks and logs, ride the fast water, and collect the floating stars.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "paperboatBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const BY = H - 140;
+        let state = "ready", boat = { x: W / 2, vx: 0, tilt: 0 }, dist = 0, speed = 0, obs = [], stars = 0, score = 0, t = 0, ptrX = null, keys = {}, hp = 3, inv = 0, ripples = [], nextObs = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const bank = (y) => { const d = dist + (BY - y); return { c: W / 2 + Math.sin(d / 260) * 70 + Math.sin(d / 97) * 25, w: 150 - Math.min(50, dist / 400) + Math.sin(d / 150) * 20 }; };
+        function start() { boat = { x: W / 2, vx: 0, tilt: 0 }; dist = 0; speed = 150; obs = []; stars = 0; score = 0; hp = 3; inv = 0; ripples = []; nextObs = 200; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; beep(130, 0.6, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Distance", "מרחק")}: ${Math.floor(dist / 10)} m<br>⭐ ${stars}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 600); }
+        function hurt() { if (inv > 0) return; hp--; inv = 1.5; beep(150, 0.3, "sawtooth", 0.05); if (hp <= 0) end(); }
+        function update(dt) {
+            ripples.forEach((r) => (r.t -= dt)); ripples = ripples.filter((r) => r.t > 0); if (state !== "play") return; inv = Math.max(0, inv - dt);
+            speed = 150 + Math.min(170, dist / 60); dist += speed * dt;
+            let ax = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0); if (ptrX !== null) ax = Math.max(-1, Math.min(1, (ptrX - boat.x) / 40));
+            const b = bank(BY), flow = (b.c - boat.x) * 0.6; boat.vx += (ax * 900 + flow - boat.vx * 3) * dt; boat.x += boat.vx * dt; boat.tilt = boat.vx / 400;
+            if (Math.abs(boat.x - b.c) > b.w / 2 - 12) { boat.x = b.c + Math.sign(boat.x - b.c) * (b.w / 2 - 12); boat.vx *= -0.4; hurt(); }
+            if (dist > nextObs) { nextObs = dist + 110 + Math.random() * 120 - Math.min(60, dist / 200); const bb = bank(-40), r = Math.random(); const kind = r < 0.35 ? "star" : r < 0.7 ? "rock" : r < 0.88 ? "log" : "fast"; obs.push({ y: -40, x: bb.c + (Math.random() - 0.5) * (bb.w - 50), kind, w: kind === "log" ? 60 + Math.random() * 30 : kind === "rock" ? 16 + Math.random() * 10 : 18 }); }
+            for (const o of obs) { o.y += speed * dt; if (o.done) continue; const dx = Math.abs(o.x - boat.x), dy = Math.abs(o.y - BY); if (o.kind === "star" && dx < 24 && dy < 24) { o.done = true; stars++; score += 25; tune([988, 1319], 0.04, "triangle", 0.05); } else if (o.kind === "rock" && dx < o.w + 10 && dy < o.w + 6) { o.done = true; hurt(); } else if (o.kind === "log" && dx < o.w / 2 + 10 && dy < 14) { o.done = true; hurt(); } else if (o.kind === "fast" && dx < 30 && dy < 30) { o.done = true; score += 15; beep(600, 0.1, "sine", 0.04); } }
+            obs = obs.filter((o) => o.y < H + 60 && !(o.done && (o.kind === "star" || o.kind === "fast")));
+            score = Math.max(score, Math.floor(dist / 10) + stars * 25); Kit.stat("score", score);
+            if (Math.random() < dt * 8) ripples.push({ x: boat.x + (Math.random() - 0.5) * 20, y: BY + 20, t: 0.8 });
+        }
+        function draw() {
+            ctx.fillStyle = "#5c9a3e"; ctx.fillRect(0, 0, W, H);
+            for (let y = -10; y < H + 10; y += 8) { const b = bank(y); ctx.fillStyle = "#c9b27a"; ctx.fillRect(b.c - b.w / 2 - 8, y, b.w + 16, 9); ctx.fillStyle = "#2f7fbf"; ctx.fillRect(b.c - b.w / 2, y, b.w, 9); ctx.fillStyle = "rgba(255,255,255,.12)"; if ((Math.floor((y + dist) / 8) % 7) === 0) ctx.fillRect(b.c - b.w / 4 + Math.sin((y + dist) / 30) * 20, y, 20, 2); }
+            for (let k = 0; k < 14; k++) { const yy = ((k * 97 + dist * 1) % (H + 80)) - 40, side = k % 2 ? 1 : -1, b = bank(yy); ctx.fillStyle = "#3d7a2a"; ctx.beginPath(); ctx.arc(b.c + side * (b.w / 2 + 40 + (k * 13) % 30), yy, 16, 0, 7); ctx.fill(); }
+            ripples.forEach((r) => { ctx.strokeStyle = `rgba(255,255,255,${r.t * 0.4})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(r.x, r.y + (0.8 - r.t) * speed * 0.6, (0.8 - r.t) * 14, 0, Math.PI); ctx.stroke(); });
+            for (const o of obs) { if (o.done && o.kind !== "rock" && o.kind !== "log") continue; ctx.globalAlpha = o.done ? 0.4 : 1;
+                if (o.kind === "rock") { ctx.fillStyle = "#7d7d86"; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.w, o.w * 0.8, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#9a9aa4"; ctx.beginPath(); ctx.arc(o.x - o.w * 0.3, o.y - o.w * 0.3, o.w * 0.35, 0, 7); ctx.fill(); }
+                if (o.kind === "log") { ctx.fillStyle = "#7a5230"; Kit.rr(ctx, o.x - o.w / 2, o.y - 9, o.w, 18, 9); ctx.fill(); ctx.fillStyle = "#a57a4a"; ctx.beginPath(); ctx.ellipse(o.x + o.w / 2 - 6, o.y, 5, 8, 0, 0, 7); ctx.fill(); }
+                if (o.kind === "star") Kit.text(ctx, "⭐", o.x, o.y, 22);
+                if (o.kind === "fast") { ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 3; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(o.x - 12, o.y - 10 + k * 10); ctx.lineTo(o.x, o.y - 2 + k * 10); ctx.lineTo(o.x + 12, o.y - 10 + k * 10); ctx.stroke(); } }
+                ctx.globalAlpha = 1; }
+            if (!(inv > 0 && Math.floor(t * 12) % 2)) { ctx.save(); ctx.translate(boat.x, BY); ctx.rotate(boat.tilt * 0.5); ctx.fillStyle = "#f4f1e8"; ctx.beginPath(); ctx.moveTo(-16, 4); ctx.lineTo(16, 4); ctx.lineTo(11, 16); ctx.lineTo(-11, 16); ctx.closePath(); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(12, 4); ctx.lineTo(-12, 4); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "#c9c4b4"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(0, 4); ctx.stroke(); ctx.restore(); }
+            Kit.text(ctx, `${Math.floor(dist / 10)} m`, 14, 22, 17, "#fff", "left"); Kit.text(ctx, `⭐ ${stars}  ${"❤️".repeat(Math.max(0, hp))}`, W - 14, 22, 15, "#fff", "right");
+        }
+        cv.addEventListener("pointerdown", (e) => { ptrX = Kit.point(cv, e).x; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => { if (ptrX !== null) ptrX = Kit.point(cv, e).x; }); addEventListener("pointerup", () => (ptrX = null));
+        addEventListener("keydown", (e) => { keys[e.key] = true; if (e.key.startsWith("Arrow")) e.preventDefault(); }); addEventListener("keyup", (e) => (keys[e.key] = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.pb = { get s() { return { state, score, hp, stars }; }, ai() { if (state !== "play") return; const b = bank(BY); let x = b.c; const near = obs.filter((o) => !o.done && o.y < BY + 10 && o.y > BY - 170).sort((a, c) => c.y - a.y); for (const o of near) { if (o.kind === "star" || o.kind === "fast") { x = o.x; break; } const r = o.kind === "log" ? o.w / 2 + 26 : o.w + 26; if (Math.abs(x - o.x) < r) x = o.x + (o.x > b.c ? -r : r); break; } ptrX = Math.max(b.c - b.w / 2 + 20, Math.min(b.c + b.w / 2 - 20, x)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על סירת נייר</h2><p>אנשים מקפלים סירות נייר כבר מאות שנים, כנראה כמעט מאז שנייר נעשה זול מספיק כדי לשחק בו. סירת נייר צפה כי היא דוחקת הצידה מים במשקל שלה, אותה סיבה שספינות פלדה ענקיות צפות. בסוף הנייר סופג מים ונעשה כבד יותר, כך שסירות נייר אמיתיות מחזיקות רק זמן קצר; לזו יש יותר מזל.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה והחלקה</td><td>ניווט</td></tr><tr><td>← → / A D</td><td>מקלדת</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>תנועות קטנות הכי טובות; הזרם עוזר להישאר באמצע.</li><li>בולי עץ רחבים, אז התחילו לעקוף אותם מוקדם.</li><li>כוכבים ליד הגדה מפתים, אבל פגיעה בגדה עולה לב.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Paper Boat</h3><p>Watch where the stream bends next and drift that way before you get there.</p><p>When a rock and a star are close together, skip the star. A heart is worth more than 25 points.</p><p>After a crash you blink for a moment and can't be hurt again, so use that time to get back to the middle.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/SailRace/sailrace">מרוץ מפרשיות</a><a href="/he/Rowing/rowing">חתירה</a><a href="/he/PaperPlane/paperplane">מטוס נייר</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

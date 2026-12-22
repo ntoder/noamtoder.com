@@ -1,0 +1,140 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="גלגלו כדור שלג במורד ההר ותראו אותו גדל. נפצו דגלים, שיחים, אנשי שלג ואפילו בקתות כשתהיו גדולים מספיק, אבל התנגשות במשהו גדול יותר תכווץ אתכם!">
+    <title>כדור שלג מתגלגל · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SnowballRoll/snowballroll"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SnowballRoll/snowballroll"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SnowballRoll/snowballroll"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SnowballRoll/snowballroll">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">כדור שלג מתגלגל</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="380" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>כדור שלג מתגלגל</h2>
+                <p id="startText">כדור השלג מתגלגל במדרון לבד וגדל לאט כשהוא אוסף שלג. נווטו ימינה ושמאלה. אפשר לנפץ ישר דרך כל דבר שקטן מכדור השלג, וזה נותן נקודות בונוס ומגדיל אתכם קצת. ערימות שלג לבנות מגדילות מהר יותר. אבל פגיעה במשהו גדול מכם מעיפה חתיכות ומקטינה אתכם; אם כדור השלג נעשה קטן מדי, הוא מתפרק. ככל שאתם גדולים יותר, אתם מתגלגלים מהר יותר.</p>
+                <button class="btn" id="startBtn">⛄ גלגול</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>ספלאט!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ עוד גלגול</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">החזיקו והחליקו, או השתמשו ב-← → / A D. הגודל הנוכחי מופיע למעלה מימין.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Snowball Roll: roll a snowball down the mountain. It grows as it rolls. Smash anything smaller than you, and steer around anything bigger!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "snowballrollBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const BY = H * 0.32, KINDS = [{ k: "flag", s: 10 }, { k: "bush", s: 16 }, { k: "snowman", s: 22 }, { k: "tree", s: 30 }, { k: "rock", s: 38 }, { k: "cabin", s: 52 }];
+        let smashBonus = 0, state = "ready", ball = { x: W / 2, r: 14, vx: 0, spin: 0 }, objs = [], dist = 0, speed = 0, score = 0, smashed = 0, t = 0, ptrX = null, keys = {}, bits = [], track = [], nextObj = 0, shake = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function start() { ball = { x: W / 2, r: 18, vx: 0, spin: 0 }; objs = []; bits = []; track = []; dist = 0; speed = 160; score = 0; smashBonus = 0; smashed = 0; nextObj = 60; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; beep(120, 0.6, "sawtooth", 0.05); for (let k = 0; k < 30; k++) bits.push({ x: ball.x, y: BY, vx: (Math.random() - 0.5) * 300, vy: (Math.random() - 0.5) * 300, t: 1, c: "#fff" }); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Distance", "מרחק")}: ${Math.floor(dist / 10)} m<br>${TT("Smashed", "נופצו")}: ${smashed}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 700); }
+        function spawn() { const big = Math.min(KINDS.length - 1, 1 + Math.floor(ball.r / 9)); const i = Math.max(0, Math.min(KINDS.length - 1, big - 2 + ((Math.random() * 3) | 0))), K = KINDS[i]; if (Math.random() < 0.25) objs.push({ x: 20 + Math.random() * (W - 40), y: H + 40, k: "pile", s: 12 }); objs.push({ x: 20 + Math.random() * (W - 40), y: H + 40, k: K.k, s: K.s }); }
+        function update(dt) {
+            bits.forEach((b) => { b.x += b.vx * dt; b.y += b.vy * dt; b.vy -= 0 * dt; b.t -= dt; }); bits = bits.filter((b) => b.t > 0); shake = Math.max(0, shake - dt);
+            if (state !== "play") return;
+            speed = 160 + Math.min(220, ball.r * 3 + dist / 150); dist += speed * dt; ball.r = Math.min(70, ball.r + dt * 0.55); ball.spin += speed * dt / ball.r;
+            let ax = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0); if (ptrX !== null) ax = Math.max(-1, Math.min(1, (ptrX - ball.x) / 50));
+            ball.vx += (ax * 1100 - ball.vx * 3.5) * dt; ball.x = Math.max(ball.r, Math.min(W - ball.r, ball.x + ball.vx * dt));
+            if (dist > nextObj) { nextObj = dist + 70 + Math.random() * 90; spawn(); }
+            for (const o of objs) { o.y -= speed * dt; if (o.hit) continue; const d = Math.hypot(o.x - ball.x, o.y - BY); if (d < ball.r + o.s * 0.6) { o.hit = true;
+                if (o.k === "pile") { ball.r = Math.min(70, ball.r + 3); beep(500, 0.05, "sine", 0.04); continue; }
+                if (ball.r > o.s) { smashed++; smashBonus += o.s * 2; ball.r = Math.min(70, ball.r + o.s * 0.08); shake = 0.15; beep(200 + o.s * 4, 0.08, "square", 0.04); for (let k = 0; k < 10; k++) bits.push({ x: o.x, y: o.y, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 200, t: 0.6, c: o.k === "tree" || o.k === "bush" ? "#2e7d32" : o.k === "rock" ? "#888" : o.k === "cabin" ? "#8d5a2b" : "#fff" }); }
+                else { ball.r -= Math.max(3, o.s * 0.2); shake = 0.3; beep(120, 0.2, "sawtooth", 0.05); for (let k = 0; k < 8; k++) bits.push({ x: ball.x, y: BY, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, t: 0.5, c: "#fff" }); if (ball.r < 8) return end(); } } }
+            objs = objs.filter((o) => o.y > -80 && !(o.hit && (o.k === "pile" || ball.r > o.s)));
+            if (Math.floor(t * 60) % 3 === 0) track.push({ x: ball.x, y: BY, r: ball.r }); track.forEach((p) => (p.y -= speed * dt)); track = track.filter((p) => p.y > -60);
+            score = Math.floor(dist / 10) + smashBonus; Kit.stat("score", score);
+        }
+        function obj(o) { const x = o.x, y = o.y, s = o.s; ctx.globalAlpha = o.hit ? 0.5 : 1;
+            if (o.k === "pile") { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(x, y, 16, 9, 0, 0, 7); ctx.fill(); ctx.strokeStyle = "#cfe3f5"; ctx.stroke(); }
+            else if (o.k === "flag") { ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 24); ctx.stroke(); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.moveTo(x, y - 24); ctx.lineTo(x + 14, y - 19); ctx.lineTo(x, y - 14); ctx.fill(); }
+            else if (o.k === "bush") { ctx.fillStyle = "#3a8a3e"; ctx.beginPath(); ctx.arc(x - 6, y, 9, 0, 7); ctx.arc(x + 6, y, 9, 0, 7); ctx.arc(x, y - 6, 9, 0, 7); ctx.fill(); }
+            else if (o.k === "snowman") { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#b8cde0"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 13, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y - 19, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#ff8c42"; ctx.beginPath(); ctx.moveTo(x, y - 19); ctx.lineTo(x + 9, y - 18); ctx.lineTo(x, y - 17); ctx.fill(); }
+            else if (o.k === "tree") { ctx.fillStyle = "#6b4226"; ctx.fillRect(x - 4, y - 6, 8, 12); ctx.fillStyle = "#1f6b3a"; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(x, y - 54 + k * 14); ctx.lineTo(x + 22 - k * 3, y - 18 + k * 8 - 8); ctx.lineTo(x - 22 + k * 3, y - 18 + k * 8 - 8); ctx.fill(); } ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(x, y - 54); ctx.lineTo(x + 7, y - 44); ctx.lineTo(x - 7, y - 44); ctx.fill(); }
+            else if (o.k === "rock") { ctx.fillStyle = "#7c7f88"; ctx.beginPath(); ctx.ellipse(x, y - 8, 30, 22, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(x - 4, y - 24, 18, 7, 0, 0, 7); ctx.fill(); }
+            else if (o.k === "cabin") { ctx.fillStyle = "#8d5a2b"; ctx.fillRect(x - 38, y - 36, 76, 44); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(x - 46, y - 34); ctx.lineTo(x, y - 66); ctx.lineTo(x + 46, y - 34); ctx.fill(); ctx.fillStyle = "#ffd166"; ctx.fillRect(x - 10, y - 24, 20, 16); }
+            ctx.globalAlpha = 1; }
+        function draw() {
+            ctx.save(); if (shake) ctx.translate((Math.random() - 0.5) * 10 * shake, (Math.random() - 0.5) * 10 * shake);
+            ctx.fillStyle = "#eaf3fb"; ctx.fillRect(-10, -10, W + 20, H + 20); ctx.fillStyle = "#dbe8f4"; for (let k = 0; k < 18; k++) { const y = ((k * 73 - dist) % (H + 40) + H + 40) % (H + 40) - 20; ctx.fillRect((k * 131) % W, y, 30, 3); }
+            track.forEach((p) => { ctx.fillStyle = "rgba(170,195,225,.18)"; ctx.fillRect(p.x - p.r * 0.7, p.y, 3, 3); ctx.fillRect(p.x + p.r * 0.7 - 3, p.y, 3, 3); });
+            objs.filter((o) => o.y < BY).forEach(obj);
+            ctx.fillStyle = "rgba(120,150,190,.3)"; ctx.beginPath(); ctx.ellipse(ball.x + 4, BY + ball.r * 0.8, ball.r, ball.r * 0.35, 0, 0, 7); ctx.fill();
+            if (state !== "over") { const g = ctx.createRadialGradient(ball.x - ball.r * 0.3, BY - ball.r * 0.3, ball.r * 0.1, ball.x, BY, ball.r); g.addColorStop(0, "#fff"); g.addColorStop(1, "#c9dcef"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ball.x, BY, ball.r, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(150,175,205,.5)"; for (let k = 0; k < 5; k++) { const a = ball.spin + k * 1.3, rr = ball.r * (0.3 + (k % 3) * 0.2); ctx.beginPath(); ctx.arc(ball.x + Math.sin(k * 2.1) * rr * 0.8, BY + Math.cos(a) * rr, ball.r * 0.08, 0, 7); ctx.fill(); } }
+            objs.filter((o) => o.y >= BY).forEach(obj);
+            bits.forEach((b) => { ctx.globalAlpha = Math.min(1, b.t * 2); ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, 4, 4); ctx.globalAlpha = 1; });
+            ctx.restore();
+            Kit.text(ctx, `${Math.floor(dist / 10)} m`, 14, 22, 17, "#2a4a6a", "left"); Kit.text(ctx, `${TT("Size", "גודל")} ${Math.round(ball.r)}`, W - 14, 22, 15, "#2a4a6a", "right");
+            if (state === "play" && dist < 1500) Kit.text(ctx, TT("Smash things smaller than you!", "נפצו דברים קטנים מכם!"), W / 2, H - 16, 14, "#4a6a8a");
+        }
+        cv.addEventListener("pointerdown", (e) => { ptrX = Kit.point(cv, e).x; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => { if (ptrX !== null) ptrX = Kit.point(cv, e).x; }); addEventListener("pointerup", () => (ptrX = null));
+        addEventListener("keydown", (e) => { keys[e.key] = true; if (e.key.startsWith("Arrow")) e.preventDefault(); }); addEventListener("keyup", (e) => (keys[e.key] = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.sb = { get s() { return { state, score, smashed, r: Math.round(ball.r) }; }, ai() { if (state !== "play") return; const bad = objs.filter((o) => !o.hit && o.k !== "pile" && o.s >= ball.r && o.y > BY - 10 && o.y < BY + 220).sort((a, b) => a.y - b.y)[0]; const good = objs.filter((o) => !o.hit && (o.k === "pile" || o.s < ball.r) && o.y > BY && o.y < BY + 200).sort((a, b) => a.y - b.y)[0]; let x = good ? good.x : W / 2; if (bad && Math.abs(x - bad.x) < ball.r + bad.s) x = bad.x + (bad.x > W / 2 ? -1 : 1) * (ball.r + bad.s + 20); ptrX = Math.max(10, Math.min(W - 10, x)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על כדור שלג מתגלגל</h2><p>כדורי שלג באמת גדלים כשהם מתגלגלים, כי שלג טרי נדבק לחוץ. שטח הפנים של כדור גדל מהר יותר מהרוחב שלו, כך שכל סיבוב אוסף יותר שלג מהקודם. זו גם הסיבה שכדורי שלג אמיתיים שמתגלגלים במורד יכולים להפוך למפולות קטנות, והסיבה שכדור השלג במשחק מאיץ כשהוא גדל.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה והחלקה</td><td>ניווט</td></tr><tr><td>← → / A D</td><td>מקלדת</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>השוו גדלים: אם מכשול נראה גדול מכדור השלג, עקפו אותו.</li><li>ערימות שלג הן הדרך המהירה לגדול, אז תפסו אותן מוקדם.</li><li>בקתות ענקיות. נפצו אותן רק כשהגודל שלכם מעל 52.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Snowball Roll</h3><p>Early on, go for flags, bushes and snow piles. Avoid trees and rocks until you're bigger.</p><p>Size thresholds: bushes 16, snowmen 22, trees 30, rocks 38, cabins 52. You need to be bigger than the number to smash through.</p><p>As you get bigger, you roll faster, so start steering earlier.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/SkiSlope/skislope">מדרון סקי</a><a href="/he/SnowPlow/snowplow">מפלסת שלג</a><a href="/he/SnowballDuel/snowballduel">קרב כדורי שלג</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

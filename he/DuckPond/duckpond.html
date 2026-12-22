@@ -1,0 +1,135 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="גשו לדוכן הקליעה ביריד! פוצצו את הברווזים והמטרות ששטים בשלושה נתיבי מים לפני שהשעון נגמר, אבל אל תפגעו בינשופים.">
+    <title>בריכת הברווזים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/DuckPond/duckpond"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DuckPond/duckpond"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DuckPond/duckpond"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DuckPond/duckpond">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">בריכת הברווזים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>בריכת הברווזים</h2>
+                <p id="startText">ברווזים, מטרות וינשופים שטים בשלושה נתיבי מים, כל אחד מהיר יותר מזה שמעליו. לחצו או הקישו כדי לפוצץ אותם. ברווזים בנתיבים מהירים שווים יותר, מטרות שוות 20, וברווזי זהב שווים 50 ועוד שתי שניות. פגיעה בינשוף עולה 30 נקודות ו-3 שניות. פגעו בכמה ברצף בלי להחטיא כדי לבנות מכפיל רצף עד ×4. יש לכם 45 שניות, והנתיבים מאיצים לאט.</p>
+                <button class="btn" id="startBtn">🦆 משחק</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>הזמן נגמר!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">כוונו עם העכבר או הקישו ישירות על ברווז. כל החטאה מאפסת את הרצף.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Duck Pond: a fairground shooting gallery. Rows of ducks and targets glide past; click to pop them before the time runs out. Don't hit the owls!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "duckpondBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ROWS = [{ y: 150, dir: 1, sp: 70 }, { y: 250, dir: -1, sp: 95 }, { y: 350, dir: 1, sp: 125 }];
+        let state = "ready", items = [], score = 0, time = 0, t = 0, shots = 0, hits = 0, aim = { x: W / 2, y: H / 2 }, fx = [], combo = 0, spawnT = [];
+        Kit.stat("best", Kit.best(BEST));
+        function mkItem(r) { const row = ROWS[r], x = row.dir > 0 ? -40 : W + 40, k = Math.random(); return { r, x, kind: k < 0.12 ? "owl" : k < 0.25 ? "gold" : k < 0.5 ? "target" : "duck", bob: Math.random() * 7, down: 0 }; }
+        function start() { items = []; fx = []; score = 0; time = 45; shots = 0; hits = 0; combo = 0; spawnT = [0, 0.5, 1]; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; tune([784, 659, 523], 0.12, "triangle", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); const acc = shots ? Math.round((hits / shots) * 100) : 0; $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${score}<br>${TT("Accuracy", "דיוק")}: ${acc}%`; setTimeout(() => Kit.show("over"), 300); }
+        function shoot(x, y) {
+            if (state !== "play") return; shots++; aim = { x, y }; beep(160, 0.06, "square", 0.05); let hit = null;
+            for (const it of items) { if (it.down) continue; const iy = ROWS[it.r].y + Math.sin(it.bob) * 4, r = it.kind === "target" ? 22 : 24; if (Math.hypot(x - it.x, y - (iy - 20)) < r) { hit = it; break; } }
+            if (!hit) { combo = 0; fx.push({ x, y, t: 0.3, s: "·" }); return; }
+            hit.down = 0.001; hits++;
+            if (hit.kind === "owl") { score = Math.max(0, score - 30); combo = 0; time = Math.max(0, time - 3); fx.push({ x: hit.x, y: ROWS[hit.r].y - 50, t: 0.9, s: TT("-30  -3s", "-30  -3ש׳"), c: "#ff7a8a" }); beep(120, 0.3, "sawtooth", 0.05); }
+            else { combo++; const base = hit.kind === "gold" ? 50 : hit.kind === "target" ? 20 : 10 + hit.r * 5, pts = base * Math.min(4, 1 + Math.floor(combo / 4)); score += pts; if (hit.kind === "gold") time += 2; fx.push({ x: hit.x, y: ROWS[hit.r].y - 50, t: 0.8, s: `+${pts}${hit.kind === "gold" ? TT(" +2s", " +2ש׳") : ""}`, c: hit.kind === "gold" ? "#ffd166" : "#fff" }); beep(700 + hit.r * 120, 0.06, "triangle", 0.05); }
+            Kit.stat("score", score);
+        }
+        function update(dt) {
+            fx.forEach((f) => (f.t -= dt)); fx = fx.filter((f) => f.t > 0); if (state !== "play") return;
+            time -= dt; if (time <= 0) { time = 0; return end(); }
+            ROWS.forEach((row, r) => { spawnT[r] -= dt; if (spawnT[r] <= 0) { items.push(mkItem(r)); spawnT[r] = (0.9 + Math.random() * 0.9) * (90 / row.sp); } });
+            for (const it of items) { const row = ROWS[it.r]; it.x += row.dir * row.sp * (1 + (45 - time) / 90) * dt; it.bob += dt * 4; if (it.down) it.down = Math.min(1, it.down + dt * 5); }
+            items = items.filter((it) => it.x > -60 && it.x < W + 60 && it.down < 1);
+        }
+        function sprite(it) {
+            const row = ROWS[it.r], y = row.y + Math.sin(it.bob) * 4, flip = it.down ? Math.cos(it.down * Math.PI / 2) : 1; ctx.save(); ctx.translate(it.x, y); ctx.scale(row.dir, flip);
+            if (it.kind === "duck" || it.kind === "gold") { ctx.fillStyle = it.kind === "gold" ? "#ffcf3a" : "#fff4c2"; ctx.beginPath(); ctx.ellipse(0, -14, 22, 13, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(14, -32, 10, 0, 7); ctx.fill(); ctx.fillStyle = "#ff8c42"; ctx.beginPath(); ctx.moveTo(22, -33); ctx.lineTo(32, -30); ctx.lineTo(22, -27); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(16, -34, 2, 0, 7); ctx.fill(); if (it.kind === "gold") { ctx.fillStyle = "#fff"; ctx.fillRect(-8, -18, 3, 3); } }
+            else if (it.kind === "target") { ctx.strokeStyle = "#7a5a3a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -14); ctx.stroke(); [["#fff", 20], ["#e63946", 15], ["#fff", 10], ["#e63946", 5]].forEach(([c, r]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, -20, r, 0, 7); ctx.fill(); }); }
+            else { ctx.fillStyle = "#8a6a4a"; ctx.beginPath(); ctx.ellipse(0, -20, 17, 22, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-7, -28, 7, 0, 7); ctx.arc(7, -28, 7, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(-7, -28, 3.5, 0, 7); ctx.arc(7, -28, 3.5, 0, 7); ctx.fill(); ctx.fillStyle = "#ff8c42"; ctx.beginPath(); ctx.moveTo(-3, -21); ctx.lineTo(3, -21); ctx.lineTo(0, -16); ctx.fill(); }
+            ctx.restore();
+        }
+        function draw() {
+            ctx.fillStyle = "#2a1530"; ctx.fillRect(0, 0, W, H);
+            for (let k = 0; k < 12; k++) { ctx.fillStyle = k % 2 ? "#e63946" : "#fff1e6"; ctx.beginPath(); ctx.moveTo((k * W) / 12, 0); ctx.lineTo(((k + 1) * W) / 12, 0); ctx.lineTo(((k + 0.5) * W) / 12, 40); ctx.fill(); }
+            ROWS.forEach((row) => { ctx.fillStyle = "#1b5fa8"; ctx.fillRect(0, row.y, W, 26); ctx.fillStyle = "#2f7fd0"; for (let x = -40; x < W + 40; x += 40) { ctx.beginPath(); ctx.arc(x + ((t * 30 * row.dir) % 40), row.y + 2, 20, Math.PI, 0); ctx.fill(); } });
+            items.forEach(sprite); ROWS.forEach((row) => { ctx.fillStyle = "#14497f"; ctx.fillRect(0, row.y + 8, W, 18); });
+            fx.forEach((f) => Kit.text(ctx, f.s, f.x, f.y - (0.8 - f.t) * 30, 17, f.c || "#bbb"));
+            ctx.strokeStyle = "#ff5d73"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(aim.x, aim.y, 14, 0, 7); ctx.moveTo(aim.x - 22, aim.y); ctx.lineTo(aim.x + 22, aim.y); ctx.moveTo(aim.x, aim.y - 22); ctx.lineTo(aim.x, aim.y + 22); ctx.stroke();
+            ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, H - 40, W, 40); Kit.text(ctx, `⏱ ${Math.ceil(time)}`, 16, H - 20, 18, time < 10 ? "#ff7a8a" : "#fff", "left"); if (combo >= 4) Kit.text(ctx, `${TT("Streak", "רצף")} ×${Math.min(4, 1 + Math.floor(combo / 4))}`, W / 2, H - 20, 16, "#ffd166"); Kit.text(ctx, String(score), W - 16, H - 20, 18, "#fff", "right");
+        }
+        cv.addEventListener("pointermove", (e) => (aim = Kit.point(cv, e)));
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); shoot(p.x, p.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.dp = { get s() { return { state, score, time: Math.round(time) }; }, ai() { if (state !== "play") return; const it = items.find((i) => !i.down && i.kind !== "owl" && i.x > 20 && i.x < W - 20); if (it) shoot(it.x, ROWS[it.r].y + Math.sin(it.bob) * 4 - 20); }, fast() { time = 1; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על בריכת הברווזים</h2><p>דוכני קליעה עם ברווזי פח שנעים על שרשרת הם להיט ביריד ובפארקי שעשועים כבר יותר ממאה שנה. כאן אף אחד לא זוכה בפרס ואין שום כסף; זה רק עניין של כיוון, מהירות ולא להיות חמדנים. שחקנים טובים עוצרים לשבריר שנייה כדי לבחור מטרה במקום ללחוץ בפראות, כי דיוק שומר על הרצף.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>לחיצה / הקשה</td><td>ירייה</td></tr><tr><td>עכבר</td><td>כיוון</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>ברווזי זהב נותנים זמן נוסף; תמיד לכו עליהם.</li><li>החטאה מאפסת את הרצף, אז בחרו את היריות.</li><li>ינשופים נראים קצת כמו ברווזים במבט חטוף. בדקו לפני שלוחצים!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Duck Pond</h3><p>Aim slightly ahead of fast-moving ducks in the bottom lane.</p><p>Build a streak on the slow top lane, then switch to faster lanes once the multiplier is up.</p><p>In the last ten seconds, the lanes are at their fastest, so focus on the easy shots.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TargetRush/targetrush">מטרות מהירות</a><a href="/he/Archery/archery">קשתות</a><a href="/he/MoleMash/molemash">הכה את החפרפרת</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

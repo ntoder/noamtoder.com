@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Goal Keeper: a free football (soccer) goalkeeping game. Drag your gloves to save curling penalty shots. How many saves can you make before letting in three?">
+    <title>Goal Keeper · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/GoalKeeper/goalkeeper"><link rel="alternate" hreflang="en" href="https://noamtoder.com/GoalKeeper/goalkeeper"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/GoalKeeper/goalkeeper"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/GoalKeeper/goalkeeper"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Goal <span>Keeper</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Saves</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Goal Keeper</h2>
+                <p id="startText">You're the goalkeeper. The striker shoots from the penalty spot, and the ball flies toward a corner of the goal. Move your keeper by moving the mouse or dragging your finger in the goal area; the glowing box around your gloves is the area you can save in. Get it under the ball when it arrives. As you make more saves, shots get faster, curl more, and later some even swerve one way and then the other. Let in three goals and the game is over.</p>
+                <button class="btn" id="startBtn">🧤 Play</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Full time!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Mouse: just move. Touch: drag in the goal. Keyboard: arrows or WASD.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Goal Keeper: you're in goal! Shots fly in from the penalty spot; drag your gloves to block them. Let in three and the match is over.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "goalkeeperBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GX = 40, GY = 110, GW = W - 80, GH = 200, SPOT = { x: W / 2, y: H - 70 };
+        let state = "ready", gl = { x: W / 2, y: GY + GH / 2 }, tgt = { x: W / 2, y: GY + GH / 2 }, ball = null, saves = 0, goals = 0, t = 0, wait = 0, msg = null, kicker = 0, net = 0, streak = 0;
+        Kit.stat("best", Kit.best(BEST));
+        function shoot() { const lvl = Math.min(1, saves / 30); const ex = GX + 15 + Math.random() * (GW - 30), ey = GY + 15 + Math.random() * (GH - 30), T = 1.05 - lvl * 0.5 + Math.random() * 0.2, curve = (Math.random() - 0.5) * (40 + lvl * 160); ball = { sx: SPOT.x, sy: SPOT.y, ex, ey, T, t: 0, curve, fake: Math.random() < lvl * 0.4 ? (Math.random() - 0.5) * 120 : 0 }; kicker = 0.35; beep(180, 0.06, "square", 0.05); }
+        function start() { saves = 0; goals = 0; streak = 0; ball = null; wait = 1; msg = null; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; tune([392, 330, 262], 0.15, "sawtooth", 0.04); Kit.save(saves); Kit.setBest(BEST, saves); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Saves", "הצלות")}: ${saves}`; setTimeout(() => Kit.show("over"), 700); }
+        function pos(b) { const p = Math.min(1, b.t / b.T), e = p * p * (3 - 2 * p) * 0.3 + p * 0.7; const bend = Math.sin(p * Math.PI) * b.curve + (1 - p) * p * 4 * b.fake; return { x: b.sx + (b.ex - b.sx) * e + bend, y: b.sy + (b.ey - b.sy) * e - Math.sin(p * Math.PI) * 60, s: 1 - p * 0.55 }; }
+        function update(dt) {
+            if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; } kicker = Math.max(0, kicker - dt); net = Math.max(0, net - dt); if (state !== "play") return;
+            gl.x += (tgt.x - gl.x) * Math.min(1, dt * 14); gl.y += (tgt.y - gl.y) * Math.min(1, dt * 14);
+            if (!ball) { wait -= dt; if (wait <= 0) shoot(); return; }
+            ball.t += dt; if (ball.t >= ball.T) { const p = pos(ball); if (Math.abs(p.x - gl.x) < 52 && Math.abs(p.y - gl.y) < 40) { saves++; streak++; Kit.stat("score", saves); tune([523, 784], 0.06, "triangle", 0.05); msg = { s: streak >= 5 ? TT(`${streak} saves in a row!`, `${streak} הצלות ברצף!`) : [TT("Saved!", "הצלה!"), TT("Great save!", "הצלה מעולה!"), TT("What a stop!", "איזו עצירה!")][(Math.random() * 3) | 0], t: 0.8, c: "#7cff9a" }; } else { goals++; streak = 0; net = 0.5; beep(140, 0.4, "sawtooth", 0.05); msg = { s: TT("Goal!", "גול!"), t: 0.9, c: "#ff7a8a" }; if (goals >= 3) { ball = null; return end(); } } ball = null; wait = 0.9; }
+        }
+        function draw() {
+            ctx.fillStyle = "#2f8f46"; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? "#2a8540" : "#33974b"; ctx.fillRect(0, GY + GH + k * 40, W, 40); }
+            ctx.fillStyle = "#9fd5ff"; ctx.fillRect(0, 0, W, GY - 6); ctx.fillStyle = "#5a6a7a"; for (let x = 0; x < W; x += 14) ctx.fillRect(x, GY - 40 + ((x * 7) % 11), 10, 40);
+            ctx.save(); ctx.translate(net ? (Math.random() - 0.5) * 6 : 0, 0); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1; for (let x = GX; x <= GX + GW; x += 14) { ctx.beginPath(); ctx.moveTo(x, GY); ctx.lineTo(x, GY + GH); ctx.stroke(); } for (let y = GY; y <= GY + GH; y += 14) { ctx.beginPath(); ctx.moveTo(GX, y); ctx.lineTo(GX + GW, y); ctx.stroke(); } ctx.restore();
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(GX, GY + GH + 4); ctx.lineTo(GX, GY); ctx.lineTo(GX + GW, GY); ctx.lineTo(GX + GW, GY + GH + 4); ctx.stroke();
+            ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 3; ctx.strokeRect(GX - 30, GY + GH, GW + 60, 70); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(SPOT.x, SPOT.y, 4, 0, 7); ctx.fill();
+            // kicker
+            ctx.fillStyle = "#e63946"; Kit.rr(ctx, SPOT.x + 30 - kicker * 40, SPOT.y - 40, 22, 34, 6); ctx.fill(); ctx.fillStyle = "#ffd5b0"; ctx.beginPath(); ctx.arc(SPOT.x + 41 - kicker * 40, SPOT.y - 50, 10, 0, 7); ctx.fill();
+            // keeper gloves + body
+            ctx.fillStyle = "rgba(255,209,102,.25)"; Kit.rr(ctx, gl.x - 52, gl.y - 40, 104, 80, 18); ctx.fill(); ctx.fillStyle = "#ffd166"; Kit.rr(ctx, gl.x - 16, gl.y - 18, 32, 46, 8); ctx.fill(); ctx.fillStyle = "#ffd5b0"; ctx.beginPath(); ctx.arc(gl.x, gl.y - 28, 11, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(gl.x + s * 40, gl.y - 14, 13, 0, 7); ctx.fill(); ctx.strokeStyle = "#3a86ff"; ctx.lineWidth = 3; ctx.stroke(); }
+            if (ball) { const p = pos(ball); ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(p.x, p.y + 60 * Math.sin(Math.min(1, ball.t / ball.T) * Math.PI) + 10 * p.s, 12 * p.s, 4 * p.s, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 14 * p.s, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(p.x + 3 * p.s, p.y - 2 * p.s, 4.5 * p.s, 0, 7); ctx.fill(); }
+            Kit.text(ctx, `🧤 ${saves}`, 14, 22, 18, "#fff", "left"); Kit.text(ctx, "⚽".repeat(goals) + "○".repeat(Math.max(0, 3 - goals)), W - 14, 22, 16, "#fff", "right");
+            if (msg) Kit.text(ctx, msg.s, W / 2, GY + GH + 110, 26, msg.c);
+        }
+        const setT = (e) => { const p = Kit.point(cv, e); tgt = { x: Math.max(GX, Math.min(GX + GW, p.x)), y: Math.max(GY + 10, Math.min(GY + GH, p.y)) }; };
+        cv.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) setT(e); }); cv.addEventListener("pointerdown", setT);
+        Kit.loop((dt) => { t += dt; const k = Kit.keys; if (k.has("l")) tgt.x = Math.max(GX, tgt.x - 520 * dt); if (k.has("r")) tgt.x = Math.min(GX + GW, tgt.x + 520 * dt); if (k.has("u")) tgt.y = Math.max(GY + 10, tgt.y - 400 * dt); if (k.has("d")) tgt.y = Math.min(GY + GH, tgt.y + 400 * dt); update(Math.min(dt, 0.033)); draw(); }).start();
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d", KeyA: "l", KeyD: "r", KeyW: "u", KeyS: "d" });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        if (window.__test) window.__test.gk = { get s() { return { state, saves, goals }; }, ai() { if (state !== "play" || !ball) return; if (ball.t > ball.T * 0.45) { const b = { ...ball, t: ball.T }; const p = pos(b); tgt = { x: p.x, y: p.y }; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Goal Keeper</h2><p>In a real football penalty, the ball can reach the goal in less than half a second, which is faster than most people can react. That's why real goalkeepers study which way each striker usually shoots and watch the kicker's hips and standing foot for clues. In this game you get a little longer, but the later shots curl, so watching the ball's path matters more than where it starts.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Mouse / drag</td><td>Move the keeper</td></tr><tr><td>Arrows / WASD</td><td>Keyboard</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Don't commit too early: curling shots change direction halfway.</li><li>Stay near the middle between shots so every corner is within reach.</li><li>The ball's shadow shows where it's really heading.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Goal Keeper</h3><p>Watch the first half of the flight to see which way the ball bends, then move.</p><p>High corner shots take a little longer to arrive than low ones, so you can wait a moment longer.</p><p>After about 15 saves, shots start to swerve both ways. Look at the ball, not at the kicker.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Penalty/penalty">Penalty Shootout</a><a href="/HeaderHero/headerhero">Header Hero</a><a href="/Soccer/soccer">Soccer</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
