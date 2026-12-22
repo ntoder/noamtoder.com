@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="חברו את הנקודות הממוספרות לפי הסדר כדי לצייר תמונה נסתרת. תוכלו לנחש מה זה לפני שתסיימו?">
+    <title>חבר את הנקודות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/DotToDot/dottodot"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DotToDot/dottodot"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DotToDot/dottodot"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DotToDot/dottodot">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">חבר את הנקודות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>חבר את הנקודות</h2>
+                <p id="startText">הקישו על הנקודות לפי הסדר: 1, אחר כך 2, אחר כך 3… הנקודה הבאה להקשה ורודה. קו מחבר כל נקודה לקודמת, והתמונה מופיעה. אחרי המספר האחרון, הקישו שוב על 1 כדי לסגור את הצורה ולראות מה ציירתם! שש תמונות; סיום מהיר מזכה ביותר נקודות.</p>
+                <button class="btn" id="startBtn">✏️ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל התמונות מוכנות!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הנקודה הוורודה מראה איזה מספר בא אחר כך.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Dot to Dot: join the numbered dots in order to draw a hidden picture. Can you guess what it is before you finish?
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "dottodotBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+
+        const star = [...Array(10).keys()].map((k) => { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 0.2 : 0.45; return [0.5 + Math.cos(a) * r, 0.52 + Math.sin(a) * r]; });
+        const heart = [...Array(14).keys()].map((k) => { const t2 = (k / 14) * Math.PI * 2, x = 16 * Math.sin(t2) ** 3, y = 13 * Math.cos(t2) - 5 * Math.cos(2 * t2) - 2 * Math.cos(3 * t2) - Math.cos(4 * t2); return [0.5 + x / 38, 0.45 - y / 38]; });
+        const SH = [["star", "כוכב", "⭐", "#ffd166", star], ["house", "בית", "🏠", "#ef476f", [[0.2, 0.88], [0.2, 0.45], [0.5, 0.15], [0.8, 0.45], [0.8, 0.88], [0.6, 0.88], [0.6, 0.65], [0.4, 0.65], [0.4, 0.88]]], ["fish", "דג", "🐟", "#4cc9f0", [[0.15, 0.5], [0.3, 0.33], [0.5, 0.27], [0.68, 0.36], [0.82, 0.25], [0.85, 0.5], [0.82, 0.75], [0.68, 0.64], [0.5, 0.73], [0.3, 0.67]]], ["heart", "לב", "❤️", "#ff4d6d", heart],
+            ["boat", "סירה", "⛵", "#90be6d", [[0.28, 0.82], [0.15, 0.62], [0.48, 0.62], [0.48, 0.15], [0.82, 0.58], [0.52, 0.58], [0.52, 0.62], [0.85, 0.62], [0.72, 0.82]]], ["rocket", "טיל", "🚀", "#adb5bd", [[0.5, 0.1], [0.62, 0.3], [0.62, 0.65], [0.75, 0.82], [0.6, 0.78], [0.5, 0.9], [0.4, 0.78], [0.25, 0.82], [0.38, 0.65], [0.38, 0.3]]], ["tree", "עץ", "🌲", "#52b788", [[0.5, 0.1], [0.68, 0.35], [0.6, 0.35], [0.76, 0.58], [0.66, 0.58], [0.82, 0.8], [0.56, 0.8], [0.56, 0.92], [0.44, 0.92], [0.44, 0.8], [0.18, 0.8], [0.34, 0.58], [0.24, 0.58], [0.4, 0.35], [0.32, 0.35]]], ["umbrella", "מטרייה", "☂️", "#9b5de5", [[0.38, 0.8], [0.44, 0.86], [0.52, 0.82], [0.52, 0.5], [0.88, 0.5], [0.8, 0.32], [0.65, 0.2], [0.5, 0.16], [0.35, 0.2], [0.2, 0.32], [0.12, 0.5], [0.48, 0.5], [0.48, 0.8]]]];
+        const AX = 20, AY = 60, AS = W - 40, ROUNDS = 6; let state = "ready", t = 0, order = [], r = 0, pts = [], k = 0, score = 0, tm = 0, msg = null, wait = 0, shake = 0;
+        function shape() { const s = order[r]; pts = s[4].map(([x, y]) => [AX + x * AS, AY + y * AS]); k = 1; tm = 0; }
+        function start() { order = SH.slice().sort(() => Math.random() - 0.5).slice(0, ROUNDS); r = 0; score = 0; shape(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function hitDot(p) { if (state !== "play" || wait > 0) return; const target = k < pts.length ? pts[k] : pts[0]; if (Math.hypot(p.x - target[0], p.y - target[1]) < 26) { k++; beep(400 + k * 40, 0.05, "triangle", 0.04); if (k > pts.length) { const s = order[r], p2 = Math.max(40, 150 - Math.round(tm * 4)); score += p2; Kit.stat("score", score); msg = { s: `${TT("It's a", "זה")} ${TT(s[0], s[1])}! +${p2}`, a: 2.4 }; Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); wait = 2.4; } } else if (pts.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < 22)) { shake = 0.3; beep(200, 0.1, "square", 0.03); } }
+        function update(dt) { if (msg) msg.a -= dt; shake = Math.max(0, shake - dt); if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0) { r++; if (r >= ROUNDS) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Pictures", "תמונות")}: ${ROUNDS}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } shape(); } return; } tm += dt; }
+        function draw() { ctx.fillStyle = "#fdf8ee"; ctx.fillRect(0, 0, W, H); if (!pts.length) { order = SH.slice(); shape(); } Kit.text(ctx, `${TT("Picture", "תמונה")} ${Math.min(r + 1, ROUNDS)}/${ROUNDS}`, 16, 26, 15, "#664", "left", undefined, 800); Kit.text(ctx, TT("Tap the dots in order: 1, 2, 3…", "הקישו על הנקודות לפי הסדר: 1, 2, 3…"), W - 16, 26, 12, "#886", "right");
+            const done = k > pts.length, s = order[r] || order[0]; if (done) { ctx.fillStyle = s[3] + "aa"; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); }
+            ctx.strokeStyle = "#3d405b"; ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath(); for (let i = 0; i < Math.min(k, pts.length); i++) i ? ctx.lineTo(pts[i][0], pts[i][1]) : ctx.moveTo(pts[i][0], pts[i][1]); if (done) ctx.lineTo(pts[0][0], pts[0][1]); ctx.stroke();
+            const sx = shake > 0 ? Math.sin(t * 60) * 4 : 0; pts.forEach(([x, y], i) => { const next = i === k || (k === pts.length && i === 0 && !done); ctx.fillStyle = i < k ? "#3d405b" : next ? "#ef476f" : "#118ab2"; ctx.beginPath(); ctx.arc(x + (next ? sx : 0), y, next ? 11 : 8, 0, 7); ctx.fill(); Kit.text(ctx, String(i + 1), x + 14, y - 14, 15, "#222", "center", undefined, 900); });
+            if (done) Kit.text(ctx, s[2], W / 2, AY + AS + 20, 40); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H - 22, 20, "#2a9d8f", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => hitDot(Kit.point(cv, e)));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.dd = { get s() { return { state, r, score, k }; }, next() { if (state !== "play" || wait > 0) return; const p = k < pts.length ? pts[k] : pts[0]; hitDot({ x: p[0], y: p[1] }); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על חבר את הנקודות</h2><p>חידות חבר-את-הנקודות עוזרות לילדים לתרגל ספירה וסדר מספרים, וגם לבנות שליטה ביד לקראת כתיבה. מדפיסים אותן בספרי ילדים ובמגזינים כבר יותר ממאה שנה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על הנקודות</td><td>חיבור לפי הסדר</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>ספרו בקול כשאתם מקישים.</li><li>נסו לנחש את התמונה מוקדם.</li><li>הקישו שוב על 1 בסוף כדי לסגור את הצורה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Dot to Dot</h3><p>Find number 1 to start.</p><p>Look for the next number nearby.</p><p>Finish the shape to see it coloured in.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/CountIt/countit">סופרים</a><a href="/he/ColorByNumber/colorbynumber">צביעה לפי מספרים</a><a href="/he/NumberLine/numberline">ישר המספרים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

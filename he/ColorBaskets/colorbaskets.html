@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="גררו כל דבר לסל בצבע שלו. תפוחים אדומים, בננות צהובות, צפרדעים ירוקות… מהר, לפני שהבא מגיע!">
+    <title>סלי צבעים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ColorBaskets/colorbaskets"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ColorBaskets/colorbaskets"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ColorBaskets/colorbaskets"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ColorBaskets/colorbaskets">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">סלי צבעים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>סלי צבעים</h2>
+                <p id="startText">תמונה מופיעה למעלה. גררו אותה לסל באותו צבע, או פשוט הקישו על הסל הנכון. יש פס זמן, אז מהר! ככל שמתקדמים מופיעים עוד סלים וצבעים: אדום, צהוב, ירוק, כחול וכתום. רצפים של תשובות נכונות מזכים בבונוס. עשרים תמונות.</p>
+                <button class="btn" id="startBtn">🧺 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>הכול ממוין!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הסתכלו על הצבע העיקרי של כל תמונה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Colour Baskets: drag each thing into the basket of its colour. Quick, before the next one arrives!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "colorbasketsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+
+        const ITEMS = { red: ["🍎", "🍓", "🍒", "🚒", "🌹", "🐞", "🍅", "❤️"], yellow: ["🍌", "🌻", "🐤", "⭐", "🧀", "🍋", "🌽", "🚕"], green: ["🥦", "🐸", "🍀", "🥝", "🥒", "🌲", "🐢", "🍏"], blue: ["🐳", "🫐", "💙", "🦋", "🧊", "🐬", "👖", "🌊"], orange: ["🍊", "🥕", "🎃", "🦊", "🏀", "🦁", "🐅", "🧡"] };
+        const CN = { red: ["red", "אדום", "#e63946"], yellow: ["yellow", "צהוב", "#ffd166"], green: ["green", "ירוק", "#52b788"], blue: ["blue", "כחול", "#4895ef"], orange: ["orange", "כתום", "#f77f00"] };
+        const ROUNDS = 20; let state = "ready", t = 0, cols = [], item = null, n = 0, score = 0, streak = 0, drag = null, msg = null, timer = 0, fb = null;
+        const baskets = () => cols.map((c, i) => { const bw = (W - 24) / cols.length; return { c, x: 12 + i * bw + 4, y: H - 140, w: bw - 8, h: 110 }; });
+        function next() { if (n >= ROUNDS) return end(); if (n === 0 || n === 8 || n === 14) { const all = Object.keys(ITEMS).sort(() => Math.random() - 0.5); cols = all.slice(0, n < 8 ? 3 : n < 14 ? 4 : 5); } const c = cols[(Math.random() * cols.length) | 0], arr = ITEMS[c]; item = { c, e: arr[(Math.random() * arr.length) | 0], x: W / 2, y: 150, hx: W / 2, hy: 150 }; timer = Math.max(3, 7 - n * 0.2); }
+        function start() { n = 0; score = 0; streak = 0; msg = null; fb = null; next(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; item = null; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${score}`; Kit.tune([523, 659, 784, 1047], 0.1, "triangle", 0.05); setTimeout(() => Kit.show("over"), 300); }
+        function drop(c) { if (!item || fb) return; const ok = c === item.c; if (ok) { streak++; const p = 10 + Math.min(10, streak * 2) + Math.round(timer); score += p; Kit.stat("score", score); Kit.tune([660, 880], 0.06, "triangle", 0.04); } else { streak = 0; beep(200, 0.2, "sawtooth", 0.04); } fb = { ok, a: 0.6, c: item.c }; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (fb) { fb.a -= dt; if (fb.a <= 0) { fb = null; n++; next(); } return; } if (!drag && item) { timer -= dt; if (timer <= 0) { drop(null); } } }
+        function draw() { ctx.fillStyle = "#f1f6ff"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, `${Math.min(n + 1, ROUNDS)} / ${ROUNDS}`, 16, 26, 15, "#557", "left", undefined, 800); if (streak > 1) Kit.text(ctx, `🔥 ${streak}`, W - 16, 26, 16, "#f77f00", "right", undefined, 800);
+            if (item && !fb) { ctx.fillStyle = "rgba(0,0,0,.08)"; ctx.fillRect(40, 60, W - 80, 8); ctx.fillStyle = timer < 2 ? "#e63946" : "#52b788"; ctx.fillRect(40, 60, (W - 80) * Math.min(1, timer / 7), 8); }
+            for (const b of baskets()) { ctx.fillStyle = CN[b.c][2]; Kit.rr(ctx, b.x, b.y + 20, b.w, b.h - 20, 16); ctx.fill(); ctx.fillStyle = "rgba(0,0,0,.15)"; for (let k2 = 0; k2 < 4; k2++) ctx.fillRect(b.x + 6, b.y + 36 + k2 * 18, b.w - 12, 4); ctx.strokeStyle = CN[b.c][2]; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + 22, b.w * 0.36, Math.PI, 0); ctx.stroke(); Kit.text(ctx, TT(CN[b.c][0], CN[b.c][1]), b.x + b.w / 2, b.y + b.h + 14, 13, "#334", "center", undefined, 800); }
+            if (item) { const x = drag ? item.x : item.hx, y = drag ? item.y : item.hy + Math.sin(t * 3) * 6; Kit.text(ctx, item.e, x, y, 84); if (fb) Kit.text(ctx, fb.ok ? "✓" : "✗", W / 2, 260, 60, fb.ok ? "#2a9d8f" : "#e63946", "center", undefined, 900); }
+            Kit.text(ctx, TT("Drag it into the right basket (or tap the basket)", "גררו לסל הנכון (או הקישו על הסל)"), W / 2, 300, 13, "#557"); }
+        const inB = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || !item || fb) return; const p = Kit.point(cv, e); const b = baskets().find((q) => inB(p, q)); if (b) return drop(b.c); if (Math.hypot(p.x - item.hx, p.y - item.hy) < 70) { drag = true; item.x = p.x; item.y = p.y; cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (!drag || !item) return; const p = Kit.point(cv, e); item.x = p.x; item.y = p.y; });
+        cv.addEventListener("pointerup", (e) => { if (!drag || !item) return; drag = false; const p = Kit.point(cv, e), b = baskets().find((q) => inB(p, q)); if (b) drop(b.c); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.cb = { get s() { return { state, n, score }; }, play() { if (state === "play" && item && !fb) drop(item.c); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על סלי צבעים</h2><p>מיון דברים לקבוצות לפי צבע, צורה או גודל הוא אחת ממיומנויות החשיבה הראשונות שילדים צעירים לומדים, וזו ההתחלה של מתמטיקה, מדע ואפילו תכנות מחשבים!</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גרירה / הקשה על סל</td><td>מיון התמונה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הקשה על הסל היא הדרך הכי מהירה.</li><li>אמרו את הצבע בקול.</li><li>שימו לב כשמופיע סל חדש!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Colour Baskets</h3><p>Look, say the colour, then tap.</p><p>Keep your streak going for bonus points.</p><p>Play again to beat your best score.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/RecycleSort/recyclesort">ממיינים למחזור</a><a href="/he/ShapeSorter/shapesorter">שמות הצורות</a><a href="/he/ColorMixer/colormixer">מערבבים צבעים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
