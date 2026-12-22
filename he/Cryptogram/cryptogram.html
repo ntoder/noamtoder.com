@@ -1,0 +1,124 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="כל אות של פתגם מוכר הוחלפה באות אחרת. פצחו את הצופן כדי לגלות את המסר. חמישה פתגמים בכל משחק.">
+    <title>קריפטוגרמה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Cryptogram/cryptogram"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Cryptogram/cryptogram"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Cryptogram/cryptogram"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Cryptogram/cryptogram">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קריפטוגרמה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קריפטוגרמה</h2>
+                <p id="startText">הפתגם כתוב בצופן פשוט שבו כל אות תמיד מייצגת אותה אות אחרת: אם F מייצגת E פעם אחת, היא מייצגת E בכל מקום. האותיות האפורות הקטנות מראות את הצופן; הקלידו את הניחוש שלכם מעליהן. הקישו על אות צופן (או שהיא נבחרת בשבילכם), ואז הקלידו אות במקלדת; היא מתמלאת בכל מקום שבו מופיעה אות הצופן. אותיות צהובות נתונות כדי לעזור להתחיל. השתמשו ב-💡 לרמז אם נתקעתם (עולה 50 נקודות). הפתגמים באנגלית.</p>
+                <button class="btn" id="startBtn">🔐 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל הצפנים פוצחו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ צפנים חדשים</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">מילים בנות אות אחת הן כמעט תמיד A או I.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cryptogram: each letter of a famous saying has been swapped for another letter. Crack the code to reveal the message.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cryptogramBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // on-screen QWERTY keyboard drawn on the canvas: kbd.draw(y, w) and kbd.hit(x, y) -> "a".."z", "⌫", "⏎" or null
+        const kbd = (() => {
+            const ROWS = ["qwertyuiop", "asdfghjkl", "⏎zxcvbnm⌫"]; let keys = [], flash = {};
+            function draw(y0, w0, opts = {}) { keys = []; const kw = Math.min(44, (w0 - 20) / 10), kh = opts.h || 46, gap = 4; ROWS.forEach((row, r) => { const chars = [...row]; const wide = (c) => (c === "⏎" || c === "⌫" ? 1.5 : 1); const tot = chars.reduce((a, c) => a + wide(c) * kw, 0); let x = (w0 - tot) / 2; for (const c of chars) { const w = wide(c) * kw - gap, y = y0 + r * (kh + gap); keys.push({ c, x, y, w, h: kh }); const dim = opts.disabled && opts.disabled.has && opts.disabled.has(c); ctx.fillStyle = flash[c] > 0 ? "#ffe14d" : opts.color && opts.color(c) ? opts.color(c) : dim ? "rgba(255,255,255,.06)" : "rgba(255,255,255,.16)"; Kit.rr(ctx, x, y, w, kh, 7); ctx.fill(); Kit.text(ctx, c === "⏎" ? "↵" : c.toUpperCase(), x + w / 2, y + kh / 2 + 1, c.length > 1 || c === "⏎" || c === "⌫" ? 18 : 17, dim ? "#667" : "#fff", "center", undefined, 700); x += wide(c) * kw; } }); for (const k in flash) flash[k] -= 0.05; return y0 + 3 * (kh + gap); }
+            function hit(x, y) { for (const k of keys) if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) { flash[k.c] = 1; return k.c; } return null; }
+            function key(e) { if (e.ctrlKey || e.metaKey || e.altKey) return null; if (e.key === "Backspace") return "⌫"; if (e.key === "Enter") return "⏎"; const k = e.key.toLowerCase(); return /^[a-z]$/.test(k) ? k : null; }
+            return { draw, hit, key };
+        })();
+
+        const Q = ["ACTIONS SPEAK LOUDER THAN WORDS", "PRACTICE MAKES PERFECT", "THE EARLY BIRD CATCHES THE WORM", "WHERE THERE IS A WILL THERE IS A WAY", "BETTER LATE THAN NEVER", "LOOK BEFORE YOU LEAP", "EVERY CLOUD HAS A SILVER LINING", "A FRIEND IN NEED IS A FRIEND INDEED", "ROME WAS NOT BUILT IN A DAY", "TWO HEADS ARE BETTER THAN ONE", "KNOWLEDGE IS POWER", "HONESTY IS THE BEST POLICY", "SLOW AND STEADY WINS THE RACE", "ALL THAT GLITTERS IS NOT GOLD", "NECESSITY IS THE MOTHER OF INVENTION", "MANY HANDS MAKE LIGHT WORK", "WHO IS WISE? ONE WHO LEARNS FROM EVERY PERSON.", "WHO IS RICH? ONE WHO IS HAPPY WITH WHAT HE HAS.", "PATIENCE IS A VIRTUE", "THE PEN IS MIGHTIER THAN THE SWORD", "DON'T JUDGE A BOOK BY ITS COVER", "LAUGHTER IS THE BEST MEDICINE"];
+        const ROUNDS = 5, AB = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"; let state = "ready", t = 0, order = [], r = 0, txt = "", key = {}, guess = {}, given = new Set(), sel = null, tiles = [], score = 0, hints = 0, tm = 0, msg = null, wait = 0;
+        function cipher() { let p; do { p = AB.split("").sort(() => Math.random() - 0.5); } while (p.some((c, i) => c === AB[i])); const k = {}; AB.split("").forEach((c, i) => (k[c] = p[i])); return k; }
+        function puzzle() { txt = order[r]; key = cipher(); guess = {}; given = new Set(); hints = 0; tm = 0; const letters = [...new Set(txt.replace(/[^A-Z]/g, ""))].sort(() => Math.random() - 0.5); for (const c of letters.slice(0, Math.max(2, Math.floor(letters.length / 6)))) { given.add(key[c]); guess[key[c]] = c; } sel = null; layout(); }
+        function layout() { tiles = []; const words = txt.split(" "), tw = 23, th = 50, maxW = W - 24; let x = 12, y = 70, line = []; const flush = () => { const lw = line.length ? line[line.length - 1].x + tw - 12 : 0, off = (maxW - lw) / 2; line.forEach((tl) => { tl.x += off; tiles.push(tl); }); line = []; };
+            for (const wd of words) { const ww = wd.length * tw; if (x + ww > 12 + maxW && line.length) { flush(); x = 12; y += th + 10; } for (const ch of wd) { line.push({ ch, c: /[A-Z]/.test(ch) ? key[ch] : null, x, y }); x += tw; } x += tw * 0.6; } flush(); }
+        function start() { order = Q.slice().sort(() => Math.random() - 0.5); r = 0; score = 0; puzzle(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const solved = () => tiles.every((tl) => !tl.c || guess[tl.c] === tl.ch);
+        function put(L) { if (!sel || given.has(sel) || wait > 0) return; for (const k in guess) if (guess[k] === L && !given.has(k)) delete guess[k]; if (L) guess[sel] = L; else delete guess[sel]; beep(L ? 600 : 300, 0.03, "triangle", 0.03); const cs = tiles.filter((tl) => tl.c).map((tl) => tl.c), i = cs.indexOf(sel); for (let k = 1; k <= cs.length; k++) { const n = cs[(i + k) % cs.length]; if (!guess[n]) { sel = n; break; } } check(); }
+        function check() { if (!solved()) return; const pts = Math.max(50, 300 - hints * 50 - Math.round(tm)); score += pts; Kit.stat("score", score); msg = { s: `${TT("Cracked it!", "פיצחתם!")} +${pts}`, a: 2.4 }; Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); wait = 2.4; }
+        function hint() { if (wait > 0) return; const miss = tiles.filter((tl) => tl.c && guess[tl.c] !== tl.ch); if (!miss.length) return; const tl = miss[(Math.random() * miss.length) | 0]; for (const k in guess) if (guess[k] === tl.ch) delete guess[k]; guess[tl.c] = tl.ch; given.add(tl.c); hints++; beep(880, 0.05, "square", 0.03); check(); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0) { r++; if (r >= ROUNDS) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } puzzle(); } return; } tm += dt; }
+        function draw() { ctx.fillStyle = "#17202e"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, `${TT("Puzzle", "חידה")} ${Math.min(r + 1, ROUNDS)}/${ROUNDS}`, 14, 24, 14, "#9ab", "left", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(tm)}s`, W - 14, 24, 14, "#9ab", "right", undefined, 800);
+            const wrongSet = new Set(); const seen = {}; for (const k in guess) { if (seen[guess[k]]) wrongSet.add(guess[k]); seen[guess[k]] = 1; }
+            for (const tl of tiles) { if (!tl.c) { Kit.text(ctx, tl.ch, tl.x + 11, tl.y + 16, 20, "#fff", "center", undefined, 800); continue; } const on = sel === tl.c, g = guess[tl.c]; ctx.fillStyle = on ? "rgba(124,92,255,.45)" : "rgba(255,255,255,.07)"; Kit.rr(ctx, tl.x + 1, tl.y, 21, 32, 5); ctx.fill(); if (g) Kit.text(ctx, g, tl.x + 11, tl.y + 17, 19, given.has(tl.c) ? "#ffd166" : wait > 0 ? "#7cff9a" : "#fff", "center", undefined, 800); Kit.text(ctx, tl.c, tl.x + 11, tl.y + 43, 11, "#7f8fa6", "center", undefined, 700); }
+            const used = new Set(Object.values(guess)); kbd.draw(H - 190, W, { color: (c) => (c.length === 1 && used.has(c.toUpperCase()) ? "rgba(124,92,255,.5)" : null) });
+            ctx.fillStyle = "rgba(255,209,102,.2)"; Kit.rr(ctx, W / 2 - 70, H - 236, 140, 36, 12); ctx.fill(); Kit.text(ctx, TT("💡 Hint (−50)", "💡 רמז (‎−50)"), W / 2, H - 217, 14, "#ffd166", "center", undefined, 800);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H - 270, 22, "#7cff9a", "center", undefined, 900); else Kit.text(ctx, TT("Tap a letter in the puzzle, then type its real letter", "הקישו על אות בחידה, ואז הקלידו את האות האמיתית"), W / 2, H - 260, 12, "#889"); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (p.y > H - 236 && p.y < H - 200 && Math.abs(p.x - W / 2) < 70) return hint(); const k = kbd.hit(p.x, p.y); if (k) { if (k === "⌫") put(null); else if (k !== "⏎") put(k.toUpperCase()); return; } for (const tl of tiles) if (tl.c && p.x >= tl.x && p.x <= tl.x + 23 && p.y >= tl.y && p.y <= tl.y + 48) { sel = tl.c; return; } });
+        addEventListener("keydown", (e) => { if (state !== "play") return; const k = kbd.key(e); if (!k) { if (e.key === "?") hint(); return; } e.preventDefault(); if (k === "⌫") put(null); else if (k !== "⏎") put(k.toUpperCase()); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.cg = { get s() { return { state, r, score }; }, solve() { if (state !== "play" || wait > 0) return; for (const tl of tiles) if (tl.c) guess[tl.c] = tl.ch; check(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קריפטוגרמה</h2><p>צפני החלפה כמו זה בני יותר מ-2,000 שנה: יוליוס קיסר הזיז כל אות בשלוש. קל לפרוץ אותם בעזרת 'ניתוח תדירויות', שתואר לראשונה בידי המלומד הערבי אל-כנדי במאה ה-9: E, T ו-A הן האותיות הנפוצות ביותר באנגלית, אז אותיות הצופן הנפוצות ביותר כנראה מייצגות אותן.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על אות צופן</td><td>בחירה</td></tr><tr><td>הקלדה / מקשים במסך</td><td>ניחוש האות</td></tr><tr><td>💡 / ?</td><td>רמז</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>חפשו THE: מילה נפוצה בת שלוש אותיות.</li><li>אותיות כפולות הן לרוב LL, EE, SS או OO.</li><li>מילה שמסתיימת בגרש ואות אחת היא לרוב 'S או 'T.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Cryptogram</h3><p>Start with short words.</p><p>Count which code letters appear most.</p><p>Use hints sparingly: they cost points.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/MorseCode/morsecode">קוד מורס</a><a href="/he/CodeBreaker/codebreaker">פורץ הקודים</a><a href="/he/WordGuess/wordguess">נחשו את המילה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

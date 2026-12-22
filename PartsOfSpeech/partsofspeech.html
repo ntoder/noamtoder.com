@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Parts of Speech: a free English grammar game. Decide whether the highlighted word in each sentence is a noun, verb, adjective or adverb.">
+    <title>Parts of Speech · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/PartsOfSpeech/partsofspeech"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PartsOfSpeech/partsofspeech"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PartsOfSpeech/partsofspeech"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PartsOfSpeech/partsofspeech"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Parts of <span>Speech</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Parts of Speech</h2>
+                <p id="startText">Each question shows an English sentence with one word highlighted in yellow. Decide what job that word is doing: a noun (person, place or thing), a verb (action), an adjective (describes a noun) or an adverb (describes how, when or where something happens). Fifteen sentences.</p>
+                <button class="btn" id="startBtn">📝 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Many adverbs end in -ly: quickly, softly, clearly.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Parts of Speech: is the highlighted word a noun, a verb, an adjective or an adverb?
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "partsofspeechBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const R = (n) => Math.floor(Math.random() * n), pickN = (arr, n) => arr.slice().sort(() => Math.random() - 0.5).slice(0, n), shuffle = (a) => a.sort(() => Math.random() - 0.5);
+        function mc(correct, wrongs, extra = {}) { const ch = shuffle([correct, ...wrongs.filter((w, i, a) => w !== correct && a.indexOf(w) === i).slice(0, (extra.n || 4) - 1)]); return { choices: ch, ans: ch.indexOf(correct), ...extra }; }
+        // shared quiz engine: rounds of multiple-choice questions drawn on the canvas, with streaks, speed bonus and stars at the end
+        const quiz = (() => {
+            let o = null, q = null, btns = [], fb = null, streak = 0;
+            const api = {
+                state: "ready", n: 0, score: 0, right: 0, tq: 0,
+                init(opts) { o = opts; },
+                start() { api.n = 0; api.score = 0; api.right = 0; streak = 0; fb = null; api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); next(); },
+                get q() { return q; }, get fb() { return fb; }, get streak() { return streak; },
+                pick(i) {
+                    if (api.state !== "play" || fb || !q) return; const ok = i === q.ans; fb = { i, ok, t: ok ? 0.75 : 1.5 };
+                    if (ok) { api.right++; streak++; const pts = 10 + Math.max(0, Math.round(8 - api.tq)) + Math.min(10, (streak - 1) * 2); api.score += pts; Kit.stat("score", api.score); Kit.tune([660, 880 + Math.min(streak, 6) * 40], 0.06, "triangle", 0.05); }
+                    else { streak = 0; Kit.beep(200, 0.25, "sawtooth", 0.04); }
+                    o.after && o.after(ok, q);
+                },
+                tick(dt) { if (api.state !== "play") return; if (fb) { fb.t -= dt; if (fb.t <= 0) { fb = null; api.n++; if (api.n >= o.rounds) return finish(); next(); } } else api.tq += dt; },
+                draw(ctx, W, H, top = 70) {
+                    Kit.text(ctx, `${Math.min(api.n + 1, o.rounds)} / ${o.rounds}`, 16, 22, 14, "#9ab", "left"); if (streak > 1) Kit.text(ctx, `🔥 ${streak}`, W - 16, 22, 15, "#ffd166", "right");
+                    ctx.fillStyle = "rgba(255,255,255,.08)"; ctx.fillRect(16, 38, W - 32, 5); ctx.fillStyle = "#7c5cff"; ctx.fillRect(16, 38, ((W - 32) * api.n) / o.rounds, 5);
+                    if (!q) return; const bh = q.bh || 64, cols = q.cols || 2, rows = Math.ceil(q.choices.length / cols), gap = 10, bw = (W - 32 - gap * (cols - 1)) / cols, by = H - 16 - rows * bh - (rows - 1) * gap;
+                    if (q.text) { const lines = String(q.text).split("\n"); lines.forEach((l, k) => Kit.text(ctx, l, W / 2, top + 16 + k * (q.size || 26) * 1.25, q.size || 26, "#fff")); }
+                    q.draw && q.draw(ctx, top + (q.text ? String(q.text).split("\n").length * (q.size || 26) * 1.25 + 6 : 0), by - 12);
+                    btns = q.choices.map((c, i) => ({ x: 16 + (i % cols) * (bw + gap), y: by + Math.floor(i / cols) * (bh + gap), w: bw, h: bh }));
+                    btns.forEach((b, i) => { let col = "rgba(255,255,255,.1)"; if (fb) { if (i === q.ans) col = "#2fbf71"; else if (i === fb.i) col = "#e0455a"; } ctx.fillStyle = col; Kit.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = 2; ctx.stroke(); if (q.drawChoice) q.drawChoice(ctx, i, b); else { const c = q.choices[i]; Kit.text(ctx, String(c), b.x + b.w / 2, b.y + b.h / 2 + 1, q.csize || Math.min(26, (b.w / Math.max(4, String(c).length)) * 1.5), "#fff"); } if (!("ontouchstart" in window) && q.choices.length <= 9) Kit.text(ctx, String(i + 1), b.x + 12, b.y + 12, 10, "rgba(255,255,255,.35)"); });
+                    if (fb && !fb.ok && q.explain) Kit.text(ctx, q.explain, W / 2, by - 22, 15, "#ffd166");
+                },
+                hit(x, y) { for (let i = 0; i < btns.length; i++) { const b = btns[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return api.pick(i); } o.tap && o.tap(x, y); },
+                key(e) { const k = parseInt(e.key, 10); if (k >= 1 && q && k <= q.choices.length) api.pick(k - 1); else if (e.key === " " && o.space) { e.preventDefault(); o.space(); } }
+            };
+            function next() { api.tq = 0; q = o.gen(api.n); o.onQ && o.onQ(q); }
+            function finish() { api.state = "over"; q = null; const pct = api.right / o.rounds, stars = pct >= 0.9 ? 3 : pct >= 0.7 ? 2 : pct >= 0.4 ? 1 : 0; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${"⭐".repeat(stars)}${"☆".repeat(3 - stars)}<br>${TT("Correct", "נכונות")}: ${api.right} / ${o.rounds}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.tune(stars >= 2 ? [523, 659, 784, 1047] : [523, 659], 0.1, "triangle", 0.05); setTimeout(() => Kit.show("over"), 300); }
+            return api;
+        })();
+
+        const S = [["The [cat] sat on the mat.", 0], ["The cat [sat] on the mat.", 1], ["She has a [red] bike.", 2], ["He ran [quickly] to school.", 3], ["We [play] football after lunch.", 1], ["The [teacher] smiled.", 0], ["It was a [cold] morning.", 2], ["The bird sang [loudly].", 3], ["My [brother] likes pizza.", 0], ["They [jumped] over the fence.", 1], ["What a [beautiful] garden!", 2], ["He [always] eats breakfast.", 3], ["The [river] flows to the sea.", 0], ["I [write] in my diary.", 1], ["The soup is [hot].", 2], ["She whispered [softly].", 3], ["We visited [Jerusalem] last year.", 0], ["Dogs [bark] at night.", 1], ["The [tall] tree fell.", 2], ["They arrived [late].", 3], ["My [happiness] grew.", 0], ["Please [close] the door.", 1], ["A [tiny] ant crawled by.", 2], ["He spoke very [clearly].", 3], ["The [team] won the cup.", 0], ["Birds [fly] south in winter.", 1], ["It was a [noisy] party.", 2], ["She [carefully] opened the box.", 3], ["I love [music].", 0], ["The baby [laughed].", 1]];
+        const NAMES = [["noun", "שם עצם"], ["verb", "פועל"], ["adjective", "שם תואר"], ["adverb", "תואר הפועל"]];
+        let order = [];
+        quiz.init({ rounds: 15, gen(i) { if (i === 0) order = S.slice().sort(() => Math.random() - 0.5); const [s, a] = order[i]; return { choices: NAMES.map((n) => TT(n[0], n[1])), ans: a, cols: 2, bh: 56, csize: 18, size: 17, text: TT("What is the highlighted word?", "מה המילה המודגשת?"), explain: [TT("A noun names a person, place or thing", "שם עצם הוא שם של אדם, מקום או דבר"), TT("A verb is an action or being word", "פועל הוא מילת פעולה"), TT("An adjective describes a noun", "שם תואר מתאר שם עצם"), TT("An adverb describes how, when or where", "תואר הפועל מתאר איך, מתי או איפה")][a],
+                draw(ctx, y0, y1) { const parts = s.split(/[\[\]]/), y = (y0 + y1) / 2 - 10; ctx.font = "800 22px Inter, sans-serif"; const wds = parts.map((p) => ctx.measureText(p).width), tot = wds.reduce((x, z) => x + z, 0); let x = W / 2 - tot / 2; ctx.textAlign = "left"; ctx.textBaseline = "middle"; parts.forEach((p, k) => { if (k === 1) { ctx.fillStyle = "#ffd166"; Kit.rr(ctx, x - 4, y - 16, wds[k] + 8, 32, 8); ctx.fill(); ctx.fillStyle = "#222"; } else ctx.fillStyle = "#fff"; ctx.fillText(p, x, y + 1); x += wds[k]; }); ctx.textAlign = "center"; } }; } });
+
+        Kit.stat("best", Kit.best(BEST));
+        function draw() { ctx.fillStyle = "#1b2433"; ctx.fillRect(0, 0, W, H); quiz.draw(ctx, W, H); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); quiz.hit(p.x, p.y); });
+        addEventListener("keydown", (e) => quiz.key(e));
+        $("startBtn").onclick = quiz.start; $("againBtn").onclick = quiz.start;
+        Kit.loop((dt) => { quiz.tick(dt); draw(); }).start();
+        if (window.__test) window.__test.qz = { get s() { return { state: quiz.state, n: quiz.n, right: quiz.right, score: quiz.score }; }, get q() { return quiz.q; }, get busy() { return !!quiz.fb; }, ans() { if (quiz.q && !quiz.fb) quiz.pick(quiz.q.ans); }, wrong() { if (quiz.q && !quiz.fb) quiz.pick((quiz.q.ans + 1) % quiz.q.choices.length); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Parts of Speech</h2><p>Grammarians have been sorting words into parts of speech for over two thousand years, since the ancient Greeks. The same word can change jobs: in 'I play' play is a verb, but in 'a good play' it's a noun. That's why you always look at how a word is used in its sentence.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / click an answer</td><td>Choose</td></tr><tr><td>1 – 4</td><td>Keyboard</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Can you put 'the' in front of it? Probably a noun.</li><li>Can you do it? Probably a verb.</li><li>Does it describe a thing? Adjective. An action? Adverb.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Parts of Speech</h3><p>Find the verb in the sentence first.</p><p>Ask: what does the highlighted word describe?</p><p>Read the tip after each mistake.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Homophones/homophones">Homophones</a><a href="/Prefixes/prefixes">Prefixes</a><a href="/Opposites/opposites">Opposites</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
