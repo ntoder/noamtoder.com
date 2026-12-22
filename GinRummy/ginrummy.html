@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Gin Rummy: the free classic card game against the computer. Form sets and runs, keep deadwood low, knock or go Gin, and reach 100 points first.">
+    <title>Gin Rummy · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/GinRummy/ginrummy"><link rel="alternate" hreflang="en" href="https://noamtoder.com/GinRummy/ginrummy"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/GinRummy/ginrummy"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/GinRummy/ginrummy"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Gin <span>Rummy</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>You</small></div><div class="stat"><b id="cpu">0</b><small>Computer</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="680"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Gin Rummy</h2>
+                <p id="startText">You and the computer each get 10 cards. On your turn, take either the face-up discard or the top card of the deck, then discard one card. Try to arrange your hand into melds: sets of 3 or 4 cards of the same rank, or runs of 3 or more in a row of the same suit (ace is low). Cards that aren't in a meld are 'deadwood', worth their face value (picture cards 10, ace 1). When your deadwood after discarding is 10 or less, you can knock to end the hand. The other player may lay their loose cards onto your melds, and then the lower deadwood scores the difference. Going Gin (no deadwood) earns a 25-point bonus, and so does an undercut (when the defender ties or beats the knocker). First to 100 wins.</p>
+                <button class="btn" id="startBtn">🃏 Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Your hand is sorted with melds first (green bars). Tap a card, then Discard, or Knock when it's offered.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Gin Rummy: draw and discard to form sets and runs. Knock when your leftover 'deadwood' is 10 or less, or go Gin with none at all.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ginrummyBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        // card-table helpers: fanned hands, hit testing, seats and speech bubbles
+        const tbl = {
+            pos(n, cw, maxW = W - 24) { const step = n > 1 ? Math.min(cw * 0.9, (maxW - cw) / (n - 1)) : 0, w = cw + step * (n - 1), x0 = (W - w) / 2; return Array.from({ length: n }, (_, i) => x0 + i * step); },
+            hand(h, y, cw, ch, o = {}) { const xs = tbl.pos(h.length, cw); h.forEach((c, i) => { const ok = o.ok ? o.ok(c, i) : true, lift = o.sel && o.sel(c, i) ? 14 : 0; ctx.globalAlpha = o.dimBad && !ok ? 0.45 : 1; card(xs[i], y - lift, c, cw, ch, true, (o.glow && ok) || !!lift); ctx.globalAlpha = 1; }); return xs; },
+            hit(h, x, y, top, cw, ch) { const xs = tbl.pos(h.length, cw); for (let i = h.length - 1; i >= 0; i--) if (x >= xs[i] && x <= xs[i] + cw && y >= top - 16 && y <= top + ch) return i; return -1; },
+            backs(n, cx, cy, cw, ch, vertical) { const step = Math.min(10, 120 / Math.max(1, n)); for (let i = 0; i < n; i++) card(vertical ? cx - cw / 2 : cx - (n * step) / 2 + i * step - cw / 2 + step / 2, vertical ? cy - (n * step) / 2 + i * step - ch / 2 : cy - ch / 2, { r: 1, s: 0 }, cw, ch, false); },
+            label(s, x, y, active, sub) { ctx.fillStyle = active ? "rgba(255,209,102,.9)" : "rgba(0,0,0,.45)"; const w = Math.max(70, s.length * 8 + 20); Kit.rr(ctx, x - w / 2, y - 12, w, 24, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 12, active ? "#222" : "#fff"); if (sub != null) Kit.text(ctx, String(sub), x, y + 22, 12, "#ffd166"); },
+            bubble(s, x, y) { ctx.font = "700 13px Inter, Rubik, system-ui, sans-serif"; const w = ctx.measureText(s).width + 20; ctx.fillStyle = "#fff"; Kit.rr(ctx, x - w / 2, y - 14, w, 28, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 13, "#222"); },
+            button(s, x, y, w, h, on = true, col = "#7c5cff") { ctx.fillStyle = on ? col : "rgba(255,255,255,.12)"; Kit.rr(ctx, x - w / 2, y - h / 2, w, h, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 15, on ? "#fff" : "#999"); return { x: x - w / 2, y: y - h / 2, w, h }; },
+            inside(b, x, y) { return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+        };
+        const CW = 52, CH = 74, HY = H - CH - 70, TARGET = 100;
+        const pv = (c) => Math.min(10, c.r), key = (c) => c.s * 13 + c.r;
+        let state = "ready", hands = [[], []], stock = [], discard = [], turn = 0, phase = "draw", sel = -1, msg = null, wait = 0, scores = [0, 0], showdown = null, btns = {}, drew = null, dealer = 1;
+        Kit.stat("best", Kit.best(BEST));
+        function allMelds(h) { const out = []; const byR = {}; h.forEach((c) => (byR[c.r] = byR[c.r] || []).push(c)); for (const r in byR) { const g = byR[r]; if (g.length >= 3) { out.push(g.slice(0, 3)); if (g.length === 4) { out.push(g.slice()); for (let k = 0; k < 4; k++) out.push(g.filter((_, i) => i !== k)); } } } for (let s = 0; s < 4; s++) { const cs = h.filter((c) => c.s === s).sort((a, b) => a.r - b.r); for (let i = 0; i < cs.length; i++) { let run = [cs[i]]; for (let j = i + 1; j < cs.length && cs[j].r === run[run.length - 1].r + 1; j++) { run = run.concat(cs[j]); if (run.length >= 3) out.push(run.slice()); } } } return out; }
+        function best(h) { const ms = allMelds(h); let bestDw = h.reduce((a, c) => a + pv(c), 0), bestSet = []; const rec = (i, used, chosen, covered) => { const dw = h.reduce((a, c) => a + (used.has(key(c)) ? 0 : pv(c)), 0); if (dw < bestDw) { bestDw = dw; bestSet = chosen.slice(); } for (let k = i; k < ms.length; k++) { if (ms[k].some((c) => used.has(key(c)))) continue; const u2 = new Set(used); ms[k].forEach((c) => u2.add(key(c))); chosen.push(ms[k]); rec(k + 1, u2, chosen, covered); chosen.pop(); } }; rec(0, new Set(), [], 0); const used = new Set(bestSet.flat().map(key)); return { dw: bestDw, melds: bestSet, dead: h.filter((c) => !used.has(key(c))) }; }
+        function deal() { const d = deck(); hands = [d.splice(0, 10), d.splice(0, 10)]; discard = [d.pop()]; stock = d; dealer = 1 - dealer; turn = 1 - dealer; phase = "draw"; sel = -1; showdown = null; drew = null; sortHand(); wait = 1; msg = { s: turn === 0 ? TT("Your turn: take the face-up card or draw from the deck", "התור שלכם: קחו את הקלף הגלוי או שלפו מהחפיסה") : TT("Computer goes first", "המחשב מתחיל"), a: 2.5 }; }
+        function sortHand() { const b = best(hands[0]); hands[0] = b.melds.flat().concat(b.dead.sort((a, c) => a.r - c.r || a.s - c.s)); }
+        function start() { scores = [0, 0]; dealer = 1; deal(); state = "play"; stat(); Kit.hide("start"); Kit.hide("over"); }
+        function stat() { Kit.stat("score", scores[0]); Kit.stat("cpu", scores[1]); }
+        function take(p, fromDiscard) { const c = fromDiscard ? discard.pop() : stock.pop(); hands[p].push(c); drew = fromDiscard ? c : null; phase = "discard"; beep(500, 0.03, "triangle", 0.03); if (p === 0) { sortHand(); sel = -1; } }
+        function drop(p, c, knock) { hands[p] = hands[p].filter((x) => x !== c); discard.push(c); beep(380, 0.04, "triangle", 0.03); if (p === 0) sortHand(); if (knock) return doKnock(p); if (stock.length <= 2) { msg = { s: TT("The deck ran out: this hand is a draw", "החפיסה נגמרה: היד הזו בתיקו"), a: 2.5 }; turn = -1; return setTimeout(deal, 2600); } turn = 1 - p; phase = "draw"; wait = 1; }
+        function doKnock(p) { const k = best(hands[p]), o = 1 - p; let d = best(hands[o]); const gin = k.dw === 0; let laid = []; if (!gin) { const melds = k.melds.map((m) => m.slice()); let changed = true; let dead = d.dead.slice(); while (changed) { changed = false; for (const c of dead) for (const m of melds) { const set = m.every((x) => x.r === m[0].r); if ((set && c.r === m[0].r && m.length < 4) || (!set && c.s === m[0].s && (c.r === m[0].r - 1 || c.r === m[m.length - 1].r + 1))) { m.push(c); m.sort((a, b) => a.r - b.r); dead = dead.filter((x) => x !== c); laid.push(c); changed = true; break; } } } d = { ...d, dw: dead.reduce((a, c) => a + pv(c), 0), dead }; }
+            let winner, pts; if (gin) { winner = p; pts = 25 + d.dw; } else if (d.dw <= k.dw) { winner = o; pts = 25 + (k.dw - d.dw); } else { winner = p; pts = d.dw - k.dw; }
+            scores[winner] += pts; stat(); showdown = { p, gin, k, d, laid, winner, pts }; turn = -1; phase = "show";
+            msg = { s: `${p === 0 ? TT("You", "אתם") : TT("Computer", "המחשב")} ${gin ? TT("went Gin!", "עשה ג׳ין!") : TT("knocked", "דפק")} · ${winner === 0 ? TT(`You score ${pts}`, `קיבלתם ${pts}`) : TT(`Computer scores ${pts}`, `המחשב קיבל ${pts}`)}${!gin && winner === o ? TT(" (undercut!)", " (עקיפה!)") : ""}`, a: 99 };
+            winner === 0 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(220, 0.3, "sawtooth", 0.04); }
+        function nextHand() { msg = null; if (Math.max(...scores) >= TARGET) return finish(); deal(); }
+        function finish() { state = "over"; const win = scores[0] > scores[1], sc = scores[0] + (win ? 100 : 0); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); setTimeout(() => { $("overText").innerHTML = `${win ? TT("You win the game! 🏆", "ניצחתם במשחק! 🏆") : TT("The computer wins the game", "המחשב ניצח במשחק")}<br>${TT("You", "אתם")} ${scores[0]} · ${TT("Computer", "מחשב")} ${scores[1]}`; Kit.show("over"); }, 300); }
+        function aiTurn() { const h = hands[1]; if (phase === "draw") { const top = discard[discard.length - 1], before = best(h).dw, after = Math.min(...h.map((x) => best(h.concat(top).filter((y) => y !== x)).dw)); take(1, after < before - 1); wait = 0.9; return; } let bestC = null, bestDw = 1e9; for (const c of hands[1]) { if (c === drew) continue; const dw = best(hands[1].filter((x) => x !== c)).dw - pv(c) * 0.01; if (dw < bestDw) { bestDw = dw; bestC = c; } } const realDw = best(hands[1].filter((x) => x !== bestC)).dw; drop(1, bestC, realDw <= (stock.length < 12 ? 10 : 6)); }
+        function update(dt) { if (msg && msg.a < 90) msg.a -= dt; if (state !== "play" || turn !== 1) return; wait -= dt; if (wait <= 0) aiTurn(); }
+        function meldRows(melds, dead, y, scale = 0.8) { const cw = CW * scale, ch = CH * scale; let x = 14; melds.forEach((m) => { m.forEach((c, i) => card(x + i * cw * 0.45, y, c, cw, ch, true)); x += cw * 0.45 * (m.length - 1) + cw + 10; }); if (dead) dead.forEach((c, i) => card(x + i * cw * 0.45, y, c, cw, ch, true, true)); }
+        function draw() {
+            ctx.fillStyle = "#1e3b5a"; ctx.fillRect(0, 0, W, H); if (!discard.length) { hands = [[], []]; }
+            tbl.label(`${TT("Computer", "מחשב")}: ${scores[1]}`, W - 80, 22, turn === 1);
+            if (showdown) { const s = showdown, kp = s.p, dp = 1 - s.p; Kit.text(ctx, kp === 1 ? TT(`Computer's melds (deadwood ${s.k.dw})`, `הצירופים של המחשב (עודף ${s.k.dw})`) : TT(`Computer's hand (deadwood ${s.d.dw})`, `היד של המחשב (עודף ${s.d.dw})`), W / 2, 48, 13, "#cde"); meldRows(kp === 1 ? s.k.melds : s.d.melds, kp === 1 ? s.k.dead : s.d.dead, 62); btns.next = tbl.button(TT("Next hand ▶", "יד הבאה ▶"), W / 2, H / 2 + 20, 170, 44, true); }
+            else { tbl.backs(hands[1].length, W / 2, 70, 34, 48, false); btns.next = null; }
+            const sx = W / 2 - CW - 14, dx = W / 2 + 14, cy = H / 2 - 110;
+            if (!showdown) { card(sx, cy, { r: 1, s: 0 }, CW, CH, false); Kit.text(ctx, `${stock.length}`, sx + CW / 2, cy + CH + 10, 11, "#bcd"); const t = discard[discard.length - 1]; if (t) card(dx, cy, t, CW, CH, true, turn === 0 && phase === "draw"); if (turn === 0 && phase === "draw") { ctx.strokeStyle = "rgba(255,209,102,.9)"; ctx.lineWidth = 3; Kit.rr(ctx, sx - 4, cy - 4, CW + 8, CH + 8, 9); ctx.stroke(); } }
+            const b = best(hands[0]); const inMeld = new Set(b.melds.flat().map(key));
+            tbl.hand(hands[0], HY, CW, CH, { sel: (c, i) => i === sel, ok: (c) => inMeld.has(key(c)), glow: false });
+            const xs = tbl.pos(hands[0].length, CW); hands[0].forEach((c, i) => { if (inMeld.has(key(c))) { ctx.fillStyle = "#2fbf71"; ctx.fillRect(xs[i] + 4, HY + CH - 6 - (i === sel ? 14 : 0), CW * 0.45, 4); } });
+            Kit.text(ctx, `${TT("You", "אתם")}: ${scores[0]} · ${TT("Deadwood", "עודף")}: ${b.dw}${hands[0].length === 11 ? TT(" (before discarding)", " (לפני השלכה)") : ""}`, W / 2, HY - 26, 14, "#fff");
+            btns.discard = btns.knock = null; if (state === "play" && turn === 0 && phase === "discard" && sel >= 0) { const after = best(hands[0].filter((_, i) => i !== sel)).dw; btns.discard = tbl.button(TT("Discard", "השלכה"), W / 2 - (after <= 10 ? 80 : 0), H - 36, 140, 40, hands[0][sel] !== drew); if (after <= 10) btns.knock = tbl.button(after === 0 ? TT("Gin! 🎉", "ג׳ין! 🎉") : TT(`Knock (${after})`, `דפיקה (${after})`), W / 2 + 80, H - 36, 140, 40, hands[0][sel] !== drew, "#2fbf71"); }
+            Kit.text(ctx, TT(`First to ${TARGET} wins`, `הראשון ל-${TARGET} מנצח`), 14, 22, 11, "#9ab", "left");
+            if (msg && msg.a > 0) tbl.bubble(msg.s, W / 2, showdown ? H / 2 - 30 : cy + CH + 36);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); if (btns.next && tbl.inside(btns.next, q.x, q.y)) return nextHand(); if (turn !== 0) return; const sx = W / 2 - CW - 14, dx = W / 2 + 14, cy = H / 2 - 110;
+            if (phase === "draw") { if (q.y >= cy && q.y <= cy + CH) { if (q.x >= sx && q.x <= sx + CW) return take(0, false); if (q.x >= dx && q.x <= dx + CW) return take(0, true); } return; }
+            if (tbl.inside(btns.knock, q.x, q.y) && hands[0][sel] !== drew) return drop(0, hands[0][sel], true); if (tbl.inside(btns.discard, q.x, q.y)) { if (hands[0][sel] === drew) { msg = { s: TT("You can't throw back the card you just picked up", "אי אפשר להחזיר את הקלף שהרגע לקחתם"), a: 1.6 }; return; } return drop(0, hands[0][sel], false); } const i = tbl.hit(hands[0], q.x, q.y, HY, CW, CH); if (i >= 0) sel = sel === i ? -1 : i; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.gr = { get s() { return { state, scores: scores.join(","), turn, phase, stock: stock.length }; }, step() { if (state !== "play") return; if (phase === "show") return nextHand(); if (turn !== 0) return; if (phase === "draw") return take(0, false); let bc = null, bd = 1e9; for (const c of hands[0]) { if (c === drew) continue; const dw = best(hands[0].filter((x) => x !== c)).dw; if (dw < bd) { bd = dw; bc = c; } } drop(0, bc, bd <= 10); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Gin Rummy</h2><p>Gin Rummy became hugely popular in the United States in the 1930s and 40s, especially among Hollywood film stars, who played it between scenes. It's a game of memory and probability: by remembering which cards your opponent picks up and throws away, you can guess what they're collecting and avoid feeding them.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap the deck or the face-up card</td><td>Draw</td></tr><tr><td>Tap a card, then Discard</td><td>Discard</td></tr><tr><td>Knock / Gin</td><td>End the hand when your deadwood is 10 or less</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Throw away high deadwood (kings, queens) early.</li><li>Watch what the computer picks up from the discard pile, and don't throw it cards it wants.</li><li>Knocking early with low deadwood often beats waiting for Gin.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Gin Rummy</h3><p>Early in the hand, keep cards that could become melds in two ways, like the 7♥ when you hold the 7♠ and the 8♥.</p><p>Don't take the face-up card unless it helps you right away; it tells the computer what you're collecting.</p><p>If the computer knocks often, keep your deadwood low all the time so you can't be caught with big cards.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/CrazyEights/crazyeights">Crazy Eights</a><a href="/Hearts/hearts">Hearts</a><a href="/GoFish/gofish">Go Fish</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

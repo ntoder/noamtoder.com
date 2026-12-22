@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Liar&#x27;s Dice: a free bluffing dice game against three computer players. Bid on hidden dice, use probability, call liar, and be the last with dice.">
+    <title>Liar&#x27;s Dice · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/LiarsDice/liarsdice"><link rel="alternate" hreflang="en" href="https://noamtoder.com/LiarsDice/liarsdice"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/LiarsDice/liarsdice"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/LiarsDice/liarsdice"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Liar's <span>Dice</span></h1>
+        <div class="stats"><div class="stat"><b id="score">5</b><small>Your dice</small></div><div class="stat"><b id="left">15</b><small>Their dice</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Liar&#x27;s Dice</h2>
+                <p id="startText">Each player has five dice that only they can see. Players take turns making a bid about all the dice on the table, like '4 × 5', meaning 'there are at least four fives'. Ones are wild: they count as every number. Each new bid must be higher: either more dice, or the same number of dice with a higher face. Instead of bidding, you can call 'Liar!' on the last bid. Then everyone shows their dice: if the bid was too high, the bidder loses a die; if it was true, the caller loses one. Be the last player with dice left!</p>
+                <button class="btn" id="startBtn">🎲 Roll</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Use − and + for the number of dice and tap a face from 2 to 6. Your matching dice glow.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Liar's Dice: everyone hides their dice. Bid on how many of a face are on the whole table (ones are wild), or call "Liar!" on the last bid.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "liarsdiceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+        function die(x, y, s, v, opt = {}) { ctx.save(); ctx.translate(x, y); if (opt.rot) ctx.rotate(opt.rot); ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, -s / 2 + 3, -s / 2 + 4, s, s, s * 0.18); ctx.fill(); ctx.fillStyle = opt.held ? "#ffe9a0" : opt.dim ? "#9a9aa8" : "#fdfdf8"; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.fill(); if (opt.held) { ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 3; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.stroke(); } ctx.fillStyle = opt.color || "#222"; for (const [a, b] of PIPS[v] || []) { ctx.beginPath(); ctx.arc(a * s * 0.26, b * s * 0.26, s * 0.09, 0, 7); ctx.fill(); } ctx.restore(); }
+        // card-table helpers: fanned hands, hit testing, seats and speech bubbles
+        const tbl = {
+            pos(n, cw, maxW = W - 24) { const step = n > 1 ? Math.min(cw * 0.9, (maxW - cw) / (n - 1)) : 0, w = cw + step * (n - 1), x0 = (W - w) / 2; return Array.from({ length: n }, (_, i) => x0 + i * step); },
+            hand(h, y, cw, ch, o = {}) { const xs = tbl.pos(h.length, cw); h.forEach((c, i) => { const ok = o.ok ? o.ok(c, i) : true, lift = o.sel && o.sel(c, i) ? 14 : 0; ctx.globalAlpha = o.dimBad && !ok ? 0.45 : 1; card(xs[i], y - lift, c, cw, ch, true, (o.glow && ok) || !!lift); ctx.globalAlpha = 1; }); return xs; },
+            hit(h, x, y, top, cw, ch) { const xs = tbl.pos(h.length, cw); for (let i = h.length - 1; i >= 0; i--) if (x >= xs[i] && x <= xs[i] + cw && y >= top - 16 && y <= top + ch) return i; return -1; },
+            backs(n, cx, cy, cw, ch, vertical) { const step = Math.min(10, 120 / Math.max(1, n)); for (let i = 0; i < n; i++) card(vertical ? cx - cw / 2 : cx - (n * step) / 2 + i * step - cw / 2 + step / 2, vertical ? cy - (n * step) / 2 + i * step - ch / 2 : cy - ch / 2, { r: 1, s: 0 }, cw, ch, false); },
+            label(s, x, y, active, sub) { ctx.fillStyle = active ? "rgba(255,209,102,.9)" : "rgba(0,0,0,.45)"; const w = Math.max(70, s.length * 8 + 20); Kit.rr(ctx, x - w / 2, y - 12, w, 24, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 12, active ? "#222" : "#fff"); if (sub != null) Kit.text(ctx, String(sub), x, y + 22, 12, "#ffd166"); },
+            bubble(s, x, y) { ctx.font = "700 13px Inter, Rubik, system-ui, sans-serif"; const w = ctx.measureText(s).width + 20; ctx.fillStyle = "#fff"; Kit.rr(ctx, x - w / 2, y - 14, w, 28, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 13, "#222"); },
+            button(s, x, y, w, h, on = true, col = "#7c5cff") { ctx.fillStyle = on ? col : "rgba(255,255,255,.12)"; Kit.rr(ctx, x - w / 2, y - h / 2, w, h, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 15, on ? "#fff" : "#999"); return { x: x - w / 2, y: y - h / 2, w, h }; },
+            inside(b, x, y) { return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+        };
+        const NAMES = () => [TT("You", "אתם"), TT("Robo", "רובו"), TT("Bea", "בי"), TT("Max", "מקס")];
+        const SEAT = [{ x: W / 2, y: H - 160 }, { x: 70, y: H / 2 - 70 }, { x: W / 2, y: 60 }, { x: W - 70, y: H / 2 - 70 }];
+        let state = "ready", cups = [], counts = [5, 5, 5, 5], bid = null, turn = 0, pq = 1, pf = 2, msg = null, wait = 0, reveal = 0, rounds = 0, ui = {}, lastLoser = 0, talk = [null, null, null, null];
+        Kit.stat("best", Kit.best(BEST));
+        const alive = (p) => counts[p] > 0, total = () => counts.reduce((a, b) => a + b, 0);
+        const nextP = (p) => { let n = (p + 1) % 4; while (!alive(n)) n = (n + 1) % 4; return n; };
+        const valid = (q, f) => !bid || q > bid.q || (q === bid.q && f > bid.f);
+        function roll() { cups = counts.map((n) => Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6)).sort()); bid = null; talk = [null, null, null, null]; pq = 1; pf = 2; beep(260, 0.12, "square", 0.03); }
+        function start() { counts = [5, 5, 5, 5]; rounds = 0; turn = 0; roll(); reveal = 0; msg = { s: TT("You start the bidding", "אתם פותחים בהכרזות"), a: 2 }; state = "play"; stat(); Kit.hide("start"); Kit.hide("over"); }
+        function stat() { Kit.stat("score", counts[0]); Kit.stat("left", counts.filter((c, i) => i && c).length); }
+        function makeBid(p, q, f) { bid = { p, q, f }; talk[p] = { s: `${q} × ${f}`, t: 3 }; beep(p ? 420 : 560, 0.04, "triangle", 0.03); turn = nextP(p); wait = 1.1; if (turn === 0) { pq = bid.q; pf = bid.f; if (!valid(pq, pf)) { if (pf < 6) pf++; else { pq++; pf = 2; } } } }
+        function callLiar(p) {
+            const n = cups.flat().filter((v) => v === bid.f || v === 1).length, ok = n >= bid.q, loser = ok ? p : bid.p;
+            talk[p] = { s: TT("Liar!", "שקרן!"), t: 3 }; reveal = 2.6; counts[loser]--; lastLoser = loser; rounds++;
+            msg = { s: TT(`There ${n === 1 ? "is" : "are"} ${n} × ${bid.f} (ones count too). ${NAMES()[loser]} lose${loser === 0 ? "" : "s"} a die!`, `יש ${n} × ${bid.f} (גם האחדות נחשבות). ${NAMES()[loser]} מאבד${loser === 0 ? "ים" : ""} קובייה!`), a: 3 };
+            loser === 0 ? beep(180, 0.4, "sawtooth", 0.04) : tune([660, 880], 0.06, "triangle", 0.05); stat(); turn = -1;
+            setTimeout(() => { if (state !== "play") return; if (!counts[0]) return finish(false); if (counts.filter((c, i) => i && c).length === 0) return finish(true); reveal = 0; roll(); turn = alive(loser) ? loser : nextP(loser); wait = 1; }, 2800);
+        }
+        function aiAct(p) { const mine = cups[p], others = total() - mine.length; const exp = (f) => mine.filter((v) => v === f || v === 1).length + others / 3;
+            if (bid) { const e = exp(bid.f); if (bid.q > e + 1.1 + Math.random() * 0.8) return callLiar(p); }
+            let best = null; for (let f = 2; f <= 6; f++) { const e = exp(f); for (let q = bid ? bid.q : 1; q <= Math.ceil(e + 0.6); q++) if (valid(q, f)) { const risk = q - e + Math.random() * 0.6; if (!best || risk < best.risk) best = { q, f, risk }; break; } }
+            if (!best) return callLiar(p); makeBid(p, best.q, best.f); }
+        function finish(win) { state = "over"; const sc = win ? 100 + counts[0] * 20 : rounds * 3; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); win ? tune([523, 659, 784, 1047], 0.09, "triangle", 0.05) : beep(200, 0.4, "sawtooth", 0.04); setTimeout(() => { $("overText").innerHTML = `${win ? TT("You're the last one with dice! 🏆", "נשארתם אחרונים עם קוביות! 🏆") : TT("You ran out of dice", "נגמרו לכם הקוביות")}<br>${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }, 600); }
+        function update(dt) { if (msg) msg.a -= dt; talk.forEach((t) => t && (t.t -= dt)); if (state !== "play" || turn <= 0) return; wait -= dt; if (wait <= 0) aiAct(turn); }
+        function draw() {
+            ctx.fillStyle = "#2b1d3a"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#3b2a52"; ctx.beginPath(); ctx.ellipse(W / 2, H / 2 - 40, W * 0.36, H * 0.22, 0, 0, 7); ctx.fill();
+            if (!cups.length) cups = [[1, 2, 3, 4, 5], [1], [1], [1]];
+            for (let p = 1; p < 4; p++) { const s = SEAT[p]; tbl.label(`${NAMES()[p]} ${"🎲".repeat(0)}`, s.x, s.y, turn === p, `${counts[p]} ${TT("dice", "קוביות")}`); if (reveal > 0) cups[p].forEach((v, i) => die(s.x - ((cups[p].length - 1) * 26) / 2 + i * 26, s.y + 52, 22, v, { held: bid && (v === bid.f || v === 1) })); else if (counts[p]) { ctx.fillStyle = "#8a5a2b"; ctx.beginPath(); ctx.moveTo(s.x - 26, s.y + 70); ctx.lineTo(s.x - 18, s.y + 34); ctx.lineTo(s.x + 18, s.y + 34); ctx.lineTo(s.x + 26, s.y + 70); ctx.fill(); } if (talk[p] && talk[p].t > 0) tbl.bubble(talk[p].s, s.x, s.y + 96); }
+            if (bid) Kit.text(ctx, TT(`Current bid: ${bid.q} × ${bid.f} (by ${NAMES()[bid.p]})`, `הכרזה נוכחית: ${bid.q} × ${bid.f} (של ${NAMES()[bid.p]})`), W / 2, H / 2 - 50, 17, "#ffd166"); else Kit.text(ctx, TT("No bid yet", "עוד אין הכרזה"), W / 2, H / 2 - 50, 15, "#bba");
+            Kit.text(ctx, TT(`${total()} dice on the table · ones are wild`, `${total()} קוביות על השולחן · אחדות הן ג׳וקר`), W / 2, H / 2 - 24, 12, "#a9b");
+            const my = cups[0] || []; my.forEach((v, i) => die(W / 2 - ((my.length - 1) * 50) / 2 + i * 50, H - 196, 42, v, { held: bid && (v === bid.f || v === 1) }));
+            tbl.label(TT("Your dice", "הקוביות שלכם"), W / 2, H - 236, turn === 0);
+            ui = {}; if (state === "play" && turn === 0) { const y = H - 120; ui.qm = tbl.button("−", W / 2 - 180, y, 36, 36); Kit.text(ctx, `${pq}`, W / 2 - 140, y, 22, "#fff"); ui.qp = tbl.button("+", W / 2 - 100, y, 36, 36); Kit.text(ctx, "×", W / 2 - 66, y, 18, "#ccd"); ui.f = []; for (let f = 2; f <= 6; f++) ui.f.push(tbl.button(String(f), W / 2 - 30 + (f - 2) * 44, y, 38, 38, true, f === pf ? "#7c5cff" : "rgba(255,255,255,.15)")); ui.bid = tbl.button(TT(`Bid ${pq} × ${pf}`, `הכרזה ${pq} × ${pf}`), W / 2 - 80, H - 64, 150, 44, valid(pq, pf)); if (bid) ui.liar = tbl.button(TT("🚨 Liar!", "🚨 שקרן!"), W / 2 + 85, H - 64, 130, 44, true, "#e63946"); }
+            if (msg && msg.a > 0) tbl.bubble(msg.s, W / 2, H / 2 + 6);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 0) return; const q = Kit.point(cv, e); if (tbl.inside(ui.qm, q.x, q.y)) pq = Math.max(1, pq - 1); else if (tbl.inside(ui.qp, q.x, q.y)) pq = Math.min(total(), pq + 1); else if (ui.f && ui.f.some((b, i) => tbl.inside(b, q.x, q.y) && ((pf = i + 2), true))) {} else if (tbl.inside(ui.bid, q.x, q.y) && valid(pq, pf)) makeBid(0, pq, pf); else if (tbl.inside(ui.liar, q.x, q.y)) callLiar(0); else return; beep(600, 0.02, "triangle", 0.02); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ld = { get s() { return { state, counts: counts.join(","), turn, rounds }; }, step() { if (state === "play" && turn === 0) aiAct(0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Liar&#x27;s Dice</h2><p>Liar's Dice is a bluffing game that's hundreds of years old, played in many countries under different names, such as Perudo or Dudo in South America. It's a brilliant way to practise probability: with ones wild, each hidden die has a 1 in 3 chance of matching any face, so if there are 12 dice you can't see, you'd expect about 4 matches among them.</p></section>
+        <section><h3>How to play</h3><table><tr><td>− / +</td><td>How many dice</td></tr><tr><td>2 – 6</td><td>Which face</td></tr><tr><td>Bid / Liar!</td><td>Make your move</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Expected count = your matching dice + (hidden dice ÷ 3).</li><li>Bid on faces you have lots of; it's safer.</li><li>Fewer dice in play means smaller, more careful bids.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Liar&#x27;s Dice</h3><p>Count your own matching dice first (remember ones count as anything).</p><p>Add a third of the dice you can't see. A bid much higher than that total is probably a lie.</p><p>Raising the face while keeping the same number of dice is a cheap way to pass the pressure to the next player.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Cheat/cheat">Cheat</a><a href="/Farkle/farkle">Farkle</a><a href="/ShipCaptainCrew/shipcaptaincrew">Ship, Captain &amp; Crew</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cheat (I Doubt It): a free bluffing card game against three computer players. Play cards face down, bluff, call &#x27;Cheat!&#x27; and be first to empty your hand.">
+    <title>Cheat · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Cheat/cheat"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Cheat/cheat"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Cheat/cheat"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Cheat/cheat"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Che<span>at</span></h1>
+        <div class="stats"><div class="stat"><b id="score">13</b><small>Your cards</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="680"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Cheat</h2>
+                <p id="startText">All the cards are dealt out. Players take turns putting 1 to 4 cards face down on the pile and saying what they are. The ranks go in order: the first player plays aces, the next plays twos, then threes, and so on up to kings, then back to aces. You must say the current rank, even if you don't have it, so sometimes you have to bluff! After each play, anyone can shout 'Cheat!'. If the cards weren't all the right rank, the cheater picks up the whole pile; if they were honest, the person who shouted takes it. First to get rid of all their cards wins.</p>
+                <button class="btn" id="startBtn">🤥 Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap cards to select them, then the Play button. When the computer plays, you have a moment to press Cheat!</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cheat: play cards face down and say they're the next rank. Lie if you have to! Anyone can shout "Cheat!", and whoever is wrong picks up the whole pile.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cheatBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        // card-table helpers: fanned hands, hit testing, seats and speech bubbles
+        const tbl = {
+            pos(n, cw, maxW = W - 24) { const step = n > 1 ? Math.min(cw * 0.9, (maxW - cw) / (n - 1)) : 0, w = cw + step * (n - 1), x0 = (W - w) / 2; return Array.from({ length: n }, (_, i) => x0 + i * step); },
+            hand(h, y, cw, ch, o = {}) { const xs = tbl.pos(h.length, cw); h.forEach((c, i) => { const ok = o.ok ? o.ok(c, i) : true, lift = o.sel && o.sel(c, i) ? 14 : 0; ctx.globalAlpha = o.dimBad && !ok ? 0.45 : 1; card(xs[i], y - lift, c, cw, ch, true, (o.glow && ok) || !!lift); ctx.globalAlpha = 1; }); return xs; },
+            hit(h, x, y, top, cw, ch) { const xs = tbl.pos(h.length, cw); for (let i = h.length - 1; i >= 0; i--) if (x >= xs[i] && x <= xs[i] + cw && y >= top - 16 && y <= top + ch) return i; return -1; },
+            backs(n, cx, cy, cw, ch, vertical) { const step = Math.min(10, 120 / Math.max(1, n)); for (let i = 0; i < n; i++) card(vertical ? cx - cw / 2 : cx - (n * step) / 2 + i * step - cw / 2 + step / 2, vertical ? cy - (n * step) / 2 + i * step - ch / 2 : cy - ch / 2, { r: 1, s: 0 }, cw, ch, false); },
+            label(s, x, y, active, sub) { ctx.fillStyle = active ? "rgba(255,209,102,.9)" : "rgba(0,0,0,.45)"; const w = Math.max(70, s.length * 8 + 20); Kit.rr(ctx, x - w / 2, y - 12, w, 24, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 12, active ? "#222" : "#fff"); if (sub != null) Kit.text(ctx, String(sub), x, y + 22, 12, "#ffd166"); },
+            bubble(s, x, y) { ctx.font = "700 13px Inter, Rubik, system-ui, sans-serif"; const w = ctx.measureText(s).width + 20; ctx.fillStyle = "#fff"; Kit.rr(ctx, x - w / 2, y - 14, w, 28, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 13, "#222"); },
+            button(s, x, y, w, h, on = true, col = "#7c5cff") { ctx.fillStyle = on ? col : "rgba(255,255,255,.12)"; Kit.rr(ctx, x - w / 2, y - h / 2, w, h, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 15, on ? "#fff" : "#999"); return { x: x - w / 2, y: y - h / 2, w, h }; },
+            inside(b, x, y) { return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+        };
+        const NAMES = () => [TT("You", "אתם"), TT("Robo", "רובו"), TT("Bea", "בי"), TT("Max", "מקס")], CW = 54, CH = 76, HY = H - CH - 64;
+        const SEAT = [null, { x: 70, y: 150 }, { x: W / 2, y: 40 }, { x: W - 70, y: 150 }];
+        const RN = () => [TT("aces", "אסים"), TT("twos", "שתיים"), TT("threes", "שלוש"), TT("fours", "ארבע"), TT("fives", "חמש"), TT("sixes", "שש"), TT("sevens", "שבע"), TT("eights", "שמונה"), TT("nines", "תשע"), TT("tens", "עשר"), TT("jacks", "נסיכים"), TT("queens", "מלכות"), TT("kings", "מלכים")];
+        let state = "ready", hands = [], pile = [], last = null, rank = 1, turn = 0, sel = [], msg = null, wait = 0, phase = "play", window2 = 0, reveal = null, btnPlay = null, btnCheat = null, said = null;
+        Kit.stat("best", Kit.best(BEST));
+        const byR = (a, b) => a.r - b.r || a.s - b.s;
+        function start() { const d = deck(); hands = [0, 1, 2, 3].map((p) => d.filter((_, i) => i % 4 === p).sort(byR)); pile = []; last = null; rank = 1; turn = 0; sel = []; phase = "play"; reveal = null; said = null; msg = { s: TT("You start: play your aces (or pretend to!)", "אתם מתחילים: שחקו אסים (או תעמידו פנים!)"), a: 2.5 }; state = "play"; Kit.stat("score", 13); Kit.hide("start"); Kit.hide("over"); }
+        function play(p, cards) { hands[p] = hands[p].filter((c) => !cards.includes(c)); pile.push(...cards); last = { p, cards, rank }; said = { p, n: cards.length, rank, t: 2 }; beep(p ? 400 : 520, 0.05, "triangle", 0.03); if (p === 0) Kit.stat("score", hands[0].length); phase = "call"; window2 = p === 0 ? 0.9 : 1.8; }
+        function resolve(caller) {
+            const lie = last.cards.some((c) => c.r !== last.rank), loser = lie ? last.p : caller; reveal = { cards: last.cards, lie, t: 1.8 };
+            msg = { s: `${NAMES()[caller]}: "${TT("Cheat!", "שקרן!")}" · ${lie ? TT(`${NAMES()[last.p]} was lying!`, `${NAMES()[last.p]} שיקר!`) : TT(`${NAMES()[last.p]} told the truth!`, `${NAMES()[last.p]} אמר אמת!`)}`, a: 2.2 };
+            lie === (caller === 0) ? tune([660, 880], 0.06, "triangle", 0.05) : beep(200, 0.25, "sawtooth", 0.04);
+            hands[loser].push(...pile); hands[loser].sort(byR); pile = []; Kit.stat("score", hands[0].length); wait = 1.6; phase = "pause"; setTimeout(() => advance(), 1500);
+        }
+        function aiCall(p) { if (!last || last.p === p) return false; const have = hands[p].filter((c) => c.r === last.rank).length; if (have + last.cards.length > 4) return true; if (!hands[last.p].length) return Math.random() < 0.7; const chance = (have >= 2 ? 0.35 : have === 1 ? 0.15 : 0.08) + (last.cards.length >= 3 ? 0.2 : 0); return Math.random() < chance; }
+        function advance() { if (state !== "play") return; if (last && !hands[last.p].length) return finish(last.p); phase = "play"; turn = (last.p + 1) % 4; rank = (last.rank % 13) + 1; sel = []; wait = 0.7; last = phase === "play" ? last : last; }
+        function aiPlay(p) { const real = hands[p].filter((c) => c.r === rank); if (real.length && Math.random() < 0.85) { const extra = Math.random() < 0.25 && hands[p].length > real.length ? [hands[p].filter((c) => c.r !== rank).sort((a, b) => Math.abs(b.r - rank) - Math.abs(a.r - rank))[0]] : []; play(p, real.concat(extra).slice(0, 4)); } else { const far = hands[p].slice().sort((a, b) => Math.abs(((b.r - rank + 13) % 13) - 6.5) - Math.abs(((a.r - rank + 13) % 13) - 6.5)); play(p, far.slice(0, Math.random() < 0.7 ? 1 : 2)); } }
+        function finish(p) { if (state !== "play") return; state = "over"; const win = p === 0, sc = win ? 200 : Math.max(0, 100 - hands[0].length * 4); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); win ? tune([523, 659, 784, 1047], 0.09, "triangle", 0.05) : beep(200, 0.4, "sawtooth", 0.04); setTimeout(() => { $("overText").innerHTML = `${win ? TT("You got rid of all your cards! 🏆", "נפטרתם מכל הקלפים! 🏆") : `${NAMES()[p]} ${TT("got rid of all their cards.", "נפטר מכל הקלפים.")}`}<br>${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }, 1300); }
+        function update(dt) {
+            if (msg) msg.a -= dt; if (said) said.t -= dt; if (reveal) { reveal.t -= dt; if (reveal.t <= 0) reveal = null; } if (state !== "play") return;
+            if (phase === "call") { window2 -= dt; if (window2 > 0) return; for (let k = 1; k <= 3; k++) { const p = (last.p + k) % 4; if (p !== 0 && aiCall(p)) return resolve(p); } phase = "pause"; advance(); return; }
+            if (phase === "play" && turn !== 0) { wait -= dt; if (wait <= 0) aiPlay(turn); }
+        }
+        function draw() {
+            ctx.fillStyle = "#3d2a1f"; ctx.fillRect(0, 0, W, H); if (!hands.length) hands = [[], [], [], []];
+            for (let p = 1; p < 4; p++) { tbl.backs(Math.min(hands[p].length, 14), SEAT[p].x, SEAT[p].y + 52, 28, 40, false); tbl.label(`${NAMES()[p]}: ${hands[p].length}`, SEAT[p].x, SEAT[p].y, turn === p && phase === "play"); if (said && said.p === p && said.t > 0) tbl.bubble(TT(`${said.n} ${RN()[said.rank - 1]}!`, `${said.n} ${RN()[said.rank - 1]}!`), SEAT[p].x, SEAT[p].y + 100); }
+            const cx = W / 2, cy = H / 2 - 40; for (let k = 0; k < Math.min(pile.length, 12); k++) card(cx - CW / 2 + ((k * 37) % 13) - 6, cy - CH / 2 + ((k * 23) % 9) - 4, { r: 1, s: 0 }, CW, CH, false); Kit.text(ctx, `${TT("Pile", "ערימה")}: ${pile.length}`, cx, cy + CH / 2 + 16, 13, "#edc");
+            if (reveal) reveal.cards.forEach((c, i) => card(cx - (reveal.cards.length * (CW + 4)) / 2 + i * (CW + 4), cy - CH / 2, c, CW, CH, true, c.r !== (last ? last.rank : 0)));
+            Kit.text(ctx, phase === "play" ? TT(`Now playing: ${RN()[rank - 1]}`, `עכשיו משחקים: ${RN()[rank - 1]}`) : "", cx, cy - CH / 2 - 22, 16, "#ffd166");
+            tbl.hand(hands[0], HY, CW, CH, { sel: (c) => sel.includes(c) });
+            tbl.label(`${NAMES()[0]}: ${hands[0].length}`, W / 2, H - 50, turn === 0 && phase === "play");
+            btnPlay = btnCheat = null;
+            if (state === "play" && phase === "play" && turn === 0) btnPlay = tbl.button(sel.length ? TT(`Play ${sel.length} as ${RN()[rank - 1]}`, `שחקו ${sel.length} בתור ${RN()[rank - 1]}`) : TT("Pick 1–4 cards", "בחרו 1–4 קלפים"), W / 2, HY - 32, 220, 40, sel.length > 0);
+            if (state === "play" && phase === "call" && last && last.p !== 0) btnCheat = tbl.button(TT("🚨 Cheat!", "🚨 שקרן!"), W / 2, HY - 32, 160, 44, true, "#e63946");
+            if (msg && msg.a > 0) tbl.bubble(msg.s, W / 2, cy + CH / 2 + 46);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); if (btnCheat && tbl.inside(btnCheat, q.x, q.y)) return resolve(0); if (btnPlay && tbl.inside(btnPlay, q.x, q.y) && sel.length) return play(0, sel); if (phase !== "play" || turn !== 0) return; const i = tbl.hit(hands[0], q.x, q.y, HY, CW, CH); if (i < 0) return; const c = hands[0][i]; sel = sel.includes(c) ? sel.filter((x) => x !== c) : sel.length < 4 ? sel.concat(c) : sel; beep(600, 0.02, "triangle", 0.02); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ch = { get s() { return { state, mine: hands[0] ? hands[0].length : 0, pile: pile.length, phase, turn }; }, step() { if (state !== "play") return; if (phase === "play" && turn === 0) { const real = hands[0].filter((c) => c.r === rank); play(0, real.length ? real : [hands[0][0]]); } else if (phase === "call" && last && last.p !== 0 && Math.random() < 0.2) resolve(0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Cheat</h2><p>Cheat, also called I Doubt It or Bluff, is a classic party card game played around the world. It's unusual because lying is part of the rules. Good players keep track of which cards they hold: if you have three kings and someone claims to play two kings, they must be lying!</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap cards</td><td>Select (up to 4)</td></tr><tr><td>Play button</td><td>Put them down</td></tr><tr><td>Cheat! button</td><td>Accuse the last player</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Count: if you hold 3 of a rank and someone claims 2 of it, they're lying!</li><li>Bluff with cards you'll need least, far from the upcoming ranks.</li><li>Claiming 4 cards at once is suspicious; others are more likely to call.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Cheat</h3><p>Look at your hand and the order of ranks to see which turns you'll have to bluff on. Plan ahead.</p><p>Mix truth and lies. If you always tell the truth when you can, opponents learn to call you only when you bluff.</p><p>When an opponent has only one or two cards left, be extra ready to call 'Cheat!'.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/LiarsDice/liarsdice">Liar&#x27;s Dice</a><a href="/OldMaid/oldmaid">Old Maid</a><a href="/GoFish/gofish">Go Fish</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

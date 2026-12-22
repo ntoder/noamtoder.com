@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Speed: a free fast card game against the computer. No turns: play cards one higher or lower than the centre piles as fast as you can.">
+    <title>Speed · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Speed/speed"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Speed/speed"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Speed/speed"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Speed/speed"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Sp<span>eed</span></h1>
+        <div class="stats"><div class="stat"><b id="score">20</b><small>Your cards</small></div><div class="stat"><b id="cpu">20</b><small>Computer</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="640"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Speed</h2>
+                <p id="startText">You and the computer each have five cards in hand and fifteen more in a draw pile. There are no turns: play as fast as you can! You can put a card on either centre pile if it's one higher or one lower than the top card (suit doesn't matter, and kings and aces connect). Your hand refills from your draw pile automatically. When nobody can play, new cards are flipped onto the centre from the side piles. First to play all 20 of their cards wins the round, and then the computer gets faster.</p>
+                <button class="btn" id="startBtn">⚡ Go</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Too slow!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap a bright card to play it instantly. If it fits both piles, tap the pile you want.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Speed: no turns! Race the computer to play cards one higher or lower than either centre pile. First to get rid of all their cards wins.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "speedBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        // card-table helpers: fanned hands, hit testing, seats and speech bubbles
+        const tbl = {
+            pos(n, cw, maxW = W - 24) { const step = n > 1 ? Math.min(cw * 0.9, (maxW - cw) / (n - 1)) : 0, w = cw + step * (n - 1), x0 = (W - w) / 2; return Array.from({ length: n }, (_, i) => x0 + i * step); },
+            hand(h, y, cw, ch, o = {}) { const xs = tbl.pos(h.length, cw); h.forEach((c, i) => { const ok = o.ok ? o.ok(c, i) : true, lift = o.sel && o.sel(c, i) ? 14 : 0; ctx.globalAlpha = o.dimBad && !ok ? 0.45 : 1; card(xs[i], y - lift, c, cw, ch, true, (o.glow && ok) || !!lift); ctx.globalAlpha = 1; }); return xs; },
+            hit(h, x, y, top, cw, ch) { const xs = tbl.pos(h.length, cw); for (let i = h.length - 1; i >= 0; i--) if (x >= xs[i] && x <= xs[i] + cw && y >= top - 16 && y <= top + ch) return i; return -1; },
+            backs(n, cx, cy, cw, ch, vertical) { const step = Math.min(10, 120 / Math.max(1, n)); for (let i = 0; i < n; i++) card(vertical ? cx - cw / 2 : cx - (n * step) / 2 + i * step - cw / 2 + step / 2, vertical ? cy - (n * step) / 2 + i * step - ch / 2 : cy - ch / 2, { r: 1, s: 0 }, cw, ch, false); },
+            label(s, x, y, active, sub) { ctx.fillStyle = active ? "rgba(255,209,102,.9)" : "rgba(0,0,0,.45)"; const w = Math.max(70, s.length * 8 + 20); Kit.rr(ctx, x - w / 2, y - 12, w, 24, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 12, active ? "#222" : "#fff"); if (sub != null) Kit.text(ctx, String(sub), x, y + 22, 12, "#ffd166"); },
+            bubble(s, x, y) { ctx.font = "700 13px Inter, Rubik, system-ui, sans-serif"; const w = ctx.measureText(s).width + 20; ctx.fillStyle = "#fff"; Kit.rr(ctx, x - w / 2, y - 14, w, 28, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 13, "#222"); },
+            button(s, x, y, w, h, on = true, col = "#7c5cff") { ctx.fillStyle = on ? col : "rgba(255,255,255,.12)"; Kit.rr(ctx, x - w / 2, y - h / 2, w, h, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 15, on ? "#fff" : "#999"); return { x: x - w / 2, y: y - h / 2, w, h }; },
+            inside(b, x, y) { return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+        };
+        const CW = 64, CH = 90, HY = H - CH - 70;
+        let state = "ready", hand = [[], []], draws = [[], []], side = [[], []], center = [[], []], sel = -1, cpuT = 0, stuckT = 0, level = 1, msg = null, flash = [0, 0], wins = 0;
+        Kit.stat("best", Kit.best(BEST));
+        const fitsOn = (c, i) => { const t = center[i][center[i].length - 1]; if (!t) return false; const d = Math.abs(t.r - c.r); return d === 1 || d === 12; };
+        function refill(p) { while (hand[p].length < 5 && draws[p].length) hand[p].push(draws[p].pop()); }
+        function deal() { const d = deck(); for (const p of [0, 1]) { draws[p] = d.splice(0, 15); side[p] = d.splice(0, 5); hand[p] = []; refill(p); } center = [[d.pop()], [d.pop()]]; sel = -1; cpuT = 1.6; stuckT = 0; msg = { s: TT("GO!", "קדימה!"), a: 1 }; }
+        function start() { level = 1; wins = 0; deal(); state = "play"; stat(); Kit.hide("start"); Kit.hide("over"); }
+        function stat() { Kit.stat("score", hand[0].length + draws[0].length); Kit.stat("cpu", hand[1].length + draws[1].length); }
+        function play(p, k, i) { const c = hand[p][k]; if (!c || !fitsOn(c, i)) return false; hand[p].splice(k, 1); center[i].push(c); flash[i] = 0.25; refill(p); stuckT = 0; beep(p ? 420 : 620, 0.04, "triangle", 0.04); stat(); if (!hand[p].length && !draws[p].length) finish(p); return true; }
+        const canMove = (p) => hand[p].some((c) => fitsOn(c, 0) || fitsOn(c, 1));
+        function flipSides() { for (const p of [0, 1]) { const src = side[p].length ? side[p] : side[1 - p].length ? side[1 - p] : null; if (src) center[p].push(src.pop()); else { const all = center[0].slice(0, -1).concat(center[1].slice(0, -1)).sort(() => Math.random() - 0.5); center = [[center[0][center[0].length - 1]], [center[1][center[1].length - 1]]]; side = [all.slice(0, all.length >> 1), all.slice(all.length >> 1)]; if (side[p].length) center[p].push(side[p].pop()); } } msg = { s: TT("Nobody can move: new centre cards!", "אף אחד לא יכול לזוז: קלפי מרכז חדשים!"), a: 1.4 }; beep(300, 0.1, "square", 0.04); stuckT = 0; }
+        function finish(p) { if (state !== "play") return; if (p === 0) { wins++; level++; tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: TT(`You win round ${wins}! The computer gets faster…`, `ניצחתם בסבב ${wins}! המחשב מאיץ…`), a: 2 }; Kit.stat("score", 0); state = "pause"; setTimeout(() => { deal(); state = "play"; stat(); }, 2000); return; } state = "over"; const sc = wins * 100 + Math.max(0, 20 - (hand[0].length + draws[0].length)) * 3; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); beep(200, 0.4, "sawtooth", 0.04); setTimeout(() => { $("overText").innerHTML = `${TT("The computer was faster this time", "המחשב היה מהיר יותר הפעם")}<br>${TT("Rounds won", "סבבים שניצחתם")}: ${wins}<br>${TT("Score", "ניקוד")}: ${sc}`; Kit.show("over"); }, 800); }
+        function update(dt) { if (msg) msg.a -= dt; flash = flash.map((f) => Math.max(0, f - dt)); if (state !== "play") return; cpuT -= dt; if (cpuT <= 0) { cpuT = Math.max(0.45, 1.5 - level * 0.17) * (0.7 + Math.random() * 0.6); for (let k = 0; k < hand[1].length; k++) { const i = fitsOn(hand[1][k], 0) ? 0 : fitsOn(hand[1][k], 1) ? 1 : -1; if (i >= 0) { play(1, k, i); break; } } } if (!canMove(0) && !canMove(1)) { stuckT += dt; if (stuckT > 1.2) flipSides(); } }
+        const CXs = [W / 2 - CW - 14, W / 2 + 14], CY = H / 2 - CH / 2 - 20;
+        function draw() {
+            ctx.fillStyle = "#3b1f1f"; ctx.fillRect(0, 0, W, H); if (!center[0].length) deal();
+            tbl.backs(hand[1].length, W / 2, 46, 34, 48, false); Kit.text(ctx, `${TT("Computer", "מחשב")}: ${hand[1].length + draws[1].length}`, W / 2, 86, 13, "#fcc");
+            for (const p of [0, 1]) { const x = p ? W - 70 : 16, y = CY + 6; if (side[p].length) card(x, y, { r: 1, s: 0 }, 54, 76, false); Kit.text(ctx, `${side[p].length}`, x + 27, y + 88, 11, "#dbb"); }
+            center.forEach((pile, i) => { const t = pile[pile.length - 1]; if (t) card(CXs[i], CY, t, CW, CH, true, flash[i] > 0); const ok = sel >= 0 && hand[0][sel] && fitsOn(hand[0][sel], i); if (ok) { ctx.strokeStyle = "#2fbf71"; ctx.lineWidth = 3; Kit.rr(ctx, CXs[i] - 4, CY - 4, CW + 8, CH + 8, 10); ctx.stroke(); } });
+            tbl.hand(hand[0], HY, CW, CH, { ok: (c) => fitsOn(c, 0) || fitsOn(c, 1), sel: (c, i) => i === sel, glow: true });
+            if (draws[0].length) { card(16, HY + 6, { r: 1, s: 0 }, 44, 62, false); Kit.text(ctx, `${draws[0].length}`, 38, HY + 82, 11, "#dbb"); }
+            Kit.text(ctx, `${TT("You", "אתם")}: ${hand[0].length + draws[0].length} · ${TT("Round", "סבב")} ${wins + 1}`, W / 2, H - 34, 13, "#fdd");
+            if (msg && msg.a > 0) tbl.bubble(msg.s, W / 2, CY + CH + 34);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const q = Kit.point(cv, e); const k = tbl.hit(hand[0], q.x, q.y, HY, CW, CH); if (k >= 0) { const c = hand[0][k]; const i = fitsOn(c, 0) ? 0 : fitsOn(c, 1) ? 1 : -1; const both = fitsOn(c, 0) && fitsOn(c, 1); if (i >= 0 && !both) { play(0, k, i); sel = -1; } else if (both) sel = k; else { beep(160, 0.06, "sawtooth", 0.03); sel = -1; } return; } for (let i = 0; i < 2; i++) if (q.x >= CXs[i] && q.x <= CXs[i] + CW && q.y >= CY && q.y <= CY + CH && sel >= 0) { play(0, sel, i); sel = -1; return; } sel = -1; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.sp = { get s() { return { state, mine: hand[0].length + draws[0].length, cpu: hand[1].length + draws[1].length, wins }; }, step() { if (state !== "play") return; for (let k = 0; k < hand[0].length; k++) for (let i = 0; i < 2; i++) if (fitsOn(hand[0][k], i)) return play(0, k, i); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Speed</h2><p>Speed, sometimes called Spit, is one of the few card games where there are no turns at all, so quick eyes and fast fingers matter as much as thinking. It's a great way to practise 'one more, one less' with numbers. Expert players don't look at the centre piles card by card: they keep the two numbers in their head and scan their hand for neighbours.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a card</td><td>Play it</td></tr><tr><td>Tap a centre pile</td><td>Choose which pile, when it fits both</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Keep the two centre numbers in your head and scan your hand for neighbours.</li><li>Chains are fast: 6, then 7, then 8 on the same pile.</li><li>Kings and aces connect, so a K can go on an A and vice versa.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Speed</h3><p>Look for runs in your hand. If you hold 4, 5 and 6, and a 3 is on the pile, you can play all three in a row.</p><p>Don't wait for the perfect move. In Speed, a quick ordinary move beats a slow clever one.</p><p>Each round you win makes the computer faster, so later rounds test your speed.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Snap/snap">Snap</a><a href="/ReactionTest/reaction">Reaction Test</a><a href="/HigherLower/higherlower">Higher or Lower</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

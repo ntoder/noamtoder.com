@@ -1,0 +1,134 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="משחק קוביות מהיר לכולם. גלגלו חמש קוביות עד שלוש פעמים כדי למצוא 6 (ספינה), 5 (קפטן) ו-4 (צוות); שתי הקוביות האחרונות הן המטען.">
+    <title>ספינה, קפטן וצוות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ShipCaptainCrew/shipcaptaincrew"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ShipCaptainCrew/shipcaptaincrew"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ShipCaptainCrew/shipcaptaincrew"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ShipCaptainCrew/shipcaptaincrew">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">ספינה, קפטן וצוות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Cargo</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>ספינה, קפטן וצוות</h2>
+                <p id="startText">בתורכם אפשר לגלגל חמש קוביות עד שלוש פעמים. קודם צריך 6 (הספינה). רק כשיש ספינה, 5 נחשב לקפטן, ורק עם קפטן 4 נחשב לצוות. הקוביות האלה מונחות בצד אוטומטית. כשיש ספינה, קפטן וצוות, שתי הקוביות האחרות הן המטען, והסכום שלהן הוא הניקוד שלכם בתור. אם נשארו גלגולים אפשר לשמור את המטען או לגלגל שוב את שתי הקוביות. בלי ספינה, קפטן וצוות אחרי שלושה גלגולים הניקוד הוא 0. אחרי חמישה סבבים, הסכום הגבוה מנצח.</p>
+                <button class="btn" id="startBtn">⛵ מפליגים</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>סוף המסע</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">גלגלו עם הכפתור או רווח. כשיש לכם את שלושתם, החליטו: לשמור את המטען, או להסתכן בגלגול נוסף?</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ship, Captain and Crew: roll five dice up to three times. You need a 6 (the ship), then a 5 (the captain), then a 4 (the crew). The other two dice are your cargo score.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "shipcaptaincrewBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+        function die(x, y, s, v, opt = {}) { ctx.save(); ctx.translate(x, y); if (opt.rot) ctx.rotate(opt.rot); ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, -s / 2 + 3, -s / 2 + 4, s, s, s * 0.18); ctx.fill(); ctx.fillStyle = opt.held ? "#ffe9a0" : opt.dim ? "#9a9aa8" : "#fdfdf8"; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.fill(); if (opt.held) { ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 3; Kit.rr(ctx, -s / 2, -s / 2, s, s, s * 0.18); ctx.stroke(); } ctx.fillStyle = opt.color || "#222"; for (const [a, b] of PIPS[v] || []) { ctx.beginPath(); ctx.arc(a * s * 0.26, b * s * 0.26, s * 0.09, 0, 7); ctx.fill(); } ctx.restore(); }
+        // card-table helpers: fanned hands, hit testing, seats and speech bubbles
+        const tbl = {
+            pos(n, cw, maxW = W - 24) { const step = n > 1 ? Math.min(cw * 0.9, (maxW - cw) / (n - 1)) : 0, w = cw + step * (n - 1), x0 = (W - w) / 2; return Array.from({ length: n }, (_, i) => x0 + i * step); },
+            hand(h, y, cw, ch, o = {}) { const xs = tbl.pos(h.length, cw); h.forEach((c, i) => { const ok = o.ok ? o.ok(c, i) : true, lift = o.sel && o.sel(c, i) ? 14 : 0; ctx.globalAlpha = o.dimBad && !ok ? 0.45 : 1; card(xs[i], y - lift, c, cw, ch, true, (o.glow && ok) || !!lift); ctx.globalAlpha = 1; }); return xs; },
+            hit(h, x, y, top, cw, ch) { const xs = tbl.pos(h.length, cw); for (let i = h.length - 1; i >= 0; i--) if (x >= xs[i] && x <= xs[i] + cw && y >= top - 16 && y <= top + ch) return i; return -1; },
+            backs(n, cx, cy, cw, ch, vertical) { const step = Math.min(10, 120 / Math.max(1, n)); for (let i = 0; i < n; i++) card(vertical ? cx - cw / 2 : cx - (n * step) / 2 + i * step - cw / 2 + step / 2, vertical ? cy - (n * step) / 2 + i * step - ch / 2 : cy - ch / 2, { r: 1, s: 0 }, cw, ch, false); },
+            label(s, x, y, active, sub) { ctx.fillStyle = active ? "rgba(255,209,102,.9)" : "rgba(0,0,0,.45)"; const w = Math.max(70, s.length * 8 + 20); Kit.rr(ctx, x - w / 2, y - 12, w, 24, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 12, active ? "#222" : "#fff"); if (sub != null) Kit.text(ctx, String(sub), x, y + 22, 12, "#ffd166"); },
+            bubble(s, x, y) { ctx.font = "700 13px Inter, Rubik, system-ui, sans-serif"; const w = ctx.measureText(s).width + 20; ctx.fillStyle = "#fff"; Kit.rr(ctx, x - w / 2, y - 14, w, 28, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 13, "#222"); },
+            button(s, x, y, w, h, on = true, col = "#7c5cff") { ctx.fillStyle = on ? col : "rgba(255,255,255,.12)"; Kit.rr(ctx, x - w / 2, y - h / 2, w, h, 12); ctx.fill(); Kit.text(ctx, s, x, y + 1, 15, on ? "#fff" : "#999"); return { x: x - w / 2, y: y - h / 2, w, h }; },
+            inside(b, x, y) { return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+        };
+        const NAMES = () => [TT("You", "אתם"), TT("Robo", "רובו"), TT("Bea", "בי"), TT("Max", "מקס")], ROUNDS = 5;
+        let state = "ready", round = 0, turn = 0, dice = [], rolls = 0, got = { s: false, c: false, w: false }, totals = [0, 0, 0, 0], last = [null, null, null, null], rolling = 0, msg = null, wait = 0, btnRoll = null, btnKeep = null, phase = "turn";
+        Kit.stat("best", Kit.best(BEST));
+        const cargo = () => (got.s && got.c && got.w ? dice.filter((d) => !d.lock).reduce((a, d) => a + d.v, 0) : 0);
+        function newTurn(p) { turn = p; dice = Array.from({ length: 5 }, () => ({ v: 1 + Math.floor(Math.random() * 6), lock: null })); rolls = 0; got = { s: false, c: false, w: false }; phase = "turn"; wait = 0.8; }
+        function start() { round = 0; totals = [0, 0, 0, 0]; last = [null, null, null, null]; msg = null; newTurn(0); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function claim() { for (const [k, v, lab] of [["s", 6, "ship"], ["c", 5, "captain"], ["w", 4, "crew"]]) { if (got[k]) continue; const d = dice.find((x) => !x.lock && x.v === v); if (!d) break; d.lock = lab; got[k] = true; } }
+        function roll() { if (rolls >= 3 || rolling > 0) return; rolling = 0.5; rolls++; beep(300, 0.05, "square", 0.03); dice.forEach((d) => { if (!d.lock) d.v = 1 + Math.floor(Math.random() * 6); }); }
+        function settle() { claim(); const full = got.s && got.c && got.w; if (rolls >= 3) return endTurn(); if (turn !== 0) { wait = 0.9; } else msg = { s: full ? TT(`Cargo ${cargo()}: keep it or roll the cargo again?`, `מטען ${cargo()}: לשמור או לגלגל שוב את המטען?`) : TT(`${3 - rolls} roll${3 - rolls === 1 ? "" : "s"} left`, `נשארו ${3 - rolls} גלגולים`), a: 3 }; }
+        function endTurn() { const sc = cargo(); last[turn] = sc; totals[turn] += sc; if (turn === 0) Kit.stat("score", totals[0]); msg = { s: `${NAMES()[turn]}: ${got.s && got.c && got.w ? TT(`cargo ${sc}`, `מטען ${sc}`) : TT("no ship, captain and crew: 0", "אין ספינה, קפטן וצוות: 0")}`, a: 1.6 }; sc >= 10 ? tune([660, 880], 0.06, "triangle", 0.04) : beep(260, 0.08, "square", 0.03); phase = "done"; setTimeout(() => { if (state !== "play") return; if (turn < 3) newTurn(turn + 1); else { round++; if (round >= ROUNDS) return finish(); last = [null, null, null, null]; newTurn(0); } }, 1400); }
+        function aiThink() { if (rolling > 0 || phase !== "turn") return; if (rolls === 0) return roll(); const full = got.s && got.c && got.w; if (rolls >= 3) return endTurn(); if (full && (cargo() >= 8 || rolls >= 2 && cargo() >= 7)) return endTurn(); roll(); }
+        function finish() { state = "over"; const best = Math.max(...totals), win = totals[0] === best; const sc = totals[0] + (win ? 50 : 0); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); win ? tune([523, 659, 784, 1047], 0.09, "triangle", 0.05) : beep(200, 0.4, "sawtooth", 0.04); setTimeout(() => { $("overText").innerHTML = `${win ? TT("You win the voyage! ⛵", "ניצחתם במסע! ⛵") : TT("Another crew won this time", "צוות אחר ניצח הפעם")}<br>${NAMES().map((n, i) => `${n}: ${totals[i]}`).join(" · ")}`; Kit.show("over"); }, 900); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (rolling > 0) { rolling -= dt; if (rolling <= 0) settle(); return; } if (turn !== 0 && phase === "turn") { wait -= dt; if (wait <= 0) { wait = 0.9; aiThink(); } } }
+        function draw() {
+            ctx.fillStyle = "#123a5a"; ctx.fillRect(0, 0, W, H); if (!dice.length) newTurn(0);
+            NAMES().forEach((n, p) => { const x = 16 + p * ((W - 32) / 4) + (W - 32) / 8; tbl.label(n, x, 26, turn === p && state === "play", `${totals[p]}${last[p] != null ? ` (+${last[p]})` : ""}`); });
+            Kit.text(ctx, `${TT("Round", "סבב")} ${Math.min(round + 1, ROUNDS)} / ${ROUNDS}`, W / 2, 78, 13, "#9bd");
+            const slots = [["ship", "⛵", TT("Ship 6", "ספינה 6")], ["captain", "🧑‍✈️", TT("Captain 5", "קפטן 5")], ["crew", "👥", TT("Crew 4", "צוות 4")]];
+            slots.forEach(([k, e, lab], i) => { const x = W / 2 - 150 + i * 100, y = 120; ctx.fillStyle = "rgba(255,255,255,.08)"; Kit.rr(ctx, x, y, 100 - 10, 110, 12); ctx.fill(); Kit.text(ctx, e, x + 45, y + 22, 22); Kit.text(ctx, lab, x + 45, y + 96, 12, "#cde"); const d = dice.find((q) => q.lock === k); if (d) die(x + 45, y + 60, 46, d.v); });
+            const free = dice.filter((d) => !d.lock); free.forEach((d, i) => die(W / 2 - ((free.length - 1) * 66) / 2 + i * 66, 300, 54, rolling > 0 ? 1 + Math.floor(Math.random() * 6) : d.v, { rot: rolling > 0 ? Math.random() - 0.5 : 0 }));
+            Kit.text(ctx, got.s && got.c && got.w ? `${TT("Cargo", "מטען")}: ${cargo()}` : TT("Find 6, then 5, then 4", "מצאו 6, אחר כך 5, ואז 4"), W / 2, 352, 16, got.s && got.c && got.w ? "#7cff9a" : "#ffd166");
+            btnRoll = btnKeep = null; if (state === "play" && turn === 0 && phase === "turn" && rolling <= 0) { btnRoll = tbl.button(rolls === 0 ? TT("🎲 Roll", "🎲 גלגול") : TT(`🎲 Roll again (${3 - rolls})`, `🎲 שוב (${3 - rolls})`), W / 2 - (got.s && got.c && got.w ? 90 : 0), 410, 170, 46, rolls < 3); if (got.s && got.c && got.w && rolls > 0) btnKeep = tbl.button(TT(`✋ Keep ${cargo()}`, `✋ לשמור ${cargo()}`), W / 2 + 95, 410, 150, 46, true, "#2fbf71"); }
+            if (msg && msg.a > 0) tbl.bubble(msg.s, W / 2, H - 40);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 0) return; const q = Kit.point(cv, e); if (btnKeep && tbl.inside(btnKeep, q.x, q.y)) return endTurn(); if (btnRoll && tbl.inside(btnRoll, q.x, q.y)) roll(); });
+        addEventListener("keydown", (e) => { if (e.code === "Space" && state === "play" && turn === 0 && phase === "turn") { e.preventDefault(); roll(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.sc = { get s() { return { state, round, totals: totals.join(","), turn }; }, step() { if (state === "play" && turn === 0 && phase === "turn" && rolling <= 0) aiThink(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על ספינה, קפטן וצוות</h2><p>ספינה, קפטן וצוות הוא משחק קוביות ותיק. הוא מצוין ללימוד הסתברות: הסיכוי לגלגל 6, 5 ו-4 בשלושה ניסיונות טוב, אבל לא בטוח. הבחירה המעניינת היא מתי לעצור: מטען של 7 הוא ממוצע, אז גלגול חוזר ממטען נמוך בדרך כלל משתלם, ואילו גלגול חוזר מ-10 ומעלה מסוכן.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גלגול / רווח</td><td>גלגול הקוביות הפנויות</td></tr><tr><td>שמירה</td><td>עצירה עם המטען</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>המטען הממוצע הוא 7, אז גלגלו שוב כל דבר מתחתיו אם נשאר גלגול.</li><li>מטען של 10 ומעלה טוב מאוד: שמרו אותו.</li><li>צריך את ה-6 לפני שה-5 נחשב, ואת ה-5 לפני שה-4 נחשב.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Ship, Captain &amp; Crew</h3><p>Every roll, dice that fill the next slot are locked in automatically, in order: ship, captain, crew.</p><p>Two dice add up to 7 on average. A cargo of 9 or more beats most rerolls.</p><p>Getting all three in your last roll still counts, but then you can't improve the cargo.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Farkle/farkle">פרקל</a><a href="/he/DiceFive/dicefive">חמש קוביות</a><a href="/he/Pig/pig">חזיר</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
