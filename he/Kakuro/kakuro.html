@@ -1,0 +1,164 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="תשבץ של מספרים! מלאו כל רצף לבן בספרות 1 עד 9 שמסתכמות ברמז שלו, בלי לחזור על ספרה באותו רצף.">
+    <title>קאקורו · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Kakuro/kakuro"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Kakuro/kakuro"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Kakuro/kakuro"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Kakuro/kakuro">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קאקורו</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="540"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קאקורו</h2>
+                <p id="startText">קאקורו הוא כמו תשבץ, אבל עם מספרים. בכל משבצת אפורה יש רמז. המספר בפינה הימנית העליונה הוא הסכום של המשבצות הלבנות מימינה, עד המשבצת האפורה הבאה. המספר בפינה השמאלית התחתונה הוא הסכום של המשבצות הלבנות מתחתיה. מלאו כל משבצת לבנה בספרה מ-1 עד 9 כך שכל הסכומים יהיו נכונים. ספרה לא יכולה להופיע פעמיים באותו רצף. רמזים נצבעים בירוק כשהרצף נכון ובאדום כשמשהו לא בסדר.</p>
+                <button class="btn" id="startBtn">➕ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל החידות נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ חידות חדשות</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הקישו על משבצת לבנה ואז על מספר. במקלדת: הקלידו ספרות, השתמשו בחיצים, ו-Backspace למחיקה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Kakuro: a crossword with numbers. Fill each white run with digits 1–9 that add up to its clue, with no digit repeated in a run.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "kakuroBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        const SIZES = [5, 6, 7], GS = 400, OX = (W - GS) / 2, OY = 66;
+        let n = 5, blk = [], sol = [], val = [], runH = [], runV = [], runs = [], sel = null, t = 0;
+        function gen() {
+            for (let tries = 0; tries < 400; tries++) {
+                blk = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => r === 0 || c === 0 || Math.random() < 0.22));
+                for (let pass = 0; pass < 6; pass++) for (let r = 1; r < n; r++) for (let c = 1; c < n; c++) { if (blk[r][c]) continue; const h = (!blk[r][c - 1] || (c + 1 < n && !blk[r][c + 1])), v = (!blk[r - 1][c] || (r + 1 < n && !blk[r + 1][c])); if (!h || !v) blk[r][c] = true; }
+                // runs
+                runs = []; runH = blk.map((row) => row.map(() => -1)); runV = blk.map((row) => row.map(() => -1));
+                for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!blk[r][c] && (c === 0 || blk[r][c - 1])) { const cells = []; for (let k = c; k < n && !blk[r][k]; k++) cells.push([r, k]); if (cells.length > 9) continue; runs.push({ cells, dir: "h", clue: [r, c - 1] }); cells.forEach(([a, b]) => (runH[a][b] = runs.length - 1)); }
+                for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) if (!blk[r][c] && (r === 0 || blk[r - 1][c])) { const cells = []; for (let k = r; k < n && !blk[k][c]; k++) cells.push([k, c]); runs.push({ cells, dir: "v", clue: [r - 1, c] }); cells.forEach(([a, b]) => (runV[a][b] = runs.length - 1)); }
+                const whites = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!blk[r][c]) whites.push([r, c]);
+                if (whites.length < (n - 1) * (n - 1) * 0.55 || whites.some(([r, c]) => runH[r][c] < 0 || runV[r][c] < 0)) continue;
+                sol = blk.map((row) => row.map(() => 0)); let steps = 0;
+                const fill = (i) => { if (i === whites.length) return true; if (++steps > 20000) return false; const [r, c] = whites[i]; const used = new Set([...runs[runH[r][c]].cells, ...runs[runV[r][c]].cells].map(([a, b]) => sol[a][b])); for (const d of [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5)) { if (used.has(d)) continue; sol[r][c] = d; if (fill(i + 1)) return true; } sol[r][c] = 0; return false; };
+                if (!fill(0)) continue;
+                runs.forEach((ru) => (ru.sum = ru.cells.reduce((s, [a, b]) => s + sol[a][b], 0)));
+                return;
+            }
+        }
+        function build(lv) { n = SIZES[lv]; gen(); val = blk.map((row) => row.map(() => 0)); sel = null; for (let r = 0; r < n && !sel; r++) for (let c = 0; c < n; c++) if (!blk[r][c]) { sel = [r, c]; break; } }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        const runOK = (ru) => { const v = ru.cells.map(([a, b]) => val[a][b]); return v.every(Boolean) && new Set(v).size === v.length && v.reduce((a, b) => a + b, 0) === ru.sum; };
+        const runBad = (ru) => { const v = ru.cells.map(([a, b]) => val[a][b]).filter(Boolean); return new Set(v).size !== v.length || v.reduce((a, b) => a + b, 0) > ru.sum || (v.length === ru.cells.length && v.reduce((a, b) => a + b, 0) !== ru.sum); };
+        function put(d) { if (puz.state !== "play" || !sel) return; val[sel[0]][sel[1]] = d; beep(d ? 600 + d * 20 : 300, 0.03); if (runs.every(runOK)) puz.solved(); }
+        function draw() {
+            ctx.fillStyle = "#151a2a"; ctx.fillRect(0, 0, W, H); if (!blk.length) { n = 5; gen(); val = blk.map((row) => row.map(() => 0)); }
+            puz.hud(TT(`Kakuro ${puz.lv + 1}/${SIZES.length}`, `קאקורו ${puz.lv + 1}/${SIZES.length}`));
+            const s = GS / n;
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+                const x = OX + c * s, y = OY + r * s;
+                if (blk[r][c]) {
+                    ctx.fillStyle = "#2a3148"; ctx.fillRect(x, y, s, s);
+                    const right = runs.find((ru) => ru.dir === "h" && ru.clue[0] === r && ru.clue[1] === c), down = runs.find((ru) => ru.dir === "v" && ru.clue[0] === r && ru.clue[1] === c);
+                    if (right || down) { ctx.strokeStyle = "#566"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + s, y + s); ctx.stroke(); }
+                    if (right) Kit.text(ctx, String(right.sum), x + s * 0.7, y + s * 0.3, s * 0.27, runOK(right) ? "#7cff9a" : runBad(right) ? "#ff7a8a" : "#fff", "center", undefined, 800);
+                    if (down) Kit.text(ctx, String(down.sum), x + s * 0.3, y + s * 0.72, s * 0.27, runOK(down) ? "#7cff9a" : runBad(down) ? "#ff7a8a" : "#fff", "center", undefined, 800);
+                } else {
+                    const on = sel && sel[0] === r && sel[1] === c, same = sel && (runH[r][c] === runH[sel[0]][sel[1]] || runV[r][c] === runV[sel[0]][sel[1]]);
+                    ctx.fillStyle = on ? "#ffe9a8" : same ? "#e3ebff" : "#f4f6fb"; ctx.fillRect(x, y, s, s);
+                    if (val[r][c]) Kit.text(ctx, String(val[r][c]), x + s / 2, y + s / 2 + 2, s * 0.55, "#1c2340", "center", undefined, 800);
+                }
+                ctx.strokeStyle = "#0d1120"; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, s, s);
+            }
+            puz.pad(OY + GS + 14, 9, sel ? val[sel[0]][sel[1]] : 0);
+            puz.overlay(OY + GS / 2);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const p = Kit.point(cv, e), d = puz.padHit(p.x, p.y); if (d !== null) return put(d); const s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); if (r >= 0 && c >= 0 && r < n && c < n && !blk[r][c]) { sel = [r, c]; beep(800, 0.015); } });
+        addEventListener("keydown", (e) => { if (puz.state !== "play" || !sel) return; if (/^[1-9]$/.test(e.key)) put(+e.key); else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") put(0); else { const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]; if (!mv) return; e.preventDefault(); let [r, c] = sel; for (let k = 0; k < n; k++) { r += mv[0]; c += mv[1]; if (r < 0 || c < 0 || r >= n || c >= n) return; if (!blk[r][c]) { sel = [r, c]; return; } } } });
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; let last = null; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!blk[r][c]) { val[r][c] = sol[r][c]; last = [r, c]; } sel = last; put(sol[last[0]][last[1]]); }, wrong() { if (sel) put(sel ? 9 : 0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קאקורו</h2><p>קאקורו התחיל את דרכו במגזיני חידות אמריקאיים במאה ה-20 בשם 'Cross Sums' (סכומים מוצלבים). הוא הפך ללהיט ענק ביפן, שם חברת ניקולי נתנה לו את השם קאקורו, קיצור של המילים היפניות ל'הצלבת חיבור'. שחקני קאקורו טובים לומדים את הסכומים ה'קסומים' שאפשר להרכיב רק בדרך אחת: 3 בשתי משבצות חייב להיות 1 + 2, ו-17 בשתי משבצות חייב להיות 8 + 9.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על משבצת + מספר</td><td>מילוי</td></tr><tr><td>חיצים / 1–9</td><td>משחק במקלדת</td></tr><tr><td>⌫ / Backspace</td><td>מחיקה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הסכומים הקטנים והגדולים הכי קלים: 3 בשתי משבצות זה תמיד 1 ו-2.</li><li>איפה ששורה ועמודה נפגשות, הספרה צריכה להתאים לשני הרמזים.</li><li>בלי חזרות: רצף של 2 משבצות שמסתכם ב-4 חייב להיות 1 + 3, לעולם לא 2 + 2.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Kakuro</h3><p>Learn a few unique sums. Two squares: 3 = 1+2, 4 = 1+3, 16 = 7+9, 17 = 8+9. Three squares: 6 = 1+2+3, 7 = 1+2+4, 23 = 6+8+9, 24 = 7+8+9.</p><p>Look at the square where a short run crosses another short run. Often only one digit fits both clues, and that gives you a starting point.</p><p>When you finish a run, check its clue turned green before moving on. A red clue means a sum is too big or a digit repeats.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Sudoku/sudoku">סודוקו</a><a href="/he/Mathdoku/mathdoku">מתדוקו</a><a href="/he/Kakurasu/kakurasu">קאקוראסו</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,157 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="צבעו את הים סביב האיים. כל מספר הוא אי של בדיוק כמה משבצות, הים חייב להיות חלק אחד מחובר, ואסור בריכות של 2×2.">
+    <title>נוריקאבה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Nurikabe/nurikabe"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Nurikabe/nurikabe"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Nurikabe/nurikabe"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Nurikabe/nurikabe">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">נוריקאבה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="500"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>נוריקאבה</h2>
+                <p id="startText">כל מספר הוא חלק מאי, והמספר מגלה כמה משבצות יש לאי. בכל אי יש בדיוק מספר אחד. כל מה שאינו אי הוא ים, ואתם צובעים אותו בכחול. שלושה כללים: איים לעולם לא נוגעים זה בזה צד לצד, כל הים חייב להיות מחובר לחלק אחד, והים לעולם לא יכול ליצור בריכה מרובעת של 2×2. הקשה אחת לים, שתיים לנקודת אי, שלוש לניקוי.</p>
+                <button class="btn" id="startBtn">🏝️ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל החידות נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ חידות חדשות</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">1 הוא כבר אי שלם: צבעו ים מסביב. בריכות ים של 2×2 נצבעות באדום.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Nurikabe: shade the sea. Each number is an island of exactly that many squares. The sea must be one connected piece with no 2×2 pools.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "nurikabeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        const SIZES = [5, 7, 9], GS = 400, OX = (W - GS) / 2, OY = 66, D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        let n = 5, sol = [], clue = [], st = [], t = 0;
+        const inb = (r, c) => r >= 0 && c >= 0 && r < n && c < n;
+        function seaConnected(g) { let start = null, total = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (g[r][c] === 1) { total++; if (!start) start = [r, c]; } if (!start) return true; const seen = new Set([start[0] * 99 + start[1]]), q = [start]; while (q.length) { const [a, b] = q.pop(); D4.forEach(([x, y]) => { const p = a + x, s2 = b + y; if (inb(p, s2) && g[p][s2] === 1 && !seen.has(p * 99 + s2)) { seen.add(p * 99 + s2); q.push([p, s2]); } }); } return seen.size === total; }
+        function pools(g) { let k = 0; for (let r = 0; r + 1 < n; r++) for (let c = 0; c + 1 < n; c++) if (g[r][c] === 1 && g[r + 1][c] === 1 && g[r][c + 1] === 1 && g[r + 1][c + 1] === 1) k++; return k; }
+        function gen() {
+            for (let tries = 0; ; tries++) {
+                const g = Array.from({ length: n }, () => Array(n).fill(1)), id = Array.from({ length: n }, () => Array(n).fill(-1)); const isl = [];
+                for (let k = 0; k < n * n * 3 && pools(g); k++) {
+                    const r = (Math.random() * n) | 0, c = (Math.random() * n) | 0; if (g[r][c] !== 1) continue;
+                    const touches = (a, b, me) => D4.some(([x, y]) => inb(a + x, b + y) && g[a + x][b + y] === 0 && id[a + x][b + y] !== me);
+                    if (touches(r, c, -2)) continue; g[r][c] = 0; if (!seaConnected(g)) { g[r][c] = 1; continue; }
+                    const me = isl.length; id[r][c] = me; const cells = [[r, c]], want = 1 + ((Math.random() * 5) | 0);
+                    for (let j = 0; j < 20 && cells.length < want; j++) { const fr = []; cells.forEach(([a, b]) => D4.forEach(([x, y]) => { const p = a + x, q = b + y; if (inb(p, q) && g[p][q] === 1 && !touches(p, q, me)) fr.push([p, q]); })); if (!fr.length) break; const [p, q] = fr[(Math.random() * fr.length) | 0]; g[p][q] = 0; if (!seaConnected(g)) { g[p][q] = 1; continue; } id[p][q] = me; cells.push([p, q]); }
+                    isl.push(cells);
+                }
+                if (pools(g) || g.flat().filter((v) => v === 1).length < 2) continue;
+                sol = g; clue = g.map((row) => row.map(() => 0)); isl.forEach((cells) => { const [a, b] = cells[(Math.random() * cells.length) | 0]; clue[a][b] = cells.length; });
+                return;
+            }
+        }
+        function build(lv) { n = SIZES[lv]; gen(); st = clue.map((row) => row.map(() => 0)); }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        function islands(g) { const seen = g.map((row) => row.map(() => false)), out = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { if (seen[r][c] || g[r][c] === 1) continue; const q = [[r, c]], cells = []; seen[r][c] = true; while (q.length) { const [a, b] = q.pop(); cells.push([a, b]); D4.forEach(([x, y]) => { const p = a + x, s2 = b + y; if (inb(p, s2) && !seen[p][s2] && g[p][s2] !== 1) { seen[p][s2] = true; q.push([p, s2]); } }); } out.push(cells); } return out; }
+        function check() { if (pools(st) || !seaConnected(st)) return; for (const cells of islands(st)) { const cl = cells.filter(([a, b]) => clue[a][b]); if (cl.length !== 1 || clue[cl[0][0]][cl[0][1]] !== cells.length) return; } puz.solved(); }
+        function draw() {
+            ctx.fillStyle = "#10202a"; ctx.fillRect(0, 0, W, H); if (!sol.length) { n = 5; gen(); st = clue.map((row) => row.map(() => 0)); }
+            puz.hud(TT(`Nurikabe ${puz.lv + 1}/${SIZES.length}`, `נוריקאבה ${puz.lv + 1}/${SIZES.length}`)); const s = GS / n;
+            const poolCells = new Set(); for (let r = 0; r + 1 < n; r++) for (let c = 0; c + 1 < n; c++) if (st[r][c] === 1 && st[r + 1][c] === 1 && st[r][c + 1] === 1 && st[r + 1][c + 1] === 1) [[r, c], [r + 1, c], [r, c + 1], [r + 1, c + 1]].forEach(([a, b]) => poolCells.add(a * 99 + b));
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+                const x = OX + c * s, y = OY + r * s, v = st[r][c];
+                ctx.fillStyle = v === 1 ? (poolCells.has(r * 99 + c) ? "#a8324a" : "#1f6aa5") : "#f1ead2"; ctx.fillRect(x, y, s, s);
+                if (v === 2) { ctx.fillStyle = "#b9a978"; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * 0.08, 0, 7); ctx.fill(); }
+                if (clue[r][c]) Kit.text(ctx, String(clue[r][c]), x + s / 2, y + s / 2 + 2, s * 0.5, "#2a2414", "center", undefined, 900);
+            }
+            ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 1; for (let k = 1; k < n; k++) { ctx.beginPath(); ctx.moveTo(OX + k * s, OY); ctx.lineTo(OX + k * s, OY + GS); ctx.moveTo(OX, OY + k * s); ctx.lineTo(OX + GS, OY + k * s); ctx.stroke(); }
+            ctx.strokeStyle = "#061016"; ctx.lineWidth = 3; ctx.strokeRect(OX, OY, GS, GS);
+            Kit.text(ctx, TT("Tap: sea → island dot → clear", "הקשה: ים ← נקודת אי ← ניקוי"), W / 2, OY + GS + 24, 12, "#9bc");
+            puz.overlay(OY + GS / 2);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const p = Kit.point(cv, e), s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); if (!inb(r, c) || clue[r][c]) return; st[r][c] = (st[r][c] + 1) % 3; beep(st[r][c] === 1 ? 360 : 620, 0.03); check(); });
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; st = sol.map((row, r) => row.map((v, c) => (clue[r][c] ? 0 : v ? 1 : 2))); check(); }, wrong() { st = st.map((row, r) => row.map((v, c) => (clue[r][c] ? 0 : 1))); check(); st = clue.map((row) => row.map(() => 0)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על נוריקאבה</h2><p>נוריקאבה נוצרה בידי ניקולי ביפן, ושמה בא מיצור בפולקלור היפני: קיר בלתי נראה שחוסם מטיילים בדרך בלילה. בחידה אתם בונים קירות של ים בין איים. זו אחת החידות הטובות ביותר ללמוד לחשוב על חיבורים, כי משבצת אחת במקום הלא נכון יכולה לחתוך את הים לשניים.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה</td><td>ים ← נקודת אי ← ניקוי</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>משבצת בין שני מספרים חייבת להיות ים, אחרת שני האיים יתחברו.</li><li>הקיפו כל אי שהושלם בים.</li><li>אם שלוש משבצות ים יוצרות צורת L, הפינה הרביעית של ה-2×2 חייבת להיות אי.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Nurikabe</h3><p>Paint sea around every 1, and between any two numbers that are only one square apart.</p><p>Grow islands that have only one way to grow. When an island reaches its size, seal it with sea.</p><p>Use the 2×2 rule and the connection rule. If a patch of sea could only escape through one square, that square must be sea too.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Mosaic/mosaic">פסיפס</a><a href="/he/Norinori/norinori">נורינורי</a><a href="/he/Shikaku/shikaku">שיקאקו</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

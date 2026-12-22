@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ship Spotter: solitaire sea-battle logic puzzles, free online. Find the hidden fleet using row and column counts. Ships never touch. Grids 6×6 to 10×10.">
+    <title>Ship Spotter · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/ShipSpotter/ships"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ShipSpotter/ships"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ShipSpotter/ships"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ShipSpotter/ships"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ship <span>Spotter</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="540"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ship Spotter</h2>
+                <p id="startText">A fleet of ships is hidden in the sea. The bars under the grid show the fleet you need to find: one long ship, a few medium ones and some little one-square boats. The numbers on the right and on top say how many ship squares are in each row and column. Ships are straight lines, and they never touch another ship, not even diagonally. Squares with a gold border are given to you. Tap once for ship, twice for water, three times to clear.</p>
+                <button class="btn" id="startBtn">🚢 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All puzzles solved!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New puzzles</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Fill rows marked 0 with water first. The fleet bars turn green as you complete each ship.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ship Spotter: find the hidden fleet. Numbers say how many ship squares are in each row and column; ships never touch, not even at corners.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "shipsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        const SIZES = [6, 8, 10], FLEETS = { 6: [3, 2, 2, 1, 1, 1], 8: [4, 3, 2, 2, 1, 1, 1], 10: [4, 3, 3, 2, 2, 2, 1, 1, 1, 1] }, GS = 360, OX = 60, OY = 96;
+        let n = 6, sol = [], st = [], giv = [], rowC = [], colC = [], t = 0;
+        const inb = (r, c) => r >= 0 && c >= 0 && r < n && c < n;
+        function gen() {
+            for (;;) {
+                sol = Array.from({ length: n }, () => Array(n).fill(0)); let ok = true;
+                for (const L of FLEETS[n]) {
+                    let placed = false;
+                    for (let k = 0; k < 300 && !placed; k++) {
+                        const h = Math.random() < 0.5, r = (Math.random() * (h ? n : n - L + 1)) | 0, c = (Math.random() * (h ? n - L + 1 : n)) | 0, cells = [];
+                        for (let i = 0; i < L; i++) cells.push(h ? [r, c + i] : [r + i, c]);
+                        if (cells.some(([a, b]) => { for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) if (inb(a + x, b + y) && sol[a + x][b + y]) return true; return false; })) continue;
+                        cells.forEach(([a, b]) => (sol[a][b] = 1)); placed = true;
+                    }
+                    if (!placed) { ok = false; break; }
+                }
+                if (!ok) continue;
+                rowC = sol.map((row) => row.reduce((a, b) => a + b, 0)); colC = sol[0].map((_, j) => sol.reduce((a, row) => a + row[j], 0));
+                giv = sol.map((row) => row.map(() => 0)); let hints = Math.round(n / 3) + 1;
+                while (hints > 0) { const r = (Math.random() * n) | 0, c = (Math.random() * n) | 0; if (giv[r][c]) continue; if (sol[r][c] || Math.random() < 0.35) { giv[r][c] = sol[r][c] ? 1 : 2; hints--; } }
+                return;
+            }
+        }
+        function build(lv) { n = SIZES[lv]; gen(); st = giv.map((row) => row.slice()); }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        function fleetOf(g, sealed) {
+            const seen = g.map((row) => row.map(() => false)), out = [];
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { if (g[r][c] !== 1 || seen[r][c]) continue; const st2 = [[r, c]], cells = []; seen[r][c] = true; while (st2.length) { const [a, b] = st2.pop(); cells.push([a, b]); for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { const p = a + x, q = b + y; if (inb(p, q) && !seen[p][q] && g[p][q] === 1) { seen[p][q] = true; st2.push([p, q]); } } } const rs = new Set(cells.map((k) => k[0])), cs = new Set(cells.map((k) => k[1])); const shut = !sealed || cells.every(([a, b]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, y]) => !inb(a + x, b + y) || g[a + x][b + y] !== 0)); if (shut) out.push(rs.size === 1 || cs.size === 1 ? cells.length : -1); }
+            return out.sort((a, b) => b - a);
+        }
+        const counts = () => ({ r: st.map((row) => row.filter((v) => v === 1).length), c: st[0].map((_, j) => st.filter((row) => row[j] === 1).length) });
+        function check() { const k = counts(); if (!k.r.every((v, i) => v === rowC[i]) || !k.c.every((v, i) => v === colC[i])) return; if (fleetOf(st).join() === FLEETS[n].join()) puz.solved(); }
+        function shipShape(r, c) { const s1 = (a, b) => inb(a, b) && st[a][b] === 1; const u = s1(r - 1, c), d = s1(r + 1, c), l = s1(r, c - 1), rt = s1(r, c + 1); return { u, d, l, rt }; }
+        function draw() {
+            ctx.fillStyle = "#0f1c2c"; ctx.fillRect(0, 0, W, H); if (!sol.length) { n = 6; gen(); st = giv.map((row) => row.slice()); }
+            puz.hud(TT(`Ship Spotter ${puz.lv + 1}/${SIZES.length}`, `מאתרי ספינות ${puz.lv + 1}/${SIZES.length}`)); const s = GS / n, k = counts();
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+                const x = OX + c * s, y = OY + r * s, v = st[r][c];
+                ctx.fillStyle = v === 2 ? "#3d8fd6" : "#d9e7f2"; ctx.fillRect(x, y, s, s);
+                if (v === 2) { ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + s * 0.25, y + s * 0.55); ctx.quadraticCurveTo(x + s * 0.37, y + s * 0.42, x + s * 0.5, y + s * 0.55); ctx.quadraticCurveTo(x + s * 0.63, y + s * 0.68, x + s * 0.75, y + s * 0.55); ctx.stroke(); }
+                if (v === 1) { const q = shipShape(r, c), m = s * 0.14, R = s * 0.36; ctx.fillStyle = giv[r][c] ? "#1d2b3c" : "#3b4658"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x + (q.l ? 0 : m), y + (q.u ? 0 : m), s - (q.l ? 0 : m) - (q.rt ? 0 : m), s - (q.u ? 0 : m) - (q.d ? 0 : m), [q.u || q.l ? 0 : R, q.u || q.rt ? 0 : R, q.d || q.rt ? 0 : R, q.d || q.l ? 0 : R]) : ctx.rect(x + m, y + m, s - 2 * m, s - 2 * m); ctx.fill(); }
+                if (giv[r][c]) { ctx.strokeStyle = "#ffcf5a"; ctx.lineWidth = 2; ctx.strokeRect(x + 2, y + 2, s - 4, s - 4); }
+            }
+            ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 1; for (let i = 1; i < n; i++) { ctx.beginPath(); ctx.moveTo(OX + i * s, OY); ctx.lineTo(OX + i * s, OY + GS); ctx.moveTo(OX, OY + i * s); ctx.lineTo(OX + GS, OY + i * s); ctx.stroke(); }
+            ctx.strokeStyle = "#06101a"; ctx.lineWidth = 3; ctx.strokeRect(OX, OY, GS, GS);
+            for (let i = 0; i < n; i++) { const rc = k.r[i] === rowC[i] ? "#7cff9a" : k.r[i] > rowC[i] ? "#ff7a8a" : "#fff", cc = k.c[i] === colC[i] ? "#7cff9a" : k.c[i] > colC[i] ? "#ff7a8a" : "#fff"; Kit.text(ctx, String(rowC[i]), OX + GS + 20, OY + i * s + s / 2 + 1, 17, rc); Kit.text(ctx, String(colC[i]), OX + i * s + s / 2, OY - 16, 17, cc); }
+            // fleet legend
+            const have = fleetOf(st, true); let lx = OX, ly = OY + GS + 18; Kit.text(ctx, TT("Fleet:", "צי:"), lx, ly + 7, 12, "#9bd", "left");
+            lx += 44; const left = have.slice(); FLEETS[n].forEach((L) => { const i = left.indexOf(L), done = i >= 0; if (done) left.splice(i, 1); for (let j = 0; j < L; j++) { ctx.fillStyle = done ? "#7cff9a" : "#8aa0b8"; Kit.rr(ctx, lx + j * 12, ly, 10, 14, 3); ctx.fill(); } lx += L * 12 + 10; if (lx > W - 60) { lx = OX + 44; ly += 20; } });
+            Kit.text(ctx, TT("Tap: ship → water → empty", "הקשה: ספינה ← מים ← ריק"), W / 2, H - 14, 12, "#9ab");
+            puz.overlay(OY + GS / 2);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const p = Kit.point(cv, e), s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); if (!inb(r, c) || giv[r][c]) return; st[r][c] = (st[r][c] + 1) % 3; beep(st[r][c] === 1 ? 300 : 650, 0.04, st[r][c] === 1 ? "square" : "sine", 0.03); check(); });
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; st = sol.map((row) => row.map((v) => (v ? 1 : 2))); check(); }, wrong() { st = st.map((row) => row.map(() => 1)); check(); st = giv.map((row) => row.slice()); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ship Spotter</h2><p>Puzzles like this are a one-player version of the classic pencil-and-paper game where two players guess where the other's ships are hiding. In the puzzle version there's no guessing: the row and column numbers give you everything you need. Solving it is all about one rule, ships never touch, which means every ship square you find also tells you where the water is.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap</td><td>Ship → water → clear</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Every square diagonal to a ship square must be water.</li><li>A row whose number already matches its ship squares gets water everywhere else.</li><li>Find the biggest ship first: there are usually only a few rows or columns long enough for it.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ship Spotter</h3><p>Mark the zeros. Any row or column with a 0 is all water, which often cuts the grid into smaller pieces.</p><p>Around every given ship square, put water on the four diagonal corners. If the given square is the end of a ship, the ship must continue in the one direction that isn't blocked.</p><p>Look for the longest ship. If only one row has a number big enough and enough free squares, it must go there.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Minesweeper/minesweeper">Minesweeper</a><a href="/Nonogram/nonogram">Nonogram</a><a href="/Thermometers/thermo">Thermometers</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

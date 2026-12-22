@@ -1,0 +1,146 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="כל מספר אומר כמה משבצות צבועות בריבוע 3×3 סביבו, כולל הוא עצמו. צבעו את המשבצות הנכונות כדי לגלות דוגמה נסתרת.">
+    <title>פסיפס · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Mosaic/mosaic"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Mosaic/mosaic"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Mosaic/mosaic"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Mosaic/mosaic">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">פסיפס</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="500"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>פסיפס</h2>
+                <p id="startText">כל מספר סופר את המשבצות הצבועות בריבוע 3×3 סביבו, והריבוע כולל את המשבצת של המספר עצמו. 9 אומר שכל תשע המשבצות צבועות; 0 אומר שאף אחת. למשבצות בקצה יש ריבועים קטנים יותר. הקשה אחת צובעת, שתיים מסמנות משבצת כריקה, שלוש מנקות. מספר דוהה כשהריבוע שלו הושלם ונצבע באדום אם הוא כבר לא יכול להסתדר.</p>
+                <button class="btn" id="startBtn">🎨 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל החידות נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ חידות חדשות</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">התחילו מ-0 ומ-9, ומ-4 בפינות (לריבוע בפינה יש רק ארבע משבצות).</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Mosaic: each number tells how many squares are shaded in the 3×3 block around it (including itself). Shade the right squares to reveal the picture.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "mosaicBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        const SIZES = [6, 8, 10], GS = 400, OX = (W - GS) / 2, OY = 66;
+        let n = 6, sol = [], clue = [], st = [], t = 0;
+        const inb = (r, c) => r >= 0 && c >= 0 && r < n && c < n;
+        const around = (g, r, c, v) => { let k = 0; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) if (inb(r + x, c + y) && g[r + x][c + y] === v) k++; return k; };
+        const area = (r, c) => { let k = 0; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) if (inb(r + x, c + y)) k++; return k; };
+        function gen() {
+            // smooth blobs look more like a picture than random noise
+            const seeds = Array.from({ length: 3 + n / 2 }, () => [Math.random() * n, Math.random() * n, 1 + Math.random() * n * 0.25]);
+            sol = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => (seeds.some(([a, b, R]) => Math.hypot(a - r, b - c) < R) !== (Math.random() < 0.08) ? 1 : 0)));
+            clue = sol.map((row, r) => row.map((_, c) => (Math.random() < 0.62 ? around(sol, r, c, 1) : -1)));
+        }
+        function build(lv) { n = SIZES[lv]; gen(); st = sol.map((row) => row.map(() => 0)); }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        const state = (r, c) => { const k = clue[r][c]; if (k < 0) return ""; const sh = around(st, r, c, 1), x = around(st, r, c, 2); if (sh > k || area(r, c) - x < k) return "bad"; return sh === k && sh + x === area(r, c) ? "done" : sh === k ? "full" : ""; };
+        function check() { for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (clue[r][c] >= 0 && around(st, r, c, 1) !== clue[r][c]) return; puz.solved(); }
+        function draw() {
+            ctx.fillStyle = "#1c1a16"; ctx.fillRect(0, 0, W, H); if (!sol.length) { n = 6; gen(); st = sol.map((row) => row.map(() => 0)); }
+            puz.hud(TT(`Mosaic ${puz.lv + 1}/${SIZES.length}`, `פסיפס ${puz.lv + 1}/${SIZES.length}`)); const s = GS / n;
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+                const x = OX + c * s, y = OY + r * s, v = st[r][c], k = clue[r][c], sstate = state(r, c);
+                ctx.fillStyle = v === 1 ? "#2b2a3a" : v === 2 ? "#f8f4ea" : "#e3ddd0"; ctx.fillRect(x, y, s, s);
+                if (v === 2 && k < 0) { ctx.fillStyle = "#b5ab98"; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * 0.07, 0, 7); ctx.fill(); }
+                if (k >= 0) Kit.text(ctx, String(k), x + s / 2, y + s / 2 + 2, s * 0.48, sstate === "bad" ? "#ff5a6e" : sstate === "done" ? (v === 1 ? "#6a6880" : "#bdb5a2") : v === 1 ? "#fff" : "#2b2a3a", "center", undefined, 800);
+            }
+            ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 1; for (let k = 1; k < n; k++) { ctx.beginPath(); ctx.moveTo(OX + k * s, OY); ctx.lineTo(OX + k * s, OY + GS); ctx.moveTo(OX, OY + k * s); ctx.lineTo(OX + GS, OY + k * s); ctx.stroke(); }
+            ctx.strokeStyle = "#0c0b08"; ctx.lineWidth = 3; ctx.strokeRect(OX, OY, GS, GS);
+            Kit.text(ctx, TT("Tap: shade → mark empty → clear", "הקשה: צביעה ← סימון ריק ← ניקוי"), W / 2, OY + GS + 24, 12, "#bba");
+            puz.overlay(OY + GS / 2);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const p = Kit.point(cv, e), s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); if (!inb(r, c)) return; st[r][c] = (st[r][c] + 1) % 3; beep(st[r][c] === 1 ? 480 : 700, 0.03); check(); });
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; st = sol.map((row) => row.map((v) => (v ? 1 : 2))); check(); }, wrong() { st = st.map((row) => row.map(() => 1)); check(); st = sol.map((row) => row.map(() => 0)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על פסיפס</h2><p>חידות פסיפס הן בנות דודות של שולה המוקשים: בשתיהן יש מספרים שסופרים את המשבצות סביבם. ההבדל הוא שכאן המספר סופר גם את המשבצת שלו, והמשבצות הצבועות מתחברות לכתמים כמו תמונה. פתרון אחת הוא שיעור ברמזים חופפים: שני מספרים שכנים חולקים שש משבצות, והשוואה ביניהם מגלה משהו על המשבצות שהם לא חולקים.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה</td><td>צביעה ← סימון ריק ← ניקוי</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>0 אומר שכל הריבוע שלו ריק; 9 אומר שכל הריבוע שלו צבוע.</li><li>בקצה, 6 הוא ריבוע מלא; בפינה, 4.</li><li>השוו שכנים: אם 7 יושב ליד 4, בשלוש המשבצות שרק ה-7 רואה חייבות להיות לפחות 3 צבועות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Mosaic</h3><p>Do the free ones first: 0s, 9s, and edge or corner numbers that equal the size of their block.</p><p>Each time a number is finished, mark every other square in its block as empty. Those marks feed the numbers next door.</p><p>When you're stuck, compare two neighbouring numbers. They share most of their squares, so the difference between them is decided by the few squares they don't share.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/Minesweeper/minesweeper">Minesweeper</a><a href="/Nonogram/nonogram">Nonogram</a><a href="/he/Nurikabe/nurikabe">נוריקאבה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
