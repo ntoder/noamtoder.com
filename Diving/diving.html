@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Diving: a free one-button timing game. Jump from the 10 m platform, tuck to somersault, open at the right moment, and impress the judges with a rip entry.">
+    <title>Diving · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Diving/diving"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Diving/diving"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Diving/diving"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Diving/diving"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Div<span>ing</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Diving</h2>
+                <p id="startText">You stand on the 10-metre platform. Tap once to jump. Tap again to tuck into a ball, and you'll start spinning fast. Tap a third time to open up and stop spinning. The aim is to finish exactly the number of somersaults shown and enter the water head first and straight. The meter at the top right shows how many turns you've done; the white mark is the target. Three judges score each dive from 0 to 10, and harder dives are worth more. There are five dives in all.</p>
+                <button class="btn" id="startBtn">🤿 Dive</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Competition over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Dive again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">One button: jump, tuck, open. Open a little before the meter reaches the mark; you still turn a bit after opening.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Diving: jump off the 10-metre platform, tap to tuck and spin, then tap again to open up and slice into the water straight and head first.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "divingBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // athletics helpers: a running stick figure, tap-to-run speed, meters and an attempts board
+        const ath = {
+            fig(x, y, t, s = 1, col = "#ffd166", pose = "run", lean = 0) {
+                ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(lean); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 4; ctx.lineCap = "round";
+                const sw = pose === "run" ? Math.sin(t) : 0, legA = pose === "jump" ? 0.9 : pose === "tuck" ? 1.6 : sw * 0.9, legB = pose === "jump" ? -0.3 : pose === "tuck" ? 1.6 : -sw * 0.9, arm = pose === "jump" ? -2.4 : pose === "tuck" ? 1.2 : -sw * 1.1;
+                const hip = [0, -26], sh = [0, -50];
+                const limb = (o, a, l1, l2, k) => { const p1 = [o[0] + Math.sin(a) * l1, o[1] + Math.cos(a) * l1], p2 = [p1[0] + Math.sin(a + k) * l2, p1[1] + Math.cos(a + k) * l2]; ctx.beginPath(); ctx.moveTo(...o); ctx.lineTo(...p1); ctx.lineTo(...p2); ctx.stroke(); };
+                ctx.beginPath(); ctx.moveTo(...hip); ctx.lineTo(...sh); ctx.stroke(); ctx.beginPath(); ctx.arc(2, -60, 8, 0, 7); ctx.fill();
+                limb(hip, legA, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legA) * 1.2 - 0.2); limb(hip, legB, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legB) * 1.2 - 0.2);
+                limb(sh, arm + Math.PI * 0.15, 12, 12, 0.9); limb(sh, -arm * 0.8 + Math.PI * 0.15, 12, 12, 0.9);
+                ctx.restore();
+            },
+            speed: 0, lastKey: null,
+            tap(k) { const alt = k && ath.lastKey && k !== ath.lastKey; ath.speed = Math.min(1, ath.speed + (alt || !k ? 0.075 : 0.035)); ath.lastKey = k; },
+            decay(dt, r = 0.42) { ath.speed = Math.max(0, ath.speed - dt * r); },
+            meter(x, y, w, h, v, label, col = "#ffd166", mark) { ctx.fillStyle = "rgba(0,0,0,.45)"; Kit.rr(ctx, x, y, w, h, h / 2); ctx.fill(); ctx.fillStyle = col; Kit.rr(ctx, x, y, Math.max(h, w * Math.max(0, Math.min(1, v))), h, h / 2); ctx.fill(); if (mark != null) { ctx.fillStyle = "#fff"; ctx.fillRect(x + w * mark - 1, y - 3, 3, h + 6); } if (label) Kit.text(ctx, label, x + w / 2, y + h / 2 + 1, Math.min(12, h - 2), "#fff"); },
+            board(rows, x, y, best) { ctx.fillStyle = "rgba(0,0,0,.4)"; Kit.rr(ctx, x, y, 150, 22 + rows.length * 20, 10); ctx.fill(); rows.forEach((r, i) => Kit.text(ctx, `${i + 1}. ${r}`, x + 12, y + 18 + i * 20, 13, r === best ? "#7cff9a" : "#fff", "left")); }
+        };
+        const DIVES = [[1.5, 1.6], [2.5, 2.2], [2.5, 2.6], [3.5, 3.0], [4.5, 3.7]], WY = H - 90, PY = 120, PXM = (WY - PY) / 10;
+        let state = "ready", phase = "wait", dive = 0, y = 0, vy = 0, x = 0, rot = 0, spin = 0, tucked = false, opened = false, total = 0, scores = [], t = 0, msg = null, splash = 0, judges = null, ripples = [];
+        Kit.stat("best", Kit.best(BEST));
+        const target = () => DIVES[Math.min(dive, DIVES.length - 1)][0];
+        function ready() { phase = "stand"; y = 0; vy = 0; x = 0; rot = 0; spin = 0; tucked = false; opened = false; judges = null; msg = { s: TT(`Dive ${dive + 1}/5: ${target()} somersaults (difficulty ${DIVES[dive][1]})`, `קפיצה ${dive + 1}/5: ${target()} סלטות (קושי ${DIVES[dive][1]})`), a: 99 }; }
+        function start() { dive = 0; total = 0; scores = []; ready(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function tap() { if (state !== "play") return; if (phase === "stand") { phase = "air"; vy = -4.2; msg = null; beep(500, 0.05, "triangle", 0.04); } else if (phase === "air" && !tucked) { tucked = true; spin = 2 * Math.PI * 2.9; beep(700, 0.04, "square", 0.03); } else if (phase === "air" && tucked && !opened) { opened = true; spin = 2 * Math.PI * 0.1; beep(900, 0.04, "square", 0.03); } }
+        function enter() { phase = "done"; const want = target() * 2 * Math.PI; let err = Math.abs(rot - want) / (2 * Math.PI) * 360; if (!opened) err += 40; const base = Math.max(0, 10 - err / 9), js = [0, 1, 2].map(() => Math.max(0, Math.min(10, Math.round((base + (Math.random() - 0.5) * 1.2) * 2) / 2))); judges = js; const pts = +(js.reduce((a, b) => a + b, 0) * DIVES[dive][1]).toFixed(1); scores.push(pts); total = +(total + pts).toFixed(1); Kit.stat("score", Math.round(total)); splash = Math.min(1, err / 45 + 0.1); for (let k = 0; k < 3; k++) ripples.push({ r: 10 + k * 8, t: 1.2 }); msg = { s: err < 10 ? TT("Rip entry! Barely a splash 🔥", "כניסה מושלמת! כמעט בלי התזה 🔥") : err < 30 ? TT("Nice dive!", "קפיצה יפה!") : err < 70 ? TT("Big splash…", "התזה גדולה…") : TT("Ouch, a belly flop!", "אאוץ׳, נפילה על הבטן!"), a: 2.5 }; err < 30 ? tune([523, 659, 784], 0.08, "triangle", 0.05) : beep(180, 0.3, "sawtooth", 0.05); setTimeout(() => { if (state !== "play") return; dive++; dive >= DIVES.length ? finish() : ready(); }, 2800); }
+        function finish() { state = "over"; const sc = Math.round(total); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Total", "סך הכול")}: ${total.toFixed(1)}<br>${scores.map((s) => s.toFixed(1)).join(" · ")}`; Kit.show("over"); }
+        function update(dt) { t += dt; ripples.forEach((r) => { r.t -= dt; r.r += dt * 60; }); ripples = ripples.filter((r) => r.t > 0); splash = Math.max(0, splash - dt * 0.6); if (msg && msg.a < 90) msg.a -= dt; if (state !== "play" || phase !== "air") return; vy += 9.81 * dt * 0.62; y += vy * dt * 0.62; x += dt * 0.9; rot += spin * dt * 0.62; if (y >= 10) enter(); }
+        function draw() {
+            const g = ctx.createLinearGradient(0, 0, 0, WY); g.addColorStop(0, "#1e3c72"); g.addColorStop(1, "#7fb8e6"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#e9eef5"; ctx.fillRect(0, PY, 110, 14); ctx.fillStyle = "#b9c3d1"; ctx.fillRect(10, PY + 14, 24, WY - PY - 14); Kit.text(ctx, "10 m", 60, PY + 28, 11, "#fff");
+            ctx.fillStyle = "#1f8fd6"; ctx.fillRect(0, WY, W, H - WY); ctx.fillStyle = "rgba(255,255,255,.15)"; for (let k = 0; k < 8; k++) ctx.fillRect(((k * 73 + t * 20) % W), WY + 8 + (k % 3) * 18, 40, 3);
+            const dx = 95 + x * 60, dy = PY - 2 + y * PXM;
+            ripples.forEach((r) => { ctx.strokeStyle = `rgba(255,255,255,${r.t / 1.2})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(dx, WY + 4, r.r, r.r * 0.25, 0, 0, 7); ctx.stroke(); });
+            if (splash > 0) for (let k = 0; k < 14; k++) { ctx.fillStyle = `rgba(255,255,255,${splash})`; ctx.beginPath(); ctx.arc(dx + (k - 7) * 6 * splash * 2, WY - Math.abs(Math.sin(k * 1.7)) * 60 * splash, 4, 0, 7); ctx.fill(); }
+            if (phase !== "done" || y < 10) { ctx.save(); ctx.translate(dx, dy - 20); ctx.rotate(phase === "stand" ? 0 : rot + Math.PI); ath.fig(0, 20, 0, 1, "#ffd5b0", tucked && !opened ? "tuck" : "jump", 0); ctx.restore(); }
+            const want = target(); Kit.text(ctx, `${TT("Dive", "קפיצה")} ${Math.min(dive + 1, 5)}/5 · ${TT("target", "יעד")} ${want} ${TT("somersaults", "סלטות")}`, W / 2, 24, 15, "#fff");
+            if (phase === "air" || phase === "done") { const turns = rot / (2 * Math.PI); ath.meter(W - 190, 44, 170, 16, turns / (want + 1), `${turns.toFixed(1)} / ${want}`, "#ffd166", want / (want + 1)); }
+            Kit.text(ctx, `${TT("Total", "סך הכול")}: ${total.toFixed(1)}`, 16, 50, 14, "#fff", "left");
+            if (judges) { judges.forEach((j, i) => { ctx.fillStyle = "rgba(0,0,0,.5)"; Kit.rr(ctx, W / 2 - 100 + i * 70, 70, 60, 44, 8); ctx.fill(); Kit.text(ctx, j.toFixed(1), W / 2 - 70 + i * 70, 92, 20, j >= 8 ? "#7cff9a" : j >= 5 ? "#ffd166" : "#ff7a8a"); }); }
+            Kit.text(ctx, phase === "stand" ? TT("Tap to jump", "הקישו כדי לקפוץ") : phase === "air" && !tucked ? TT("Tap to TUCK and spin", "הקישו כדי להתכדרר ולהסתובב") : phase === "air" && !opened ? TT("Tap to OPEN at the right moment!", "הקישו כדי להיפתח ברגע הנכון!") : "", W / 2, H - 30, 16, "#fff");
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2 + 50, 190, 15, "#fff");
+        }
+        cv.addEventListener("pointerdown", tap); addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); if (!e.repeat) tap(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.dv = { get s() { return { state, dive, total }; }, ai() { if (state !== "play") return; if (phase === "stand") tap(); else if (phase === "air" && !tucked && vy > -2) tap(); else if (phase === "air" && tucked && !opened) { const rem = target() * 2 * Math.PI - rot; const tLeft = (() => { let yy = y, v = vy, tt = 0; while (yy < 10) { v += 9.81 * 0.016 * 0.62; yy += v * 0.016 * 0.62; tt += 0.016; } return tt; })(); if (rem <= 2 * Math.PI * 0.1 * tLeft * 0.62 + 0.05) tap(); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Diving</h2><p>Platform divers fall 10 metres in under two seconds and hit the water at around 50 km/h. In that time the best divers can spin four and a half somersaults. A perfect entry with almost no splash is called a 'rip entry', because it sounds like tearing paper. China has been the strongest diving nation for decades, winning most Olympic diving golds since the 1980s.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Jump, then tuck, then open</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Tuck early to give yourself time for the spins.</li><li>Open just before the meter hits the white mark: you keep turning a little.</li><li>A clean simple dive beats a messy hard one.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Diving</h3><p>Your somersaults count from head-up to head-up. Half somersaults (like 2.5) mean you enter the water head first.</p><p>The difficulty multiplier rewards harder dives, but the judges' scores matter more.</p><p>If you never open, you'll hit the water in a ball: big splash, low scores.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SkyDiver/skydiver">Sky Diver</a><a href="/SkiJump/skijump">Ski Jump</a><a href="/SwimRace/swimrace">Swim Race</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="סובבו כדור כבד על חוט פלדה שוב ושוב, הקישו בקצב כדי לצבור מהירות, ואז שחררו כדי שיעוף לתוך הגזרה. ארבעה סיבובים, זריקה ענקית אחת.">
+    <title>זריקת פטיש · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/HammerThrow/hammerthrow"><link rel="alternate" hreflang="en" href="https://noamtoder.com/HammerThrow/hammerthrow"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/HammerThrow/hammerthrow"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/HammerThrow/hammerthrow">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">זריקת פטיש</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>הכי טוב (ס״מ)</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>זריקת פטיש</h2>
+                <p id="startText">אתם במעגל הזריקה בתוך כלוב בטיחות, במבט מלמעלה. הפטיש, כדור כבד על חוט, מסתובב סביבכם. בכל פעם שהוא עובר ליד החץ הכתום, הקישו (או לחצו רווח) כדי להוסיף מהירות; קצב טוב ממלא את מד המהירות, קצב גרוע מאט. אחרי ארבעה סיבובים, שחררו: הקו המקווקו מראה לאן הפטיש יעוף, אז הקישו כשהוא נצבע בירוק ומצביע בין שני קווי הגזרה הלבנים. שלוש זריקות; הטובה ביותר נחשבת.</p>
+                <button class="btn" id="startBtn">🔨 זריקה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>התחרות הסתיימה</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">ארבע הקשות בקצב כשהכדור עובר ליד החץ, ואז שחרור על הקו הירוק.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Hammer Throw: swing the heavy ball on its wire, tapping in rhythm as it passes the arrow, then let go so it flies into the sector.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "%KEY%Best";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // athletics helpers: a running stick figure, tap-to-run speed, meters and an attempts board
+        const ath = {
+            fig(x, y, t, s = 1, col = "#ffd166", pose = "run", lean = 0) {
+                ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(lean); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 4; ctx.lineCap = "round";
+                const sw = pose === "run" ? Math.sin(t) : 0, legA = pose === "jump" ? 0.9 : pose === "tuck" ? 1.6 : sw * 0.9, legB = pose === "jump" ? -0.3 : pose === "tuck" ? 1.6 : -sw * 0.9, arm = pose === "jump" ? -2.4 : pose === "tuck" ? 1.2 : -sw * 1.1;
+                const hip = [0, -26], sh = [0, -50];
+                const limb = (o, a, l1, l2, k) => { const p1 = [o[0] + Math.sin(a) * l1, o[1] + Math.cos(a) * l1], p2 = [p1[0] + Math.sin(a + k) * l2, p1[1] + Math.cos(a + k) * l2]; ctx.beginPath(); ctx.moveTo(...o); ctx.lineTo(...p1); ctx.lineTo(...p2); ctx.stroke(); };
+                ctx.beginPath(); ctx.moveTo(...hip); ctx.lineTo(...sh); ctx.stroke(); ctx.beginPath(); ctx.arc(2, -60, 8, 0, 7); ctx.fill();
+                limb(hip, legA, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legA) * 1.2 - 0.2); limb(hip, legB, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legB) * 1.2 - 0.2);
+                limb(sh, arm + Math.PI * 0.15, 12, 12, 0.9); limb(sh, -arm * 0.8 + Math.PI * 0.15, 12, 12, 0.9);
+                ctx.restore();
+            },
+            speed: 0, lastKey: null,
+            tap(k) { const alt = k && ath.lastKey && k !== ath.lastKey; ath.speed = Math.min(1, ath.speed + (alt || !k ? 0.075 : 0.035)); ath.lastKey = k; },
+            decay(dt, r = 0.42) { ath.speed = Math.max(0, ath.speed - dt * r); },
+            meter(x, y, w, h, v, label, col = "#ffd166", mark) { ctx.fillStyle = "rgba(0,0,0,.45)"; Kit.rr(ctx, x, y, w, h, h / 2); ctx.fill(); ctx.fillStyle = col; Kit.rr(ctx, x, y, Math.max(h, w * Math.max(0, Math.min(1, v))), h, h / 2); ctx.fill(); if (mark != null) { ctx.fillStyle = "#fff"; ctx.fillRect(x + w * mark - 1, y - 3, 3, h + 6); } if (label) Kit.text(ctx, label, x + w / 2, y + h / 2 + 1, Math.min(12, h - 2), "#fff"); },
+            board(rows, x, y, best) { ctx.fillStyle = "rgba(0,0,0,.4)"; Kit.rr(ctx, x, y, 150, 22 + rows.length * 20, 10); ctx.fill(); rows.forEach((r, i) => Kit.text(ctx, `${i + 1}. ${r}`, x + 12, y + 18 + i * 20, 13, r === best ? "#7cff9a" : "#fff", "left")); }
+        };
+        const CFG = { spins: 4, w0: 4.6, wGain: 1.3, r: 58, size: 8, col: "#555", wire: true, cage: true, tangent: 1, base: 35, gain: 50, good: 70, thing: () => TT("hammer", "הפטיש") };
+        const CX = W / 2, CY = H - 110, SECT = (34.92 / 2) * Math.PI / 180, UP = -Math.PI / 2;
+        let state = "ready", phase = "wait", a = 0, w = 0, spins = 0, passed = false, att = 0, results = [], msg = null, t = 0, fly = null, scale = 1, power = 0, marks = [], feedback = null;
+        Kit.stat("best", Kit.best(BEST));
+        const norm = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+        function attempt() { phase = "spin"; a = Math.PI / 2; w = CFG.w0; spins = 0; power = 0; passed = false; fly = null; scale = 1; msg = { s: TT(`Throw ${att + 1} of 3: tap as the ${CFG.thing()} passes the arrow`, `זריקה ${att + 1} מתוך 3: הקישו כש${CFG.thing()} עובר ליד החץ`), a: 2.4 }; }
+        function start() { att = 0; results = []; marks = []; attempt(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function tap() {
+            if (state !== "play") return;
+            if (phase === "spin") { const err = Math.abs(norm(a - Math.PI / 2)); const q = Math.max(0, 1 - err / 0.7); power = Math.min(1, power + q * (1 / CFG.spins)); w += q * CFG.wGain - (q < 0.2 ? 0.4 : 0); feedback = { s: q > 0.8 ? TT("Perfect!", "מושלם!") : q > 0.4 ? TT("Good", "טוב") : TT("Off beat", "לא בקצב"), t: 0.7, c: q > 0.8 ? "#7cff9a" : q > 0.4 ? "#ffd166" : "#ff7a8a" }; beep(400 + q * 400, 0.05, "triangle", 0.04); spins++; if (spins >= CFG.spins) { phase = "release"; msg = { s: TT("Now release it into the sector!", "עכשיו שחררו לתוך הגזרה!"), a: 2 }; } return; }
+            if (phase === "release") { const dir = a + Math.PI / 2 * CFG.tangent; const dev = norm(dir - UP); if (Math.abs(dev) > SECT) { phase = "done"; results.push(TT("foul", "פסול")); msg = { s: TT("Foul! It went outside the sector", "פסול! זה יצא מחוץ לגזרה"), a: 2 }; beep(160, 0.4, "sawtooth", 0.05); return next(); } const d = CFG.base + power * CFG.gain * (1 - Math.abs(dev) / SECT * 0.12) * (0.92 + Math.random() * 0.08); const r0 = CFG.r; fly = { x: CX + Math.cos(a) * r0, y: CY + Math.sin(a) * r0, dir, d, t: 0 }; phase = "fly"; beep(220, 0.15, "sawtooth", 0.05); }
+        }
+        function next() { att++; setTimeout(() => { if (state !== "play") return; att >= 3 ? finish() : attempt(); }, 2300); }
+        function finish() { state = "over"; const best = Math.max(0, ...results.map((r) => parseFloat(r) || 0)), sc = Math.round(best * 100); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Best throw", "הזריקה הטובה ביותר")}: ${best.toFixed(2)} m<br>${results.map((r) => (parseFloat(r) ? r : "✖")).join(" · ")}`; Kit.show("over"); }
+        function update(dt) { t += dt; if (msg) msg.a -= dt; if (feedback) { feedback.t -= dt; if (feedback.t <= 0) feedback = null; } if (state !== "play") return;
+            if (phase === "spin" || phase === "release") { a += w * dt; if (phase === "release" && a > Math.PI * 2 * (CFG.spins + 3)) { phase = "done"; results.push(TT("foul", "פסול")); msg = { s: TT("Too late! You held on too long", "מאוחר מדי! החזקתם יותר מדי"), a: 2 }; next(); } }
+            else if (phase === "fly") { fly.t += dt / 1.6; scale = 1 + fly.t * (fly.d / 30); if (fly.t >= 1) { phase = "done"; results.push(fly.d.toFixed(2)); marks.push(fly.d); const best = Math.max(...results.map((r) => parseFloat(r) || 0)); Kit.stat("score", Math.round(best * 100)); msg = { s: `${fly.d.toFixed(2)} m`, a: 2.2 }; fly.d > CFG.good ? tune([523, 659, 784], 0.08, "triangle", 0.05) : beep(150, 0.2, "square", 0.05); next(); } } }
+        function draw() {
+            ctx.fillStyle = "#4c9a3e"; ctx.fillRect(0, 0, W, H);
+            // sector lines and distance arcs (shrink as the camera zooms out during flight)
+            const ppm = Math.min(5.2, (CY - 40) / (CFG.gain + CFG.base)) / (phase === "fly" ? Math.max(1, scale * 0.6) : 1) * (phase === "fly" ? 1 : 1);
+            ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 2; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(CX + Math.cos(UP + s * SECT) * 900, CY + Math.sin(UP + s * SECT) * 900); ctx.stroke(); }
+            for (let m = 20; m <= 100; m += 20) { ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.beginPath(); ctx.arc(CX, CY, m * ppm, UP - SECT, UP + SECT); ctx.stroke(); Kit.text(ctx, `${m}m`, CX + Math.cos(UP + SECT) * m * ppm + 16, CY + Math.sin(UP + SECT) * m * ppm, 10, "#fff"); }
+            marks.forEach((m) => { ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(CX, CY - m * ppm, 3, 0, 7); ctx.fill(); });
+            ctx.fillStyle = "#c9c4b8"; ctx.beginPath(); ctx.arc(CX, CY, 34, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
+            if (CFG.cage) { ctx.strokeStyle = "rgba(30,30,30,.55)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(CX, CY, 62, UP + SECT + 0.4, UP - SECT - 0.4 + Math.PI * 2); ctx.stroke(); }
+            // back marker
+            ctx.fillStyle = "#ff8c42"; ctx.beginPath(); ctx.moveTo(CX, CY + CFG.r + 26); ctx.lineTo(CX - 10, CY + CFG.r + 42); ctx.lineTo(CX + 10, CY + CFG.r + 42); ctx.fill();
+            // athlete (top-down) and implement
+            ctx.fillStyle = "#1b2a4a"; ctx.beginPath(); ctx.arc(CX, CY, 12, 0, 7); ctx.fill(); ctx.fillStyle = "#ffd5b0"; ctx.beginPath(); ctx.arc(CX, CY, 7, 0, 7); ctx.fill();
+            if (phase !== "fly" && phase !== "done") { const ix = CX + Math.cos(a) * CFG.r, iy = CY + Math.sin(a) * CFG.r; ctx.strokeStyle = CFG.wire ? "#ddd" : "#1b2a4a"; ctx.lineWidth = CFG.wire ? 1.5 : 5; ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(ix, iy); ctx.stroke(); ctx.fillStyle = CFG.col; ctx.beginPath(); ctx.arc(ix, iy, CFG.size, 0, 7); ctx.fill(); if (phase === "release") { const dir = a + Math.PI / 2 * CFG.tangent, ok = Math.abs(norm(dir - UP)) <= SECT; ctx.strokeStyle = ok ? "#7cff9a" : "rgba(255,255,255,.4)"; ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ix + Math.cos(dir) * 120, iy + Math.sin(dir) * 120); ctx.stroke(); ctx.setLineDash([]); } }
+            if (fly) { const e = fly.t, dist = fly.d * ppm * e, x = fly.x + Math.cos(fly.dir) * dist, y = fly.y + Math.sin(fly.dir) * dist, hgt = Math.sin(e * Math.PI) * 40; ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, y, CFG.size, CFG.size * 0.5, 0, 0, 7); ctx.fill(); ctx.fillStyle = CFG.col; ctx.beginPath(); ctx.arc(x, y - hgt, CFG.size + hgt / 20, 0, 7); ctx.fill(); }
+            ath.meter(16, 16, 180, 18, power, `${TT("SPEED", "מהירות")} ${Math.round(power * 100)}%`, "#ffd166");
+            Kit.text(ctx, phase === "spin" ? `${TT("Spin", "סיבוב")} ${spins + 1} / ${CFG.spins}` : phase === "release" ? TT("RELEASE!", "שחררו!") : "", 16, 52, 15, "#fff", "left");
+            ath.board(results.length ? results : ["—"], W - 166, 14, null);
+            if (feedback) Kit.text(ctx, feedback.s, CX, CY - 70, 18, feedback.c);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H - 22, 15, "#fff");
+        }
+        cv.addEventListener("pointerdown", tap); addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); if (!e.repeat) tap(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.spn = { get s() { return { state, phase, att, results: results.join(",") }; }, ai() { if (state !== "play") return; if (phase === "spin" && Math.abs(norm(a - Math.PI / 2)) < 0.12) tap(); else if (phase === "release" && Math.abs(norm(a + Math.PI / 2 * CFG.tangent - UP)) < 0.08) tap(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על זריקת פטיש</h2><p>זריקת הפטיש באה מתחרויות ישנות בסקוטלנד ובאירלנד, שבהן זרקו פטישים אמיתיים. הפטיש של היום הוא כדור של 7.26 ק״ג (4 ק״ג לנשים) על חוט פלדה באורך של בערך 1.2 מטר. הזורקים מסתובבים שלוש או ארבע פעמים, מהר יותר בכל סיבוב, והכדור יכול לעזוב את ידיהם במהירות של כמעט 30 מטר לשנייה. שיא העולם לגברים, 86.74 מטר, נקבע בידי יורי סדיך ב-1986.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / רווח</td><td>שמירה על הקצב, ואז שחרור</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הקישו כשהכדור עובר ליד החץ, בכל סיבוב.</li><li>כל סיבוב מהיר יותר, אז הקישו קצת מוקדם יותר בכל פעם.</li><li>שחררו רק על הקו הירוק.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Hammer Throw</h3><p>Count your spins: four rhythm taps, then the release.</p><p>If you miss a beat, don't panic. The next good tap gets your speed back up.</p><p>If you hold on too long without releasing, the throw is a foul.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Discus/discus">זריקת דיסקוס</a><a href="/he/ShotPut/shotput">הדיפת כדור ברזל</a><a href="/he/Javelin/javelin">הטלת כידון</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

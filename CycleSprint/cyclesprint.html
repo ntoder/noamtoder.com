@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cycle Sprint: a free track cycling tactics game. Pedal, draft behind your rival to save energy, and time your final sprint to win the match.">
+    <title>Cycle Sprint · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/CycleSprint/cyclesprint"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CycleSprint/cyclesprint"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CycleSprint/cyclesprint"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CycleSprint/cyclesprint"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Cycle <span>Sprint</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Wins</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="440"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Cycle Sprint</h2>
+                <p id="startText">It's you (red) against one rival (blue) over three laps of the velodrome, 750 metres in all. Tap the left and right pedal pads one after the other to ride (or alternate ← and → on a keyboard). Riding fast uses energy quickly, and with low energy your top speed drops. Ride just behind your rival, in the blue slipstream area, and you use much less energy. Your rival will try to sprint for the line near the end, so save some energy and time your own sprint to get past. Win to face a faster rival.</p>
+                <button class="btn" id="startBtn">🚴 Race</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Race over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Race again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Sit in the slipstream for most of the race and start your sprint at about 200 metres to go.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cycle Sprint: a track-cycling duel. Pedal by tapping left and right, save energy by riding in your rival's slipstream, and time your final sprint.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cyclesprintBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // athletics helpers: a running stick figure, tap-to-run speed, meters and an attempts board
+        const ath = {
+            fig(x, y, t, s = 1, col = "#ffd166", pose = "run", lean = 0) {
+                ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(lean); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 4; ctx.lineCap = "round";
+                const sw = pose === "run" ? Math.sin(t) : 0, legA = pose === "jump" ? 0.9 : pose === "tuck" ? 1.6 : sw * 0.9, legB = pose === "jump" ? -0.3 : pose === "tuck" ? 1.6 : -sw * 0.9, arm = pose === "jump" ? -2.4 : pose === "tuck" ? 1.2 : -sw * 1.1;
+                const hip = [0, -26], sh = [0, -50];
+                const limb = (o, a, l1, l2, k) => { const p1 = [o[0] + Math.sin(a) * l1, o[1] + Math.cos(a) * l1], p2 = [p1[0] + Math.sin(a + k) * l2, p1[1] + Math.cos(a + k) * l2]; ctx.beginPath(); ctx.moveTo(...o); ctx.lineTo(...p1); ctx.lineTo(...p2); ctx.stroke(); };
+                ctx.beginPath(); ctx.moveTo(...hip); ctx.lineTo(...sh); ctx.stroke(); ctx.beginPath(); ctx.arc(2, -60, 8, 0, 7); ctx.fill();
+                limb(hip, legA, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legA) * 1.2 - 0.2); limb(hip, legB, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legB) * 1.2 - 0.2);
+                limb(sh, arm + Math.PI * 0.15, 12, 12, 0.9); limb(sh, -arm * 0.8 + Math.PI * 0.15, 12, 12, 0.9);
+                ctx.restore();
+            },
+            speed: 0, lastKey: null,
+            tap(k) { const alt = k && ath.lastKey && k !== ath.lastKey; ath.speed = Math.min(1, ath.speed + (alt || !k ? 0.075 : 0.035)); ath.lastKey = k; },
+            decay(dt, r = 0.42) { ath.speed = Math.max(0, ath.speed - dt * r); },
+            meter(x, y, w, h, v, label, col = "#ffd166", mark) { ctx.fillStyle = "rgba(0,0,0,.45)"; Kit.rr(ctx, x, y, w, h, h / 2); ctx.fill(); ctx.fillStyle = col; Kit.rr(ctx, x, y, Math.max(h, w * Math.max(0, Math.min(1, v))), h, h / 2); ctx.fill(); if (mark != null) { ctx.fillStyle = "#fff"; ctx.fillRect(x + w * mark - 1, y - 3, 3, h + 6); } if (label) Kit.text(ctx, label, x + w / 2, y + h / 2 + 1, Math.min(12, h - 2), "#fff"); },
+            board(rows, x, y, best) { ctx.fillStyle = "rgba(0,0,0,.4)"; Kit.rr(ctx, x, y, 150, 22 + rows.length * 20, 10); ctx.fill(); rows.forEach((r, i) => Kit.text(ctx, `${i + 1}. ${r}`, x + 12, y + 18 + i * 20, 13, r === best ? "#7cff9a" : "#fff", "left")); }
+        };
+        const LEN = 750, PXM = 9, ROAD = H * 0.5;
+        let state = "ready", me = null, ai = null, t = 0, race = 0, msg = null, wins = 0, cam = 0, pads = {}, countdown = 0, done = false, lastPed = 0, lastSide = null;
+        Kit.stat("best", Kit.best(BEST));
+        function setup() { me = { d: 0, v: 0, e: 1, lane: 1 }; ai = { d: 4, v: 0, e: 1, lane: 0, sprint: 220 + Math.random() * 60, top: 19.6 + wins * 0.5, cruise: 11.5 + Math.random() * 1.5 }; race = 0; done = false; countdown = 2.2; msg = { s: TT(`Race ${wins + 1}: 3 laps, first over the line wins`, `מרוץ ${wins + 1}: 3 הקפות, הראשון שחוצה את הקו מנצח`), a: 2.2 }; }
+        function start() { wins = 0; setup(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const draft = (a, b) => { const gap = b.d - a.d; return gap > 0.8 && gap < 10; };
+        function pedal(side) { if (state !== "play" || countdown > 0 || done) return; const gap = race - lastPed; lastPed = race; const alt = side !== lastSide ? 1 : 0.5; lastSide = side; const cap = 12 + 9.5 * Math.min(1, me.e * 1.8 + 0.25); me.v = Math.min(cap, me.v + 0.9 * alt * (gap < 0.09 ? 0.5 : 1)); beep(side === "l" ? 240 : 270, 0.015, "square", 0.015); }
+        function update(dt) { t += dt; if (msg) msg.a -= dt; if (state !== "play") return; if (countdown > 0) { countdown -= dt; if (countdown <= 0) { msg = { s: TT("GO!", "קדימה!"), a: 0.8 }; beep(880, 0.15, "square", 0.05); } return; } if (done) return; race += dt;
+            for (const r of [me, ai]) { const other = r === me ? ai : me, df = draft(r, other); const drag = 0.03 * r.v * r.v * (df ? 0.6 : 1); r.e = Math.max(0, Math.min(1, r.e - Math.max(0, drag - 2.6) * dt * 0.022 + (r.v < 11 ? dt * 0.02 : 0))); r.df = df; }
+            me.v = Math.max(0, me.v - dt * (0.9 + me.v * 0.06)); 
+            const left = LEN - ai.d, want = left < ai.sprint ? ai.top * (0.6 + ai.e * 0.4) : ai.cruise + (ai.d < me.d - 6 ? 3 : 0); ai.v += (want - ai.v) * dt * (left < ai.sprint ? 1.6 : 0.8);
+            me.d += me.v * dt; ai.d += ai.v * dt;
+            if (me.d >= LEN || ai.d >= LEN) { done = true; const win = me.d >= ai.d; if (win) { wins++; Kit.stat("score", wins); tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); msg = { s: TT("You win the sprint! 🏆", "ניצחתם בספרינט! 🏆"), a: 3 }; setTimeout(() => { if (state === "play") setup(); }, 3000); } else { beep(200, 0.4, "sawtooth", 0.04); msg = { s: TT(`Beaten by ${(ai.d - me.d).toFixed(1)} m`, `הפסדתם ב-${(ai.d - me.d).toFixed(1)} מ׳`), a: 3 }; setTimeout(over, 2500); } }
+            const target = Math.max(me.d, ai.d) * PXM - W * 0.55; cam += (target - cam) * Math.min(1, dt * 4); }
+        function over() { state = "over"; const sc = wins * 100; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Sprints won", "ספרינטים שניצחתם")}: ${wins}`; Kit.show("over"); }
+        function bike(x, y, col, ph) { ctx.strokeStyle = "#222"; ctx.lineWidth = 3; for (const dx of [-16, 16]) { ctx.beginPath(); ctx.arc(x + dx, y, 11, 0, 7); ctx.stroke(); } ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 16, y); ctx.lineTo(x - 2, y - 16); ctx.lineTo(x + 14, y - 16); ctx.lineTo(x + 16, y); ctx.moveTo(x - 2, y - 16); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x + 2, y - 28, 13, 6, -0.4, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x + 14, y - 36, 6, 0, 7); ctx.fill(); ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(x - 4, y - 24); ctx.lineTo(x + Math.cos(ph) * 6, y + Math.sin(ph) * 6); ctx.stroke(); }
+        function draw() {
+            ctx.fillStyle = "#e8d8b8"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#c9a876"; ctx.fillRect(0, ROAD - 70, W, 140);
+            ctx.save(); ctx.translate(-cam, 0); for (let m = 0; m <= LEN; m += 25) { const x = m * PXM; ctx.fillStyle = m % 250 === 0 ? "#e33" : "rgba(0,0,0,.15)"; ctx.fillRect(x, ROAD - 70, m % 250 === 0 ? 5 : 2, 140); if (m % 50 === 0) Kit.text(ctx, `${LEN - m}`, x, ROAD - 82, 11, "#664"); }
+            ctx.fillStyle = "#3a6ed8"; ctx.fillRect(0, ROAD + 50, LEN * PXM, 4); ctx.fillStyle = "#e33"; ctx.fillRect(0, ROAD + 20, LEN * PXM, 3); ctx.fillStyle = "#111"; ctx.fillRect(LEN * PXM, ROAD - 70, 8, 140);
+            if (me) { if (me.df) { ctx.fillStyle = "rgba(76,201,240,.25)"; ctx.fillRect(ai.d * PXM - 10 * PXM, ROAD - 40, 10 * PXM, 30); } bike(ai.d * PXM, ROAD - 10 + ai.lane * 0, "#3a86ff", t * ai.v); bike(me.d * PXM, ROAD + 30, "#e63946", t * me.v); }
+            ctx.restore();
+            if (me) { ath.meter(16, 16, 150, 16, me.v / 22, `${Math.round(me.v * 3.6)} km/h`, "#ffd166"); ath.meter(180, 16, 140, 16, me.e, TT("ENERGY", "אנרגיה"), me.e < 0.25 ? "#ff7a8a" : "#7cff9a"); Kit.text(ctx, `${Math.max(0, Math.ceil(LEN - me.d))} m ${TT("to go", "לסיום")} · ${TT("lap", "הקפה")} ${Math.min(3, 1 + Math.floor(me.d / 250))}/3`, W - 16, 24, 13, "#442", "right"); if (me.df) Kit.text(ctx, TT("🌬️ Slipstream: saving energy", "🌬️ זרם אוויר: חוסכים אנרגיה"), W / 2, 60, 14, "#1a6fa0"); Kit.text(ctx, `${TT("Wins", "ניצחונות")}: ${wins}`, W - 16, 44, 12, "#664", "right"); }
+            const by = H - 92; pads = { l: { x: 14, y: by, w: W / 2 - 24, h: 80 }, r: { x: W / 2 + 10, y: by, w: W / 2 - 24, h: 80 } }; [["l", TT("◀ left pedal", "◀ דוושה שמאל")], ["r", TT("right pedal ▶", "דוושה ימין ▶")]].forEach(([k, s]) => { const b = pads[k]; ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2, 15, "#fff"); });
+            if (countdown > 0) Kit.text(ctx, String(Math.ceil(countdown)), W / 2, ROAD - 100, 54, "#442");
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, ROAD + 100, 18, "#442");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); pedal(p.x < W / 2 ? "l" : "r"); });
+        addEventListener("keydown", (e) => { if (e.repeat) return; if (e.code === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); pedal("l"); } else if (e.code === "ArrowRight" || e.code === "KeyD") { e.preventDefault(); pedal("r"); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.cs = { get s() { return { state, wins, me: me ? +me.d.toFixed(0) : 0, ai: ai ? +ai.d.toFixed(0) : 0, e: me ? +me.e.toFixed(2) : 0 }; }, ai() { if (state !== "play" || !me) return; const left = LEN - me.d, want = left < 230 ? 30 : ai.v + (ai.d - me.d > 3 ? 0.6 : -0.5); if (me.v < want) pedal(lastSide === "l" ? "r" : "l"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Cycle Sprint</h2><p>The match sprint is one of the oldest events in track cycling, and it's famous for being slow before it's fast. Riders sometimes almost stop, balancing on the spot, because nobody wants to lead: the rider behind saves up to a third of their energy in the leader's slipstream. Then, in the last 200 metres, they reach speeds of over 70 km/h.</p></section>
+        <section><h3>How to play</h3><table><tr><td>◀ ▶ / ← →</td><td>Pedal (alternate)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The rider in front does all the hard work.</li><li>Watch your energy bar; save it for the end.</li><li>Start your sprint about 200 m from the line.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Cycle Sprint</h3><p>Stay one or two bike lengths behind your rival. The blue zone shows when you're in the slipstream.</p><p>Don't try to lead from the start; you'll run out of energy on the last lap.</p><p>When your rival sprints, go with them, then pull past in the final straight.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/DragRace/dragrace">Drag Race</a><a href="/MotorRacing/motorracing">Motor Racing</a><a href="/SwimRace/swimrace">Swim Race</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

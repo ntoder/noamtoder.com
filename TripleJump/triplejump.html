@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Triple Jump: a free athletics timing game. Sprint, take off at the board, and time your hop, step and jump landings for the longest distance.">
+    <title>Triple Jump · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/TripleJump/triplejump"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TripleJump/triplejump"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TripleJump/triplejump"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TripleJump/triplejump"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Triple <span>Jump</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Best (cm)</small></div><div class="stat"><b id="best">0</b><small>Record</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Triple Jump</h2>
+                <p id="startText">Tap ◀ and ▶ one after the other as fast as you can to sprint (or alternate ← and → on a keyboard). At the board, press JUMP (or Space) and hold to choose your take-off angle; let go to hop. Every time you land, a ring shrinks around your feet: tap JUMP again just as the ring closes to bounce into the next phase, the step and then the final jump. Good timing keeps your speed; late timing slows you down, and missing it stops you in your tracks. Three attempts; your best counts.</p>
+                <button class="btn" id="startBtn">🏃 Go</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Competition over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Jump again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Release the first take-off at about 18°. On each landing, tap when the ring closes.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Triple Jump: sprint, then hop, step and jump. Plant at the board, and tap JUMP again exactly as you land each time to keep your speed.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "triplejumpBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // athletics helpers: a running stick figure, tap-to-run speed, meters and an attempts board
+        const ath = {
+            fig(x, y, t, s = 1, col = "#ffd166", pose = "run", lean = 0) {
+                ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(lean); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 4; ctx.lineCap = "round";
+                const sw = pose === "run" ? Math.sin(t) : 0, legA = pose === "jump" ? 0.9 : pose === "tuck" ? 1.6 : sw * 0.9, legB = pose === "jump" ? -0.3 : pose === "tuck" ? 1.6 : -sw * 0.9, arm = pose === "jump" ? -2.4 : pose === "tuck" ? 1.2 : -sw * 1.1;
+                const hip = [0, -26], sh = [0, -50];
+                const limb = (o, a, l1, l2, k) => { const p1 = [o[0] + Math.sin(a) * l1, o[1] + Math.cos(a) * l1], p2 = [p1[0] + Math.sin(a + k) * l2, p1[1] + Math.cos(a + k) * l2]; ctx.beginPath(); ctx.moveTo(...o); ctx.lineTo(...p1); ctx.lineTo(...p2); ctx.stroke(); };
+                ctx.beginPath(); ctx.moveTo(...hip); ctx.lineTo(...sh); ctx.stroke(); ctx.beginPath(); ctx.arc(2, -60, 8, 0, 7); ctx.fill();
+                limb(hip, legA, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legA) * 1.2 - 0.2); limb(hip, legB, 14, 14, pose === "tuck" ? -2.4 : -Math.max(0, legB) * 1.2 - 0.2);
+                limb(sh, arm + Math.PI * 0.15, 12, 12, 0.9); limb(sh, -arm * 0.8 + Math.PI * 0.15, 12, 12, 0.9);
+                ctx.restore();
+            },
+            speed: 0, lastKey: null,
+            tap(k) { const alt = k && ath.lastKey && k !== ath.lastKey; ath.speed = Math.min(1, ath.speed + (alt || !k ? 0.075 : 0.035)); ath.lastKey = k; },
+            decay(dt, r = 0.42) { ath.speed = Math.max(0, ath.speed - dt * r); },
+            meter(x, y, w, h, v, label, col = "#ffd166", mark) { ctx.fillStyle = "rgba(0,0,0,.45)"; Kit.rr(ctx, x, y, w, h, h / 2); ctx.fill(); ctx.fillStyle = col; Kit.rr(ctx, x, y, Math.max(h, w * Math.max(0, Math.min(1, v))), h, h / 2); ctx.fill(); if (mark != null) { ctx.fillStyle = "#fff"; ctx.fillRect(x + w * mark - 1, y - 3, 3, h + 6); } if (label) Kit.text(ctx, label, x + w / 2, y + h / 2 + 1, Math.min(12, h - 2), "#fff"); },
+            board(rows, x, y, best) { ctx.fillStyle = "rgba(0,0,0,.4)"; Kit.rr(ctx, x, y, 150, 22 + rows.length * 20, 10); ctx.fill(); rows.forEach((r, i) => Kit.text(ctx, `${i + 1}. ${r}`, x + 12, y + 18 + i * 20, 13, r === best ? "#7cff9a" : "#fff", "left")); }
+        };
+        const PX = 30, BOARD = 40, GY = H - 150; // world: metres; PX pixels per metre
+        let state = "ready", phase = "wait", bound = 0, gwin = 0, speedKeep = 1, marks = [], x = 0, y = 0, vx = 0, vy = 0, ang = 0, holding = false, att = 0, results = [], t = 0, msg = null, takeoff = 0, landX = 0, cam = 0, crowd = 0, pads = {};
+        Kit.stat("best", Kit.best(BEST));
+        function attempt() { bound = 0; marks = []; phase = "run"; x = 0; y = 0; vx = 0; vy = 0; ang = 0; holding = false; ath.speed = 0; ath.lastKey = null; msg = { s: TT(`Attempt ${att + 1} of 3: tap ◀ ▶ fast!`, `ניסיון ${att + 1} מתוך 3: הקישו ◀ ▶ מהר!`), a: 1.6 }; }
+        function start() { att = 0; results = []; attempt(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function bounce() { if (phase !== "ground") return; const q = Math.max(0, 1 - Math.abs(gwin - 0.1) / 0.22); bound++; speedKeep *= 0.8 + 0.1 * q; launch(speedKeep, bound === 1 ? 14 : 20); if (q > 0.7) msg = { s: TT("Perfect!", "מושלם!"), a: 0.8 }; }
+        function plant() { if (phase === "ground") return bounce(); if (phase !== "run") return; if (x > BOARD + 0.05) return foul(); phase = "plant"; holding = true; ang = 0; takeoff = x; }
+        function launch(v, deg) { phase = "air"; const a = (deg * Math.PI) / 180; vx = v * Math.cos(a); vy = v * Math.sin(a) * 1.15; beep(600 + bound * 120, 0.08, "triangle", 0.05); }
+        function jump() { if (phase !== "plant") return; holding = false; phase = "air"; speedKeep = (2.8 + ath.speed * 7.6) * (1 - 0.016 * Math.max(0, ang - 15)); const v = speedKeep, a = (Math.max(5, Math.min(45, ang)) * Math.PI) / 180; vx = v * Math.cos(a); vy = v * Math.sin(a) * 1.15; beep(600, 0.08, "triangle", 0.05); }
+        function foul() { phase = "done"; results.push(TT("foul", "פסול")); msg = { s: TT("Foul! You stepped over the board", "פסול! עברתם את הקרש"), a: 2 }; beep(160, 0.4, "sawtooth", 0.05); next(); }
+        function land() { phase = "done"; const d = Math.max(0, x - BOARD); landX = x; results.push(d.toFixed(2)); crowd = 1.5; const best = Math.max(...results.map((r) => parseFloat(r) || 0)); Kit.stat("score", Math.round(best * 100)); msg = { s: `${d.toFixed(2)} m${d >= 17 ? TT(" 🔥 World class!", " 🔥 רמה עולמית!") : d >= 15 ? TT(" Great jump!", " קפיצה נהדרת!") : ""}`, a: 2.4 }; d >= 15 ? tune([523, 659, 784, 1047], 0.08, "triangle", 0.05) : beep(300, 0.1, "square", 0.04); next(); }
+        function next() { att++; setTimeout(() => { if (state !== "play") return; if (att >= 3) return finish(); attempt(); }, 2400); }
+        function finish() { state = "over"; const best = Math.max(0, ...results.map((r) => parseFloat(r) || 0)), sc = Math.round(best * 100); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Best jump", "הקפיצה הטובה ביותר")}: ${best.toFixed(2)} m<br>${results.map((r) => (r === TT("foul", "פסול") ? "✖" : r)).join(" · ")}`; Kit.show("over"); }
+        function update(dt) {
+            if (msg) msg.a -= dt; crowd = Math.max(0, crowd - dt); if (state !== "play") return;
+            if (phase === "run") { ath.decay(dt); x += (1.5 + ath.speed * 9.5) * dt; t += dt * (4 + ath.speed * 14); if (x > BOARD + 1.2) foul(); }
+            else if (phase === "plant") { ang = Math.min(45, ang + dt * 60); if (ang >= 45) jump(); }
+            else if (phase === "air") { x += vx * dt; y += vy * dt; vy -= 9.81 * dt; t += dt * 2; if (y <= 0 && x > takeoff + 0.5) { y = 0; marks.push(x); if (bound < 2) { phase = "ground"; gwin = 0; } else land(); } }
+            else if (phase === "ground") { gwin += dt; x += speedKeep * 0.5 * dt; t += dt * 8; if (gwin > 0.32) { msg = { s: TT("Too late! You stopped", "מאוחר מדי! נעצרתם"), a: 1.6 }; land(); } }
+            const target = x * PX - W * 0.35; cam += (target - cam) * Math.min(1, dt * 6);
+        }
+        function draw() {
+            const sky = ctx.createLinearGradient(0, 0, 0, GY); sky.addColorStop(0, "#6cb4ee"); sky.addColorStop(1, "#cfe8ff"); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+            for (let k = 0; k < 40; k++) { const sx = k * 60 - (cam * 0.3) % 60; ctx.fillStyle = `hsl(${(k * 47) % 360},55%,${crowd > 0 && Math.sin(t * 20 + k) > 0 ? 70 : 55}%)`; ctx.beginPath(); ctx.arc(sx, GY - 70 + (k % 3) * 8 - (crowd > 0 ? Math.abs(Math.sin(t * 10 + k)) * 8 : 0), 9, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#4a8f3a"; ctx.fillRect(0, GY - 40, W, 40); ctx.fillStyle = "#c2553a"; ctx.fillRect(0, GY, W, 30); ctx.fillStyle = "#3d7a2f"; ctx.fillRect(0, GY + 30, W, H - GY - 30);
+            ctx.save(); ctx.translate(-cam, 0);
+            ctx.fillStyle = "#e9d29a"; ctx.fillRect(BOARD * PX + 20, GY, 10 * PX, 22); ctx.fillStyle = "#fff"; ctx.fillRect(BOARD * PX - 8, GY, 10, 30); ctx.fillStyle = "#e33"; ctx.fillRect(BOARD * PX + 2, GY, 3, 30);
+            for (let m = 10; m <= 18; m += 2) { ctx.fillStyle = "#fff"; ctx.fillRect((BOARD + m) * PX, GY + 22, 2, 8); Kit.text(ctx, `${m}m`, (BOARD + m) * PX, GY + 40, 11, "#fff"); }
+            const best = Math.max(0, ...results.map((r) => parseFloat(r) || 0)); if (best) { ctx.fillStyle = "#ffd166"; ctx.fillRect((BOARD + best) * PX - 1, GY - 20, 3, 42); }
+            if (landX) { ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(landX * PX, GY + 8, 14, 5, 0, 0, 7); ctx.fill(); }
+            marks.forEach((m) => { ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(m * PX, GY + 6, 10, 4, 0, 0, 7); ctx.fill(); });
+            if (phase === "ground") { const r = 40 * Math.max(0, 1 - gwin / 0.1); ctx.strokeStyle = gwin < 0.25 ? "#7cff9a" : "#ff7a8a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x * PX, GY - 30, 14 + r, 0, 7); ctx.stroke(); }
+            const pose = phase === "air" ? "jump" : phase === "run" || phase === "ground" ? "run" : phase === "plant" ? "tuck" : "stand";
+            ath.fig(x * PX, GY - y * PX, t, 1.2, "#1b2a4a", pose, phase === "air" ? -0.3 : 0.15 * ath.speed);
+            ctx.restore();
+            ath.meter(16, 16, 160, 16, ath.speed, TT("SPEED", "מהירות"), ath.speed > 0.85 ? "#7cff9a" : "#ffd166");
+            if (phase === "run" || phase === "plant") { ath.meter(16, 40, 160, 16, ang / 45, `${TT("ANGLE", "זווית")} ${Math.round(ang)}°`, "#4cc9f0", 18 / 45); Kit.text(ctx, `${Math.max(0, BOARD - x).toFixed(1)} m ${TT("to the board", "לקרש")}`, W - 16, 26, 13, "#123", "right"); }
+            ath.board(results.length ? results : ["—"], W - 166, 44, best ? best.toFixed(2) : null);
+            pads = { l: { x: 10, y: H - 96, w: 110, h: 84 }, r: { x: W - 120, y: H - 96, w: 110, h: 84 }, j: { x: W / 2 - 70, y: H - 96, w: 140, h: 84 } };
+            [["l", "◀"], ["r", "▶"], ["j", TT("JUMP", "קפיצה")]].forEach(([k, s]) => { const b = pads[k]; ctx.fillStyle = k === "j" ? (holding ? "#ff8c42" : "rgba(255,140,66,.75)") : "rgba(0,0,0,.35)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, s, b.x + b.w / 2, b.y + b.h / 2, k === "j" ? 20 : 30, "#fff"); });
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 110, 20, "#123");
+        }
+        const inB = (b, p) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; if (phase === "ground") return bounce(); if (phase !== "run") return; const p = Kit.point(cv, e); if (inB(pads.j, p)) return plant(); ath.tap(inB(pads.l, p) ? "l" : inB(pads.r, p) ? "r" : p.x < W / 2 ? "l" : "r"); });
+        addEventListener("pointerup", () => { if (phase === "plant") jump(); });
+        addEventListener("keydown", (e) => { if (state !== "play") return; if (e.code === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); if (!e.repeat && phase === "run") ath.tap("l"); } if (e.code === "ArrowRight" || e.code === "KeyD") { e.preventDefault(); if (!e.repeat && phase === "run") ath.tap("r"); } if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (!e.repeat && (phase === "run" || phase === "ground")) plant(); } });
+        addEventListener("keyup", (e) => { if ((e.code === "Space" || e.code === "ArrowUp") && phase === "plant") jump(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.tj = { get s() { return { state, phase, att, results: results.join(","), x: +x.toFixed(2) }; }, ai() { if (state !== "play") return; if (phase === "run") { ath.tap(ath.lastKey === "l" ? "r" : "l"); if (x > BOARD - 0.35) plant(); } else if (phase === "plant" && ang >= 18) jump(); else if (phase === "ground" && gwin >= 0.08) bounce(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Triple Jump</h2><p>The triple jump is a long jump in three parts: the hop (landing on the same foot you took off from), the step (landing on the other foot) and the jump into the sand. It was in the very first modern Olympics in 1896, where James Connolly of the USA became the first modern Olympic champion in any event. The men's world record is 18.29 metres, set by Jonathan Edwards in 1995, and the women's is 15.74 metres by Yulimar Rojas in 2022.</p></section>
+        <section><h3>How to play</h3><table><tr><td>◀ ▶ / ← →</td><td>Sprint (alternate!)</td></tr><tr><td>JUMP / Space</td><td>Take off, then tap on each landing</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Top speed matters most: alternate taps!</li><li>Use a lower angle than in the long jump, about 18°.</li><li>Tap exactly when the ring closes, not before.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Triple Jump</h3><p>The three phases are usually about equal length for good jumpers, around 35%, 30% and 35% of the total.</p><p>Watch the ring, not the athlete. The green ring means you're still in time.</p><p>If you're late on the step, the final jump will be short, so focus on rhythm: da-da-DUM.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/LongJump/longjump">Long Jump</a><a href="/HighJump/highjump">High Jump</a><a href="/Hurdles/hurdles">Hurdles</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
