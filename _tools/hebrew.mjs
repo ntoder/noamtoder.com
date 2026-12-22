@@ -21,9 +21,9 @@ const pages = [{ url: "/", file: "index.html", home: true }, { url: "/about", fi
 for (const k in GAMES) { const p = GAMES[k].path; if (p && fs.existsSync(p.slice(1) + ".html")) pages.push({ url: p, file: p.slice(1) + ".html", desc: GAMES[k].desc, game: true }); }
 const HE_URLS = new Set(pages.map((p) => p.url));
 const heUrl = (u) => (u === "/" ? "/he/" : "/he" + u);
-const HOME_DESC = "יותר מ-400 משחקי דפדפן בחינם שנועם בנה: שחמט, סודוקו, נחש, כדורגל, משחקי מילים ועוד, ולכל משחק מדריך מלא. בלי הורדות, עובד גם בטלפון, והשיאים נשמרים בחשבון חינמי.";
+const HOME_DESC = "יותר מ-500 משחקי דפדפן בחינם שנועם בנה: שחמט, סודוקו, נחש, כדורגל, משחקי מילים ועוד, ולכל משחק מדריך מלא. בלי הורדות, עובד גם בטלפון, והשיאים נשמרים בחשבון חינמי.";
 const FIXED = {
-    "/": { title: "המשחקים של נועם · יותר מ-400 משחקי דפדפן בחינם עם מדריכים", desc: HOME_DESC },
+    "/": { title: "המשחקים של נועם · יותר מ-500 משחקי דפדפן בחינם עם מדריכים", desc: HOME_DESC },
     "/about": { desc: "מי עומד מאחורי המשחקים של נועם, איך המשחקים נבנים, איך אנחנו שומרים על האתר בטוח לילדים ואיך יוצרים קשר." },
 };
 const alt = (u) => `<link rel="alternate" hreflang="en" href="${SITE}${u}"><link rel="alternate" hreflang="he" href="${SITE}${heUrl(u)}"><link rel="alternate" hreflang="x-default" href="${SITE}${u}">`;
