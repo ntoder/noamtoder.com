@@ -1,0 +1,160 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="סוליטר של שתי חפיסות שידוע בקושי שלו. בונים כלפי מטה באותה צורה, קלף אחד בכל פעם, ומעבירים את כל 104 הקלפים הביתה עם מעבר אחד בלבד על החפיסה.">
+    <title>ארבעים גנבים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/FortyThieves/fortythieves"><link rel="alternate" hreflang="en" href="https://noamtoder.com/FortyThieves/fortythieves"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/FortyThieves/fortythieves"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/FortyThieves/fortythieves">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">ארבעים גנבים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>בבית</small></div><div class="stat"><b id="moves">0</b><small>מהלכים</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="680"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>ארבעים גנבים</h2>
+                <p id="startText">הסוליטר הזה משתמש בשתי חפיסות שלמות. מחולקות עשר עמודות של ארבעה קלפים גלויים, והמטרה היא להעביר את כל 104 הקלפים לשמונת היסודות, כל צורה מאס ועד מלך. בעמודות בונים כלפי מטה באותה צורה (8♣ על 9♣), ומזיזים רק קלף אחד בכל פעם. כל קלף יכול להיכנס לעמודה ריקה. הקישו על החפיסה כדי להפוך קלף אחד בכל פעם; עוברים על החפיסה פעם אחת בלבד.</p>
+                <button class="btn" id="startBtn">🗝️ חלוקה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>נפתר!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ חלוקה חדשה</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">רק הקלף העליון בעמודה או בערימת הפסולת יכול לזוז. אסים ושתיים עוברים הביתה אוטומטית.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Forty Thieves: a hard two-deck solitaire. Build down in suit one card at a time and get all 104 cards home.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "fortythievesBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        // shared solitaire engine: piles of cards, tap a card to pick it (and the cards on top), tap a pile to drop. Undo + new deal buttons.
+        const sol = (() => {
+            let o = null, P = [], sel = null, moves = 0, undo = [], msg = null, lastTap = { t: 0, p: -1, k: -1 };
+            const api = {
+                state: "ready", get piles() { return P; }, get moves() { return moves; }, get sel() { return sel; },
+                init(opts) { o = opts; },
+                deal() { P = o.deal(); sel = null; moves = 0; undo = []; msg = null; api.auto(); stat(); },
+                start() { api.deal(); api.state = "play"; Kit.hide("start"); Kit.hide("over"); },
+                say(s) { msg = { s, a: 1.6 }; },
+                home() { return o.home ? o.home(P) : P.filter((p) => p.k === "found").reduce((a, p) => a + p.cards.length, 0); },
+                snap() { undo.push(JSON.stringify(P)); if (undo.length > 300) undo.shift(); },
+                move(from, k, to) { const cs = P[from].cards.splice(k); P[to].cards.push(...cs); const top = P[from].cards[P[from].cards.length - 1]; if (top && !top.up && o.autoFlip !== false) top.up = true; },
+                auto() { if (!o.auto) return; let n = 0; while (o.auto(P, api) && n++ < 200); },
+                after() { moves++; o.after && o.after(P, api); api.auto(); stat(); Kit.beep(500, 0.03, "triangle", 0.03); if (o.won(P)) win(); },
+                tryDrop(from, k, to) { if (from === to) return false; const cs = P[from].cards.slice(k); if (!cs.length || !o.canDrop(P[to], cs, P, P[from])) return false; api.snap(); api.move(from, k, to); o.onDrop && o.onDrop(P, from, to, api); api.after(); return true; },
+                legalMoves() { const out = []; P.forEach((p, i) => { for (let k = 0; k < p.cards.length; k++) { if (!o.canPick(p, k, P)) continue; P.forEach((q, j) => { if (i !== j && o.canDrop(q, p.cards.slice(k), P, p)) out.push([i, k, j]); }); } }); return out; },
+                tap(x, y) {
+                    if (api.state !== "play") return;
+                    if (y > H - 50) { if (x < W / 2) { if (undo.length) { P = JSON.parse(undo.pop()); sel = null; moves++; stat(); } } else api.deal(); return; }
+                    const h = hit(x, y); if (!h) { sel = null; return; }
+                    const p = P[h.p];
+                    if (o.click && o.click(p, h.k, P, api)) { sel = null; return; }
+                    if (sel) { if (sel.p === h.p) { const now = performance.now(); if (sel.k === h.k || h.k >= p.cards.length - 1) { if (!autoHome(sel.p, sel.k)) sel = null; else sel = null; return; } } if (api.tryDrop(sel.p, sel.k, h.p)) { sel = null; return; } sel = null; }
+                    if (h.k < p.cards.length && p.cards[h.k].up && o.canPick(p, h.k, P)) { const now = performance.now(); if (lastTap.p === h.p && lastTap.k === h.k && now - lastTap.t < 350) { lastTap = { t: 0 }; if (autoHome(h.p, h.k)) return; } lastTap = { t: now, p: h.p, k: h.k }; sel = { p: h.p, k: h.k }; Kit.beep(700, 0.015, "triangle", 0.02); }
+                },
+                draw() {
+                    P.forEach((p, i) => {
+                        if (p.hidden) return; const { CW, CH } = o;
+                        if (!p.cards.length || p.k === "found" || p.k === "stock") { ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 1.5; Kit.rr(ctx, p.x, p.y, CW, CH, 6); ctx.stroke(); if (p.label) Kit.text(ctx, p.label, p.x + CW / 2, p.y + CH / 2, Math.min(22, CW * 0.4), "rgba(255,255,255,.3)"); }
+                        const vis = p.show ? p.cards.slice(-p.show) : p.cards, off = p.cards.length - vis.length, f = fan(p);
+                        vis.forEach((c, j) => { const k = off + j, n = p.show ? j : k; card(p.x + n * f.dx, p.y + n * f.dy, c, CW, CH, c.up, sel && sel.p === i && k >= sel.k); });
+                        if (p.k === "stock" && p.cards.length) Kit.text(ctx, String(p.cards.length), p.x + CW / 2, p.y + CH + 10, 11, "#cdc");
+                    });
+                    ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, 16, H - 46, W / 2 - 24, 36, 10); ctx.fill(); Kit.rr(ctx, W / 2 + 8, H - 46, W / 2 - 24, 36, 10); ctx.fill(); Kit.text(ctx, TT("↶ Undo", "↶ ביטול"), W / 4 + 4, H - 27, 15, "#fff"); Kit.text(ctx, TT("New deal", "חלוקה חדשה"), (W * 3) / 4 - 4, H - 27, 15, "#fff");
+                    if (msg && msg.a > 0) { msg.a -= 0.015; ctx.globalAlpha = Math.min(1, msg.a); ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(0, H / 2 - 30, W, 50); Kit.text(ctx, msg.s, W / 2, H / 2 - 4, 17, "#ffe14d"); ctx.globalAlpha = 1; }
+                }
+            };
+            function fan(p) { if (p.dx || p.dy) { const n = Math.max(1, p.cards.length - 1), lim = p.maxLen; let dx = p.dx || 0, dy = p.dy || 0; if (lim && n * Math.abs(dy) > lim) dy = (Math.sign(dy) * lim) / n; if (lim && n * Math.abs(dx) > lim) dx = (Math.sign(dx) * lim) / n; return { dx, dy }; } return { dx: 0, dy: 0 }; }
+            function hit(x, y) { const { CW, CH } = o; for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; if (p.hidden) continue; const f = fan(p), n = p.cards.length; if (p.show) { const vis = Math.min(p.show, n), off = n - vis; for (let j = vis - 1; j >= 0; j--) { const cx = p.x + j * f.dx, cy = p.y + j * f.dy; if (x >= cx && x <= cx + CW && y >= cy && y <= cy + CH) return { p: i, k: off + j }; } if (x >= p.x && x <= p.x + CW && y >= p.y && y <= p.y + CH) return { p: i, k: n }; continue; } for (let k = n - 1; k >= 0; k--) { const cx = p.x + k * f.dx, cy = p.y + k * f.dy; if (x >= cx && x <= cx + CW && y >= cy && y <= cy + CH) return { p: i, k }; } if (x >= p.x && x <= p.x + CW && y >= p.y && y <= p.y + CH) return { p: i, k: n }; } return null; }
+            function autoHome(pi, k) { if (k !== P[pi].cards.length - 1) return false; for (let j = 0; j < P.length; j++) if (P[j].k === "found" && api.tryDrop(pi, k, j)) return true; return false; }
+            function stat() { Kit.stat("score", api.home()); Kit.stat("moves", moves); }
+            function win() { api.state = "over"; const sc = Math.max(300, (o.winScore || 1500) - moves * 5); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); Kit.tune([523, 659, 784, 1047, 1319, 1568], 0.08, "triangle", 0.05); setTimeout(() => { $("overText").innerHTML = `${TT("Solved in", "נפתר ב-")} ${moves} ${TT("moves!", "מהלכים!")} · ${sc}`; Kit.show("over"); }, 800); }
+            return api;
+        })();
+        const red = (c) => c.s === 1 || c.s === 2, top = (p) => p.cards[p.cards.length - 1], up = (c) => ({ ...c, up: true }), down = (c) => ({ ...c, up: false });
+        const seq = (cs, f) => cs.every((c, i) => i === 0 || f(cs[i - 1], c));
+        const altDown = (a, b) => a.r === b.r + 1 && red(a) !== red(b), suitDown = (a, b) => a.r === b.r + 1 && a.s === b.s, anyDown = (a, b) => a.r === b.r + 1;
+        const toFound = (p, cs) => p.k === "found" && cs.length === 1 && (p.cards.length ? top(p).s === cs[0].s && cs[0].r === top(p).r + 1 : cs[0].r === 1);
+
+        function safeHome0(P, api) { const F = P.filter((p) => p.k === "found"); const lowest = (redSide) => Math.min(...[0, 1, 2, 3].map((s) => { const f = F.find((p) => p.cards.length && p.cards[0].s === s); return red({ s }) === redSide ? (f ? f.cards.length : 0) : 99; })); for (let i = 0; i < P.length; i++) { const p = P[i]; if (p.k !== "tab" && p.k !== "waste" && p.k !== "reserve") continue; const c = top(p); if (!c || !c.up) continue; if (c.r > 2 && c.r > lowest(!red(c)) + 1) continue; for (let j = 0; j < P.length; j++) if (toFound(P[j], [c])) { api.move(i, p.cards.length - 1, j); return true; } } return false; }
+
+        const G = 4, CW = Math.floor((W - 11 * G) / 10), CH = Math.round(CW * 1.42), TY = 10, COLY = TY + CH + 14 + CH + 10;
+        function safeHome(P, api) { for (let i = 0; i < P.length; i++) { const p = P[i]; if (p.k !== "tab" && p.k !== "waste") continue; const c = top(p); if (!c || c.r > 2) continue; for (let j = 0; j < P.length; j++) if (toFound(P[j], [c])) { api.move(i, p.cards.length - 1, j); return true; } } return false; }
+        sol.init({ CW, CH, winScore: 2500,
+            deal() { const d = deck().concat(deck()), P = []; for (let s = 0; s < 8; s++) P.push({ k: "found", x: G + (s + 2) * (CW + G), y: TY, cards: [], label: SUITS[s % 4] }); P.push({ k: "stock", x: G, y: TY + CH + 10, cards: [], label: "" }); P.push({ k: "waste", x: G + CW + G, y: TY + CH + 10, dx: 14, maxLen: W - 3 * CW, show: 6, cards: [] }); for (let i = 0; i < 10; i++) P.push({ k: "tab", x: G + i * (CW + G), y: COLY, dy: 22, maxLen: H - COLY - CH - 60, cards: d.splice(0, 4).map(up) }); P.find((p) => p.k === "stock").cards = d.map(down); return P; },
+            canPick: (p, k) => (p.k === "tab" || p.k === "waste") && k === p.cards.length - 1,
+            canDrop: (p, cs) => (p.k === "tab" ? !p.cards.length || suitDown(top(p), cs[0]) : toFound(p, cs)),
+            click(p, k, P, api) { if (p.k !== "stock") return false; if (!p.cards.length) { api.say(TT("The stock is empty: no redeals in Forty Thieves", "החפיסה ריקה: אין חלוקה חוזרת בארבעים גנבים")); return true; } api.snap(); P.find((q) => q.k === "waste").cards.push(up(p.cards.pop())); api.after(); return true; },
+            auto: safeHome, won: (P) => P.filter((p) => p.k === "found").every((p) => p.cards.length === 13) });
+
+        Kit.stat("best", Kit.best(BEST));
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); sol.tap(p.x, p.y); });
+        $("startBtn").onclick = sol.start; $("againBtn").onclick = sol.start;
+        Kit.loop(() => { ctx.fillStyle = "#1d5a36"; ctx.fillRect(0, 0, W, H); if (!sol.piles.length) sol.deal(); sol.draw();  }).start();
+        if (window.__test) window.__test.sl = { get s() { return { state: sol.state, moves: sol.moves, home: sol.home() }; }, step() { const ms = sol.legalMoves().filter(([i, k, j]) => sol.piles[j].k === "found" || !(sol.piles[i].k === "tab" && k === 0 && !sol.piles[j].cards.length)); if (ms.length) { const f = ms.find(([, , j]) => sol.piles[j].k === "found") || ms[Math.floor(Math.random() * ms.length)]; return sol.tryDrop(...f); } const st = sol.piles.findIndex((p) => p.k === "stock"); if (st >= 0) { const p = sol.piles[st]; sol.tap(p.x + 5, p.y + 5); return true; } return false; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על ארבעים גנבים</h2><p>ארבעים גנבים, שנקרא גם נפוליאון בסנט הלנה, הוא אחד ממשחקי הסבלנות הידועים ביותר לשתי חפיסות. ארבעים הקלפים שמחולקים לעמודות הם 'הגנבים'. זה קשה: שחקנים מנוסים מנצחים רק בחלק קטן מהחלוקות, אז להעביר את רוב הקלפים הביתה זה כבר משחק טוב.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על קלף ואז על היעד</td><td>הזזה</td></tr><tr><td>הקשה כפולה על קלף</td><td>שליחה ליסוד</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>עמודות ריקות הן זהב: השתמשו בהן כדי לסדר מחדש קלפים.</li><li>אל תשחקו מהחפיסה לפני שעשיתם כל מהלך מועיל על השולחן.</li><li>נסו לשמור רצפים באותה צורה; עמודות מעורבבות נתקעות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Forty Thieves</h3><p>Before turning a stock card, look for every move among the columns.</p><p>When you empty a column, use it to unpack a long pile one card at a time onto other columns.</p><p>Get cards to the foundations early when they're not needed as building spots.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/FreeCell/freecell">פריסל</a><a href="/he/SpiderSolitaire/spidersolitaire">סוליטר עכביש</a><a href="/he/BakersDozen/bakersdozen">תריסר האופה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

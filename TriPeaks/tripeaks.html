@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="TriPeaks Solitaire: a free fast-paced card game. Play cards one higher or lower than the open card to clear three peaks and build long streaks.">
+    <title>TriPeaks Solitaire · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/TriPeaks/tripeaks"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TriPeaks/tripeaks"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TriPeaks/tripeaks"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TriPeaks/tripeaks"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Tri<span>Peaks</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="520" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>TriPeaks Solitaire</h2>
+                <p id="startText">Three peaks of cards are dealt, with only the bottom row face up. Tap any face-up card that is one higher or one lower than the card next to the stock (suit doesn't matter, and ace and king are next to each other). Cards turn face up when nothing covers them. Each card in a row scores more than the last, so build long streaks! When you're stuck, tap the stock for a new open card, which ends your streak. Clear all three peaks to go on to the next round with the cards you have left.</p>
+                <button class="btn" id="startBtn">⛰️ Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap the stock (or press Space) when no card fits. Use Undo if you change your mind.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // TriPeaks: clear three peaks of cards by playing any uncovered card that is one higher or one lower than the waste card. Build long streaks!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tripeaksBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        const CW = Math.floor(W / 10.6), CH = Math.round(CW * 1.4), OY = 30;
+        let state = "ready", peaks = [], stock = [], waste = [], streak = 0, best = 0, score = 0, round = 1, t = 0, fly = null, undo = [];
+        Kit.stat("best", Kit.best(BEST));
+        // 28 slots: rows of 3, 6, 9, 10. Each slot covered by up to two slots in the next row.
+        const SLOTS = (() => { const s = []; const rowY = (r) => OY + 20 + r * CH * 0.62; for (let p = 0; p < 3; p++) s.push({ row: 0, x: W / 2 + (p - 1) * 3 * CW - CW / 2, y: rowY(0) }); for (let p = 0; p < 3; p++) for (let k = 0; k < 2; k++) s.push({ row: 1, x: W / 2 + (p - 1) * 3 * CW - CW + k * CW, y: rowY(1) }); for (let p = 0; p < 3; p++) for (let k = 0; k < 3; k++) s.push({ row: 2, x: W / 2 + (p - 1) * 3 * CW - 1.5 * CW + k * CW, y: rowY(2) }); for (let k = 0; k < 10; k++) s.push({ row: 3, x: W / 2 - 5 * CW + k * CW, y: rowY(3) }); return s; })();
+        const COVER = SLOTS.map((s, i) => SLOTS.map((o, j) => (o.row === s.row + 1 && Math.abs(o.x + CW / 2 - (s.x + CW / 2)) < CW * 0.6 ? j : -1)).filter((j) => j >= 0));
+        const free = (i) => peaks[i] && COVER[i].every((j) => !peaks[j]);
+        function deal() { const d = deck(); peaks = d.splice(0, 28); stock = d; waste = [stock.pop()]; streak = 0; undo = []; fly = null; }
+        function start() { score = 0; round = 1; best = 0; deal(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end(cleared) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${cleared ? TT("All peaks cleared!", "כל הפסגות נוקו!") : TT("No more cards", "נגמרו הקלפים")}<br>${TT("Rounds", "סבבים")}: ${round} · ${TT("Best streak", "רצף הכי טוב")}: ${best}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 500); }
+        const fits = (c) => { const w = waste[waste.length - 1], d = Math.abs(c.r - w.r); return d === 1 || d === 12; };
+        function play(i) { if (state !== "play" || !free(i) || !fits(peaks[i])) return false; undo.push(JSON.stringify({ peaks, stock, waste, streak, score })); const c = peaks[i]; peaks[i] = null; waste.push(c); streak++; best = Math.max(best, streak); score += streak * 10 + (SLOTS[i].row === 0 ? 50 : 0); Kit.stat("score", score); beep(440 + Math.min(streak, 15) * 40, 0.05, "triangle", 0.05); fly = { x: SLOTS[i].x, y: SLOTS[i].y, t: 0.15 };
+            if (peaks.every((p) => !p)) { score += 500 + stock.length * 20; Kit.stat("score", score); tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.05); round++; setTimeout(() => { if (state === "play") deal(); }, 900); } else if (!stock.length && !peaks.some((p, j) => free(j) && fits(p))) setTimeout(() => end(false), 600); return true; }
+        function flip() { if (state !== "play") return; if (!stock.length) { if (!peaks.some((p, j) => free(j) && fits(p))) end(false); return; } undo.push(JSON.stringify({ peaks, stock, waste, streak, score })); waste.push(stock.pop()); streak = 0; beep(300, 0.04, "square", 0.03); if (!stock.length && !peaks.some((p, j) => free(j) && fits(p))) setTimeout(() => end(false), 600); }
+        const SX = W / 2 - CW * 1.6, SY = H - CH - 66, WX = W / 2 + CW * 0.6;
+        function draw() {
+            ctx.fillStyle = "#1d4f6b"; ctx.fillRect(0, 0, W, H); if (!peaks.length) deal();
+            SLOTS.forEach((s, i) => { if (peaks[i]) card(s.x, s.y, peaks[i], CW, CH, free(i), state === "play" && free(i) && fits(peaks[i]) && false); });
+            if (stock.length) card(SX, SY, stock[0], CW, CH, false); else { ctx.strokeStyle = "rgba(255,255,255,.25)"; Kit.rr(ctx, SX, SY, CW, CH, 7); ctx.stroke(); } Kit.text(ctx, String(stock.length), SX + CW / 2, SY + CH + 12, 12, "#cde");
+            if (waste.length) card(WX, SY, waste[waste.length - 1], CW, CH, true);
+            Kit.text(ctx, `${TT("Streak", "רצף")}: ${streak}`, W / 2, SY - 16, 15, streak >= 5 ? "#ffd166" : "#fff"); Kit.text(ctx, `${TT("Round", "סבב")} ${round}`, 14, H - 26, 13, "#cde", "left");
+            ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, W - 110, H - 46, 96, 36, 10); ctx.fill(); Kit.text(ctx, TT("↶ Undo", "↶ ביטול"), W - 62, H - 27, 14, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (state !== "play") return; if (p.x > W - 110 && p.y > H - 46) { if (undo.length) { const u = JSON.parse(undo.pop()); ({ peaks, stock, waste, streak, score } = u); Kit.stat("score", score); } return; } if (p.x >= SX && p.x <= SX + CW && p.y >= SY && p.y <= SY + CH) return flip(); for (let i = SLOTS.length - 1; i >= 0; i--) { const s = SLOTS[i]; if (peaks[i] && p.x >= s.x && p.x <= s.x + CW && p.y >= s.y && p.y <= s.y + CH) { if (!play(i)) beep(160, 0.08, "sawtooth", 0.03); return; } } });
+        addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); flip(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.tp = { get s() { return { state, score, round, best, stock: stock.length }; }, step() { if (state !== "play") return; for (let i = SLOTS.length - 1; i >= 0; i--) if (free(i) && fits(peaks[i])) return play(i); flip(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About TriPeaks Solitaire</h2><p>TriPeaks was invented in 1989 by Robert Hogue, and it became one of the most popular computer solitaire games. It's a cousin of Golf solitaire, but the three overlapping peaks make you think about which card to take: sometimes playing a card that uncovers another card is better than the one that continues your streak.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a card</td><td>Play it</td></tr><tr><td>Tap the stock / Space</td><td>New open card</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>When two cards fit, choose the one that uncovers more cards.</li><li>Look ahead: can you chain 4, 5, 6 then back down 5, 4?</li><li>Clearing a peak's top card is worth a bonus.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at TriPeaks Solitaire</h3><p>Before you play, scan for the longest chain, like 7-8-9-8-7, which scores far more than separate moves.</p><p>Prefer cards that free face-down cards, because more choices means longer streaks.</p><p>Cards left in the stock when you clear the peaks give bonus points, so efficient rounds pay off.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/GolfSolitaire/golfsolitaire">Golf Solitaire</a><a href="/Pyramid/pyramid">Pyramid Solitaire</a><a href="/HigherLower/higherlower">Higher or Lower</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

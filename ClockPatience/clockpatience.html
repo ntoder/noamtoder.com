@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Clock Patience: a free relaxing card game. Turn cards and place them under their hour on a clock face. Finish before the fourth king comes out!">
+    <title>Clock Patience · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/ClockPatience/clockpatience"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ClockPatience/clockpatience"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ClockPatience/clockpatience"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ClockPatience/clockpatience"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Clock <span>Patience</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Placed</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Clock Patience</h2>
+                <p id="startText">The cards are dealt into twelve piles around a clock, plus one pile of four in the middle for the kings. Start by turning the top card of the middle pile. Each card goes to its hour: aces to 1 o'clock, twos to 2 o'clock, and so on up to queens at 12; kings go to the middle. After placing a card, turn over the top card of the pile you just placed it on. If all four kings come out before every card has been turned, the clock stops. Complete a clock and you get a new deal; keep going as long as you can.</p>
+                <button class="btn" id="startBtn">🕐 Deal</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>The clock stopped</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Tap anywhere (or press Space) to turn a card or send it to its hour. Try Auto-play to watch it run.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Clock Patience: thirteen piles arranged like a clock. Turn a card and slide it under the pile of its hour; then turn the top card of that pile. Can you finish before the fourth king appears?
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "clockpatienceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SUITS = ["♠", "♥", "♦", "♣"], RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = () => { const d = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) d.push({ r, s }); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
+        function card(x, y, c, w = 60, h = 84, up = true, hi = false) { ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, x + 2, y + 3, w, h, 7); ctx.fill(); if (!up) { ctx.fillStyle = "#2a4ab0"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x + 4, y + 4, w - 8, h - 8, 5); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,.3)"; for (let yy = y + 10; yy < y + h - 8; yy += 9) for (let xx = x + 10 + ((yy - y) % 18 ? 4 : 0); xx < x + w - 8; xx += 9) { ctx.beginPath(); ctx.arc(xx, yy, 1.6, 0, 7); ctx.fill(); } return; } ctx.fillStyle = hi ? "#fff6c0" : "#fdfdf8"; Kit.rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.strokeStyle = hi ? "#ffb02e" : "#c8c8c0"; ctx.lineWidth = hi ? 3 : 1; Kit.rr(ctx, x, y, w, h, 7); ctx.stroke(); const red = c.s === 1 || c.s === 2, col = red ? "#d22" : "#111"; Kit.text(ctx, RANKS[c.r - 1], x + 4, y + 13, Math.max(11, w * 0.22), col, "left"); Kit.text(ctx, SUITS[c.s], x + w - 5, y + 13, Math.max(11, w * 0.22), col, "right"); Kit.text(ctx, SUITS[c.s], x + w / 2, y + h * 0.62, w * 0.42, col); }
+        const CX = W / 2, CY = H / 2 - 10, R = Math.min(W, H - 80) * 0.38, CW = Math.floor(R * 0.36), CH = Math.round(CW * 1.4);
+        let state = "ready", piles = [], done = [], cur = null, curPile = 12, placed = 0, kings = 0, t = 0, auto = false, wins = 0, games = 0, anim = null;
+        Kit.stat("best", Kit.best(BEST));
+        const pos = (h) => (h === 12 ? { x: CX - CW / 2, y: CY - CH / 2 } : { x: CX + Math.sin(((h + 1) * Math.PI) / 6) * R - CW / 2, y: CY - Math.cos(((h + 1) * Math.PI) / 6) * R - CH / 2 });
+        function deal() { const d = deck(); piles = Array.from({ length: 13 }, (_, i) => d.slice(i * 4, i * 4 + 4)); done = Array.from({ length: 13 }, () => []); cur = null; curPile = 12; placed = 0; kings = 0; anim = null; }
+        function start() { wins = 0; games = 0; deal(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function turn() { if (state !== "play" || cur || anim) return; const p = piles[curPile]; if (!p.length) return; cur = p.pop(); beep(500, 0.03, "triangle", 0.03); }
+        function place() { if (!cur || anim) return; const h = cur.r - 1; anim = { from: pos(curPile), to: pos(h), t: 0, c: cur, h }; cur = null; }
+        function landed(c, h) { done[h].unshift(c); placed++; Kit.stat("score", wins * 52 + placed); beep(300 + h * 40, 0.04, "sine", 0.04); if (c.r === 13) { kings++; if (kings === 4) { games++; const all = placed === 52; if (all) { wins++; tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.05); } else beep(160, 0.5, "sawtooth", 0.04); setTimeout(() => { if (all) { deal(); } else finish(); }, 1400); return; } } curPile = h; }
+        function finish() { state = "over"; const sc = wins * 52 + placed; Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("The fourth king came out!", "המלך הרביעי יצא!")}<br>${TT("Clocks completed", "שעונים שהושלמו")}: ${wins}<br>${TT("Cards placed", "קלפים שהונחו")}: ${placed}`; setTimeout(() => Kit.show("over"), 300); }
+        function update(dt) { if (anim) { anim.t += dt * 3.5; if (anim.t >= 1) { const a = anim; anim = null; landed(a.c, a.h); } } else if (auto && state === "play") { auto.t = (auto.t || 0) + dt; if (auto.t > 0.28) { auto.t = 0; if (cur) place(); else turn(); } } }
+        function draw() {
+            ctx.fillStyle = "#14334a"; ctx.fillRect(0, 0, W, H); if (!piles.length) deal();
+            ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(CX, CY, R + CH * 0.62, 0, 7); ctx.stroke();
+            for (let h = 0; h < 13; h++) { const p = pos(h), n = piles[h].length, d = done[h]; if (h < 12) Kit.text(ctx, String(h + 1), CX + Math.sin(((h + 1) * Math.PI) / 6) * (R + CH * 0.75), CY - Math.cos(((h + 1) * Math.PI) / 6) * (R + CH * 0.75), 12, "#89a"); for (let k = 0; k < d.length; k++) card(p.x + 4 + k * 3, p.y - 8 - k * 3, d[k], CW, CH, true); if (n) for (let k = 0; k < n; k++) card(p.x - k * 1.5, p.y + k * 1.5, { r: 1, s: 0 }, CW, CH, false); if (!n && !d.length) { ctx.strokeStyle = "rgba(255,255,255,.2)"; Kit.rr(ctx, p.x, p.y, CW, CH, 6); ctx.stroke(); } if (h === curPile && state === "play" && !cur && !anim && n) { ctx.strokeStyle = `rgba(255,209,102,${0.6 + Math.sin(t * 6) * 0.4})`; ctx.lineWidth = 3; Kit.rr(ctx, p.x - 4, p.y - 4, CW + 8 + n * 1.5, CH + 8 + n * 1.5, 8); ctx.stroke(); } }
+            if (cur) { const p = pos(curPile); card(p.x + CW * 0.6, p.y - CH * 0.5, cur, CW * 1.15, CH * 1.15, true, true); }
+            if (anim) { const e = anim.t * anim.t * (3 - 2 * anim.t); card(anim.from.x + (anim.to.x - anim.from.x) * e, anim.from.y + (anim.to.y - anim.from.y) * e, anim.c, CW, CH, true); }
+            Kit.text(ctx, `${TT("Kings out", "מלכים בחוץ")}: ${"♚".repeat(kings)}${"·".repeat(4 - kings)}`, 14, 20, 14, "#ffd166", "left"); Kit.text(ctx, `${TT("Clocks", "שעונים")}: ${wins}`, W - 14, 20, 14, "#cde", "right");
+            ctx.fillStyle = auto ? "#7c5cff" : "rgba(0,0,0,.3)"; Kit.rr(ctx, W / 2 - 80, H - 46, 160, 36, 10); ctx.fill(); Kit.text(ctx, auto ? TT("⏸ Stop auto", "⏸ עצירה") : TT("▶ Auto-play", "▶ משחק אוטומטי"), W / 2, H - 27, 14, "#fff");
+            if (state === "play" && placed < 2 && !auto) Kit.text(ctx, cur ? TT("Tap the card to send it to its hour", "הקישו על הקלף כדי לשלוח אותו לשעה שלו") : TT("Tap the glowing pile to turn a card", "הקישו על הערימה הזוהרת כדי להפוך קלף"), W / 2, H - 64, 13, "#fff");
+        }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (p.y > H - 46 && Math.abs(p.x - W / 2) < 80) { auto = auto ? false : { t: 0 }; return; } if (cur) place(); else turn(); });
+        addEventListener("keydown", (e) => { if (e.code === "Space") { e.preventDefault(); if (cur) place(); else turn(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.cp = { get s() { return { state, placed, kings, wins }; }, auto() { auto = { t: 0 }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Clock Patience</h2><p>Clock Patience, also called Travellers or Sundial, is a game of pure luck: there are no choices to make, so it's perfect for younger players learning card values and the clock face, or for a relaxing few minutes. The chance of finishing is exactly 1 in 13, about 8%, because a clock completes only when the very last card turned is the fourth king.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Turn or place a card</td></tr><tr><td>Auto-play</td><td>Let it run by itself</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Watch the kings counter at the top left.</li><li>Jacks go to 11 o'clock and queens to 12.</li><li>It's all luck, so just enjoy the race!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Clock Patience</h3><p>Learn the numbers: A = 1, J = 11, Q = 12. Kings go in the middle.</p><p>Each pile can only receive its own rank, so each hour ends up with all four cards of that rank.</p><p>Finishing a whole clock is rare (1 in 13), so a completed clock earns a fresh deal and bonus points.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/ClockMaster/clockmaster">Clock Master</a><a href="/War/war">War</a><a href="/Snap/snap">Snap</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
