@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Flow Rush: a free timed pipe-building puzzle game. Place pipe pieces from the queue to build a long pipeline before the water flows.">
+    <title>Flow Rush · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/FlowRush/flowrush"><link rel="alternate" hreflang="en" href="https://noamtoder.com/FlowRush/flowrush"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/FlowRush/flowrush"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/FlowRush/flowrush"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Flow <span>Rush</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Flow Rush</h2>
+                <p id="startText">The next pipe pieces are shown at the top; the big one is next. Tap any empty square to put it there. A countdown shows when the water starts flowing out of the grey starting pipe. Keep laying pieces ahead of the water so it has somewhere to go. Each level needs a minimum number of connected pipes; if the water spills out before then, the game ends. A cross piece used in both directions scores a bonus. You can replace an unused piece, but it costs points.</p>
+                <button class="btn" id="startBtn">🚰 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Put awkward pieces in a corner out of the way.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Flow Rush: water is about to flow! Lay the pipe pieces you're given to build the longest pipeline you can before the water catches up.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "flowrushBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const C = 7, R = 8, CS = 58, OX = (W - C * CS) / 2, OY = 90; const PIECES = { H: [1, 3], V: [0, 2], NE: [0, 1], NW: [0, 3], SE: [2, 1], SW: [2, 3], X: [0, 1, 2, 3] }, KEYS = ["H", "V", "NE", "NW", "SE", "SW", "X"], DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+        let state = "ready", t = 0, grid = [], q = [], st = null, flow = null, wait = 0, lvl = 1, score = 0, filled = 0, need = 8, msg = null, speed = 2.2, done = false;
+        const rnd = () => KEYS[(Math.random() * (KEYS.length + 2)) | 0 % KEYS.length] || "H";
+        function level() { grid = Array.from({ length: R }, () => Array(C).fill(null)); const sx = 1 + ((Math.random() * (C - 2)) | 0), sy = 1 + ((Math.random() * (R - 2)) | 0), sd = (Math.random() * 4) | 0; st = { x: sx, y: sy, d: sd }; grid[sy][sx] = { k: "S", fill: 0, used: [] }; q = Array.from({ length: 5 }, () => KEYS[(Math.random() * KEYS.length) | 0]); flow = { x: sx, y: sy, out: sd, p: 0 }; wait = Math.max(6, 14 - lvl); speed = Math.max(0.9, 2.2 - lvl * 0.2); filled = 0; need = 6 + lvl * 2; done = false; msg = { s: `${TT("Level", "שלב")} ${lvl}: ${TT("connect", "חברו")} ${need} ${TT("pipes", "צינורות")}`, a: 2.2 }; }
+        function start() { lvl = 1; score = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function place(x, y) { if (state !== "play" || done) return; const c = grid[y][x]; if (c && (c.k === "S" || c.fill > 0)) return; if (c) { score = Math.max(0, score - 10); wait = Math.max(wait, 0); } grid[y][x] = { k: q.shift(), fill: 0, used: [] }; q.push(KEYS[(Math.random() * KEYS.length) | 0]); beep(c ? 260 : 520, 0.04, "square", 0.03); Kit.stat("score", score); }
+        function step() { const nx = flow.x + DX[flow.out], ny = flow.y + DY[flow.out], ent = (flow.out + 2) % 4; if (nx < 0 || ny < 0 || nx >= C || ny >= R) return finish(); const c = grid[ny][nx]; if (!c || c.k === "S" || !PIECES[c.k].includes(ent) || c.used.includes(ent)) return finish(); let out; if (c.k === "X") out = flow.out; else out = PIECES[c.k].find((d) => d !== ent); c.used.push(ent, out); c.fill = c.used.length / 2; filled++; score += c.k === "X" && c.fill === 2 ? 60 : 10; Kit.stat("score", score); beep(300 + filled * 30, 0.04, "triangle", 0.03); flow = { x: nx, y: ny, out, p: 0 }; }
+        function finish() { done = true; if (filled >= need) { score += 100 * lvl + (filled - need) * 20; Kit.stat("score", score); msg = { s: TT(`Level clear! ${filled} pipes`, `השלב הושלם! ${filled} צינורות`), a: 2.2 }; Kit.tune([523, 659, 784, 1047], 0.08, "square", 0.05); setTimeout(() => { if (state === "play") { lvl++; level(); } }, 2200); } else { state = "over"; beep(120, 0.5, "sawtooth", 0.05); msg = { s: TT("Leak!", "דליפה!"), a: 2 }; over(`${TT("Level", "שלב")} ${lvl} · ${filled}/${need} ${TT("pipes", "צינורות")}<br>${TT("Score", "ניקוד")}: ${score}`, score); } }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play" || done) return; if (wait > 0) { wait -= dt; return; } flow.p += dt / speed; if (flow.p >= 1) step(); }
+        function pipe(k, x, y, s, alpha, used) { const cx = x + s / 2, cy = y + s / 2; const arms = k === "S" ? [st.d] : PIECES[k]; for (const d of arms) { ctx.strokeStyle = `rgba(173,181,189,${alpha})`; ctx.lineWidth = s * 0.34; ctx.lineCap = "butt"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + DX[d] * s / 2, cy + DY[d] * s / 2); ctx.stroke(); } if (k === "S") { ctx.fillStyle = "#495057"; ctx.beginPath(); ctx.arc(cx, cy, s * 0.28, 0, 7); ctx.fill(); }
+            if (used) for (let i = 0; i < used.length; i += 2) { ctx.strokeStyle = "#4cc9f0"; ctx.lineWidth = s * 0.18; ctx.beginPath(); ctx.moveTo(cx + DX[used[i]] * s / 2, cy + DY[used[i]] * s / 2); ctx.lineTo(cx, cy); ctx.lineTo(cx + DX[used[i + 1]] * s / 2, cy + DY[used[i + 1]] * s / 2); ctx.stroke(); } }
+        function draw() { ctx.fillStyle = "#1b263b"; ctx.fillRect(0, 0, W, H); if (!grid.length) level(); for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { ctx.fillStyle = (x + y) % 2 ? "#2b3a55" : "#33435f"; ctx.fillRect(OX + x * CS, OY + y * CS, CS, CS); const c = grid[y][x]; if (c) pipe(c.k, OX + x * CS, OY + y * CS, CS, 1, c.used); }
+            if (flow && !done && wait <= 0) { const cx = OX + flow.x * CS + CS / 2, cy = OY + flow.y * CS + CS / 2; ctx.strokeStyle = "#4cc9f0"; ctx.lineWidth = CS * 0.18; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + DX[flow.out] * CS / 2 * flow.p, cy + DY[flow.out] * CS / 2 * flow.p); ctx.stroke(); }
+            Kit.text(ctx, TT("Next:", "הבא:"), 16, 42, 13, "#ccd", "left", undefined, 800); q.forEach((k, i) => { const x = 70 + i * 56, y = 18, s = i ? 40 : 50; ctx.fillStyle = i ? "rgba(255,255,255,.06)" : "rgba(255,209,102,.25)"; ctx.fillRect(x, y, s, s); pipe(k, x, y, s, 1, null); });
+            Kit.text(ctx, wait > 0 ? `💧 ${Math.ceil(wait)}s` : `${filled}/${need}`, W - 16, 42, 18, wait > 0 ? "#ffd166" : filled >= need ? "#7cff9a" : "#fff", "right", undefined, 900); Kit.text(ctx, TT("Tap a square to lay the next pipe (replacing costs points)", "הקישו על משבצת כדי להניח את הצינור הבא (החלפה עולה נקודות)"), W / 2, H - 16, 11, "#aab"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, OY + R * CS + 26, 17, "#ffd166", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e), x = Math.floor((p.x - OX) / CS), y = Math.floor((p.y - OY) / CS); if (x >= 0 && y >= 0 && x < C && y < R) place(x, y); }); $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.fr = { get s() { return { state, lvl, score, filled }; }, ai() { if (state !== "play" || done) return; let x = st.x, y = st.y, out = st.d; for (let k = 0; k < 80; k++) { const nx = x + DX[out], ny = y + DY[out]; if (nx < 0 || ny < 0 || nx >= C || ny >= R) return; const c = grid[ny][nx], ent = (out + 2) % 4; if (!c || (!PIECES[c.k] || !PIECES[c.k].includes(ent))) { if (c && c.fill) return; const opts = KEYS.filter((kk) => kk !== "X" && PIECES[kk].includes(ent)).map((kk) => [kk, PIECES[kk].find((d) => d !== ent)]).filter(([, o]) => { const ax = nx + DX[o], ay = ny + DY[o]; return ax >= 0 && ay >= 0 && ax < C && ay < R && !grid[ay][ax]; }); if (!opts.length) return; opts.sort(() => Math.random() - 0.5); q[0] = opts[0][0]; place(nx, ny); return; } x = nx; y = ny; out = c.k === "X" ? out : PIECES[c.k].find((d) => d !== ent); } wait = Math.min(wait, 0.2); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Flow Rush</h2><p>Pipe-laying puzzles have been popular since the late 1980s. They combine planning with time pressure: you can't choose your pieces, so the skill is finding a good place for whatever comes next.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a square</td><td>Lay the next pipe</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Build a long winding path, not a straight line.</li><li>Look at the next few pieces, not just the first.</li><li>Crossings used twice score big.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Flow Rush</h3><p>Start building right away during the countdown.</p><p>Stay a few pieces ahead of the water.</p><p>Don't box yourself into a corner.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PipeConnect/pipeconnect">Pipe Connect</a><a href="/TrainTracks/traintracks">Train Tracks</a><a href="/NetRotate/netrotate">Net Rotate</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

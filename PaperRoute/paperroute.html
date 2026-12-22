@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Paper Route: a free newspaper delivery arcade game. Ride down the street, throw papers into subscribers&#x27; mailboxes and dodge traffic.">
+    <title>Paper Route · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/PaperRoute/paperroute"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PaperRoute/paperroute"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PaperRoute/paperroute"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PaperRoute/paperroute"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Paper <span>Route</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Paper Route</h2>
+                <p id="startText">Your bike rides up the street automatically; steer with ← and → (or drag on the screen). Houses with green roofs and a blue mailbox 📰 are subscribers. Throw a paper left (Z, or the left button) or right (X, or the right button) as you pass, so it lands in their mailbox. Grey houses don't want a paper, and hitting them costs points. You carry a limited number of papers: ride over bundles 🗞️ to refill. Cars coming towards you cost a life.</p>
+                <button class="btn" id="startBtn">🚲 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Throw slightly before you reach the mailbox: the paper takes a moment to fly.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Paper Route: ride your bike down the street and throw newspapers into the mailboxes of the houses that want one. Watch out for cars!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "paperrouteBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const RL = 110, RR = W - 110, BY = H - 170; let state = "ready", t = 0, bx = W / 2, y = 0, houses = [], cars = [], papers = [], flying = [], lives = 3, score = 0, ammo = 12, next = 0, carT = 0, inv = 0, msg = null, bot = null, delivered = 0, bundles = [];
+        function start() { bx = W / 2; y = 0; houses = []; cars = []; flying = []; bundles = []; lives = 3; score = 0; ammo = 12; next = 0; carT = 2; inv = 1; delivered = 0; for (let k = 0; k < 8; k++) addHouse(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function addHouse() { for (const side of [0, 1]) houses.push({ side, y: next + (side ? 70 : 0), sub: Math.random() < 0.6, got: false, col: ["#e76f51", "#2a9d8f", "#e9c46a", "#8ecae6", "#cdb4db"][(Math.random() * 5) | 0] }); next += 150; if (Math.random() < 0.3) bundles.push({ x: RL + 30 + Math.random() * (RR - RL - 60), y: next - 75 }); }
+        const sy = (wy) => BY - (wy - y);
+        function throwP(side) { if (state !== "play" || ammo <= 0) return; ammo--; flying.push({ x: bx, y: y, side, vx: side ? 520 : -520 }); beep(600, 0.03, "square", 0.03); }
+        function hurt() { if (inv > 0) return; lives--; inv = 2; beep(120, 0.5, "sawtooth", 0.05); msg = { s: TT("Crash!", "התנגשות!"), a: 1.2 }; if (lives <= 0) { state = "over"; over(`${TT("Delivered", "נמסרו")}: ${delivered}<br>${TT("Score", "ניקוד")}: ${score}`, score); } }
+        const steer = () => (bot ? bot.m : (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0) || (() => { const ps = [...ptrs.values()].filter((p) => p.y < H - 80); if (!ps.length) return 0; const d = ps[0].x - bx; return Math.abs(d) < 6 ? 0 : Math.sign(d); })());
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; inv = Math.max(0, inv - dt); const sp = 150 + Math.min(120, y / 80); y += sp * dt; bx = Math.max(RL + 16, Math.min(RR - 16, bx + steer() * 240 * dt)); if (bot && bot.th !== null) throwP(bot.th);
+            while (next < y + H) addHouse(); carT -= dt; if (carT <= 0) { cars.push({ x: RL + 30 + Math.random() * (RR - RL - 60), y: y + H, vy: -(60 + Math.random() * 90) }); carT = Math.max(1, 2.6 - y / 4000); }
+            for (const c of cars) c.y += c.vy * dt; cars = cars.filter((c) => sy(c.y) < H + 60); for (const c of cars) if (Math.abs(c.x - bx) < 34 && Math.abs(sy(c.y) - BY) < 40) hurt();
+            for (const b of bundles) if (!b.got && Math.abs(b.x - bx) < 26 && Math.abs(sy(b.y) - BY) < 24) { b.got = true; ammo = Math.min(20, ammo + 6); beep(900, 0.05, "triangle", 0.04); }
+            for (const f of flying) { f.x += f.vx * dt; f.y += sp * dt * 0.2; for (const h of houses) { if (h.side !== f.side || f.dead) continue; const mx = h.side ? RR + 20 : RL - 20; if (Math.abs(sy(h.y) - sy(f.y)) < 26 && (h.side ? f.x >= mx : f.x <= mx)) { f.dead = true; if (h.sub && !h.got) { h.got = true; delivered++; score += 50; msg = { s: "+50", a: 0.6 }; Kit.tune([660, 880], 0.05, "triangle", 0.04); } else if (!h.sub) { score = Math.max(0, score - 20); msg = { s: TT("Not a subscriber! −20", "לא מנוי! ‎−20"), a: 1 }; beep(220, 0.1, "square", 0.03); } } } if (f.x < 0 || f.x > W) f.dead = true; } flying = flying.filter((f) => !f.dead); houses = houses.filter((h) => sy(h.y) < H + 80); Kit.stat("score", score); }
+        function draw() { ctx.fillStyle = "#6a994e"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#adb5bd"; ctx.fillRect(RL - 14, 0, 14, H); ctx.fillRect(RR, 0, 14, H); ctx.fillStyle = "#495057"; ctx.fillRect(RL, 0, RR - RL, H); ctx.strokeStyle = "#f1faee"; ctx.lineWidth = 4; ctx.setLineDash([24, 24]); ctx.lineDashOffset = y % 48; ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke(); ctx.setLineDash([]);
+            for (const h of houses) { const s2 = sy(h.y); if (s2 < -80 || s2 > H + 80) continue; const hx = h.side ? RR + 30 : 10; ctx.fillStyle = h.col; ctx.fillRect(hx, s2 - 34, 66, 60); ctx.fillStyle = h.sub ? "#2b9348" : "#6c757d"; ctx.beginPath(); ctx.moveTo(hx - 6, s2 - 34); ctx.lineTo(hx + 33, s2 - 60); ctx.lineTo(hx + 72, s2 - 34); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillRect(hx + 24, s2 - 18, 16, 16); const mx = h.side ? RR + 20 : RL - 20; ctx.fillStyle = "#6b4226"; ctx.fillRect(mx - 2, s2, 4, 16); ctx.fillStyle = h.got ? "#ffd166" : h.sub ? "#3a86ff" : "#999"; Kit.rr(ctx, mx - 10, s2 - 10, 20, 12, 4); ctx.fill(); if (h.sub && !h.got) Kit.text(ctx, "📰", mx, s2 - 22, 14); }
+            for (const b of bundles) if (!b.got) Kit.text(ctx, "🗞️", b.x, sy(b.y), 24);
+            for (const c of cars) { const s2 = sy(c.y); ctx.fillStyle = "#e63946"; Kit.rr(ctx, c.x - 18, s2 - 30, 36, 60, 8); ctx.fill(); ctx.fillStyle = "#cfe8ff"; ctx.fillRect(c.x - 13, s2 + 6, 26, 12); }
+            for (const f of flying) { ctx.fillStyle = "#f1faee"; ctx.save(); ctx.translate(f.x, sy(f.y)); ctx.rotate(t * 20); ctx.fillRect(-7, -4, 14, 8); ctx.restore(); }
+            if (!(inv > 0 && Math.floor(t * 12) % 2)) { ctx.fillStyle = "#222"; ctx.fillRect(bx - 3, BY - 24, 6, 48); ctx.fillStyle = "#3a86ff"; ctx.beginPath(); ctx.arc(bx, BY, 12, 0, 7); ctx.fill(); ctx.fillStyle = "#f4a261"; ctx.beginPath(); ctx.arc(bx, BY - 4, 7, 0, 7); ctx.fill(); }
+            Kit.text(ctx, `📰 ${ammo}`, 14, 24, 16, "#fff", "left", undefined, 800); Kit.text(ctx, String(score), W / 2, 24, 18, "#fff", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 24, 15, "#fff", "right");
+            ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, 10, H - 66, 120, 54, 14); ctx.fill(); Kit.rr(ctx, W - 130, H - 66, 120, 54, 14); ctx.fill(); Kit.text(ctx, TT("◀ Throw", "◀ זריקה"), 70, H - 38, 16, "#fff", "center", undefined, 900); Kit.text(ctx, TT("Throw ▶", "זריקה ▶"), W - 70, H - 38, 16, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 60, 18, "#ffd166", "center", undefined, 900); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", KeyZ: "tl", KeyQ: "tl", KeyX: "tr", KeyE: "tr" }, (a) => { if (a === "tl") throwP(0); if (a === "tr") throwP(1); });
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y > H - 70 && p.x < 135) throwP(0); else if (p.y > H - 70 && p.x > W - 135) throwP(1); }); $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.pr = { get s() { return { state, score, delivered, lives }; }, ai() { if (state !== "play") { bot = null; return; } let m = 0, th = null; const danger = cars.filter((c) => sy(c.y) < BY + 50 && sy(c.y) > BY - 220 && Math.abs(c.x - bx) < 50); if (danger.length) { const c = danger[0]; m = c.x > bx || bx > RR - 40 ? -1 : 1; if (bx < RL + 40) m = 1; } else { const b = bundles.find((q) => !q.got && sy(q.y) < BY && sy(q.y) > BY - 200); if (b && ammo < 8) m = Math.abs(b.x - bx) > 8 ? Math.sign(b.x - bx) : 0; else m = Math.abs(W / 2 - bx) > 10 ? Math.sign(W / 2 - bx) : 0; } const sp = 150 + Math.min(120, y / 80); for (const h of houses) { if (!h.sub || h.got) continue; const tt = Math.abs((h.side ? RR + 20 : RL - 20) - bx) / 520, dy = h.y - (y + sp * tt * 1.2); if (Math.abs(dy) < 14 && !flying.some((f) => f.side === h.side)) { th = h.side; break; } } bot = { m, th }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Paper Route</h2><p>Delivering newspapers by bike was a classic first job for young people for over a century. Arcade versions in the 1980s turned the route into a dodge-and-throw challenge, with plenty of obstacles along the way.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← → / drag</td><td>Steer</td></tr><tr><td>Z / left button</td><td>Throw left</td></tr><tr><td>X / right button</td><td>Throw right</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Only throw to green-roofed houses.</li><li>Keep an eye on your paper count.</li><li>Ride in the middle so you can dodge either way.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Paper Route</h3><p>Look ahead for the next subscriber.</p><p>Grab bundles when you're running low.</p><p>Dodge first, deliver second.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/RoadHopper/roadhopper">Road Hopper</a><a href="/DeliveryRush/deliveryrush">Delivery Rush</a><a href="/SubwayRunner/subwayrunner">Subway Runner</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="ירו את הצלצל ישר למעלה כדי לפוצץ את הבועות הקופצות. כל פגיעה מפצלת בועה לשתיים קטנות ומהירות יותר!">
+    <title>פיצול בועות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/BubbleSplit/bubblesplit"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BubbleSplit/bubblesplit"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BubbleSplit/bubblesplit"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BubbleSplit/bubblesplit">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">פיצול בועות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>פיצול בועות</h2>
+                <p id="startText">זוזו ימינה ושמאלה לאורך הרצפה וירו את הצלצל ישר למעלה. בועה שנפגעת מהצלצל מתפצלת לשתי בועות קטנות יותר; הקטנות ביותר נעלמות כשפוגעים בהן. נקו את כל הבועות כדי לסיים את השלב. אל תתנו לבועה לגעת בכם, אחרת תאבדו חיים. אפשר לירות רק צלצל אחד בכל פעם.</p>
+                <button class="btn" id="startBtn">🫧 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">פוצצו בועות גדולות כשהן גבוהות, כך שלקטנות יהיה רחוק ליפול.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Bubble Split: fire your harpoon straight up to pop the bouncing bubbles. Every hit splits a bubble into two smaller ones!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "bubblesplitBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const FLOOR = H - 60, RAD = [0, 9, 15, 24, 36], BOUNCE = [0, 300, 370, 430, 490]; let state = "ready", t = 0, px = W / 2, bubbles = [], harp = null, lives = 3, score = 0, lvl = 1, inv = 0, msg = null, bot = null, pops = [];
+        function level() { bubbles = []; const n = Math.min(4, 1 + Math.floor((lvl - 1) / 2)); for (let i = 0; i < n; i++) bubbles.push({ x: W * (0.25 + 0.5 * (i % 2)) + (i - n / 2) * 20, y: 120, vx: (i % 2 ? -1 : 1) * 90, vy: 0, s: Math.min(4, 2 + Math.floor(lvl / 2)) }); harp = null; inv = 1.2; msg = { s: `${TT("Level", "שלב")} ${lvl}`, a: 1.4 }; }
+        function start() { px = W / 2; lives = 3; score = 0; lvl = 1; pops = []; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function shoot() { if (state !== "play" || harp) return; harp = { x: px, y: FLOOR }; beep(900, 0.03, "square", 0.03); }
+        const dir = () => (bot !== null ? bot.m : (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0) || (() => { const ps = [...ptrs.values()]; if (!ps.length) return 0; const d = ps[0].x - px; return Math.abs(d) < 8 ? 0 : Math.sign(d); })());
+        function update(dt) { pops.forEach((q) => (q.a -= dt)); pops = pops.filter((q) => q.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; inv = Math.max(0, inv - dt); px = Math.max(16, Math.min(W - 16, px + dir() * 230 * dt)); if (bot && bot.f) shoot();
+            if (harp) { harp.y -= 620 * dt; if (harp.y < 40) harp = null; }
+            for (const b of bubbles) { const r = RAD[b.s]; b.vy += 600 * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx); } if (b.x > W - r) { b.x = W - r; b.vx = -Math.abs(b.vx); } if (b.y > FLOOR - r) { b.y = FLOOR - r; b.vy = -BOUNCE[b.s]; } if (b.y < 40 + r) { b.y = 40 + r; b.vy = Math.abs(b.vy); } }
+            if (harp) for (const b of bubbles) { const r = RAD[b.s]; if (Math.abs(b.x - harp.x) < r && harp.y < b.y + r) { b.dead = true; harp = null; score += (5 - b.s) * 20; Kit.stat("score", score); pops.push({ x: b.x, y: b.y, r, a: 0.3 }); beep(300 + b.s * 100, 0.06, "triangle", 0.04); if (b.s > 1) for (const sgn of [-1, 1]) bubbles.push({ x: b.x, y: b.y, vx: sgn * 110, vy: -260, s: b.s - 1 }); break; } }
+            bubbles = bubbles.filter((b) => !b.dead); if (!bubbles.length) { score += 150 * lvl; Kit.stat("score", score); Kit.tune([523, 659, 784, 1047], 0.08, "square", 0.05); lvl++; level(); return; }
+            if (inv <= 0) for (const b of bubbles) { const r = RAD[b.s]; if (Math.hypot(b.x - px, b.y - (FLOOR - 18)) < r + 12) { lives--; beep(120, 0.4, "sawtooth", 0.05); if (lives <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${lvl}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } inv = 2; msg = { s: TT("Ouch!", "אאוץ׳!"), a: 1 }; break; } } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#22223b"); g.addColorStop(1, "#4a4e69"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#9a8c98"; ctx.fillRect(0, FLOOR, W, H - FLOOR); ctx.fillStyle = "#c9ada7"; ctx.fillRect(0, FLOOR, W, 4);
+            if (harp) { ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2; ctx.beginPath(); for (let y = FLOOR; y > harp.y; y -= 8) ctx.lineTo(harp.x + Math.sin(y * 0.3) * 2, y); ctx.stroke(); ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.moveTo(harp.x, harp.y - 10); ctx.lineTo(harp.x - 5, harp.y); ctx.lineTo(harp.x + 5, harp.y); ctx.fill(); }
+            for (const b of bubbles) { const r = RAD[b.s], gg = ctx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.3, 2, b.x, b.y, r); gg.addColorStop(0, "#fff"); gg.addColorStop(0.3, ["", "#90e0ef", "#ff8fab", "#b8f2e6", "#ffd6a5"][b.s]); gg.addColorStop(1, ["", "#0077b6", "#c9184a", "#2a9d8f", "#f77f00"][b.s]); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 7); ctx.fill(); }
+            for (const q of pops) { ctx.strokeStyle = `rgba(255,255,255,${q.a * 3})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (1.6 - q.a * 2), 0, 7); ctx.stroke(); }
+            if (!(inv > 0 && Math.floor(t * 12) % 2)) { ctx.fillStyle = "#e9c46a"; Kit.rr(ctx, px - 11, FLOOR - 36, 22, 30, 7); ctx.fill(); ctx.fillStyle = "#f4a261"; ctx.beginPath(); ctx.arc(px, FLOOR - 42, 9, 0, 7); ctx.fill(); ctx.fillStyle = "#264653"; ctx.fillRect(px - 9, FLOOR - 8, 7, 8); ctx.fillRect(px + 2, FLOOR - 8, 7, 8); }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${lvl}`, 14, 22, 15, "#fff", "left", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 22, 16, "#fff", "right"); Kit.text(ctx, TT("← → move · Space shoot · touch: hold to move, tap to shoot", "← → תזוזה · רווח ירי · מגע: החזיקו לזוז, הקישו לירות"), W / 2, H - 20, 11, "#ddd"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 26, "#ffd166", "center", undefined, 900); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "fire", ArrowUp: "fire" }, (a) => { if (a === "fire") shoot(); });
+        cv.addEventListener("pointerdown", () => shoot()); $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.bs = { get s() { return { state, lvl, score, lives }; }, ai() { if (state !== "play") { bot = null; return; } let m = 0; const threat = bubbles.find((b) => Math.abs(b.x - px) < RAD[b.s] + 40 && b.y > FLOOR - 150 && b.vy > 0); if (threat) m = threat.x > px ? -1 : 1; else { const tg = bubbles.slice().sort((a, b) => Math.abs(a.x + a.vx * 0.3 - px) - Math.abs(b.x + b.vx * 0.3 - px))[0]; if (tg) m = Math.abs(tg.x + tg.vx * 0.3 - px) > 10 ? Math.sign(tg.x + tg.vx * 0.3 - px) : 0; } if (px < 30 && m < 0) m = 1; if (px > W - 30 && m > 0) m = -1; bot = { m, f: !harp && bubbles.some((b) => Math.abs(b.x - px) < RAD[b.s] + 6) }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על פיצול בועות</h2><p>משחקי פיצול בועות הפכו פופולריים בארקיידים בסוף שנות ה-80. הם שיעור נחמד בתכנון: כל ירייה יוצרת עוד מטרות, אז פיצוץ במקום הלא נכון יכול למלא את המסך בבועות קטנות ומהירות.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>← → / A D</td><td>תזוזה</td></tr><tr><td>רווח / ↑</td><td>ירי</td></tr><tr><td>החזקה + הקשה</td><td>תזוזה / ירי (מגע)</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>עמדו מתחת לבועה כשהיא נופלת, לא כשהיא קופצת למעלה.</li><li>בועות קטנות קופצות נמוך: התחמקו מתחת לקשת שלהן.</li><li>נקו משפחת בועות אחת בכל פעם.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Bubble Split</h3><p>Keep moving: standing still is dangerous.</p><p>Fire early, the harpoon takes time to rise.</p><p>Use the edges to escape.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/BubblePop/bubbles">פיצוץ בועות</a><a href="/he/SpaceShooter/spaceshooter">יורה החלל</a><a href="/he/Breakout/breakout">מנפץ הלבנים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

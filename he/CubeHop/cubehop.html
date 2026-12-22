@@ -1,0 +1,120 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="קפצו על פירמידת קוביות כדי לשנות כל צד עליון לצבע המטרה, ותתחמקו מהכדורים האדומים הקופצים. אל תקפצו מהקצה!">
+    <title>קפיצות קוביות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/CubeHop/cubehop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CubeHop/cubehop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CubeHop/cubehop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CubeHop/cubehop">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קפיצות קוביות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קפיצות קוביות</h2>
+                <p id="startText">קפצו באלכסון מקובייה לקובייה: ↑ ימינה-למעלה, ← שמאלה-למעלה, ↓ שמאלה-למטה, → ימינה-למטה (או הקישו מעל-ימין, מעל-שמאל, מתחת-שמאל או מתחת-ימין של הדמות). כל קובייה שנוחתים עליה מקבלת את צבע המטרה. הפכו כל קובייה כדי לסיים שלב. כדורים אדומים נופלים למעלה וקופצים למטה: אל תהיו על אותה קובייה! קפיצה מהפירמידה עולה בחיים. משלב 3, נחיתה על קובייה גמורה מחזירה אותה.</p>
+                <button class="btn" id="startBtn">🧊 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">כדורים תמיד זזים רק למטה, אז החלק העליון של הפירמידה הכי בטוח.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cube Hop: hop around a pyramid of cubes to change every top to the target colour, while dodging the bouncing balls.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cubehopBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const ROWS = 7, CW = 56, CH = 42, CX = W / 2, TOP = 110; let state = "ready", t = 0, cubes = [], p = null, balls = [], lvl = 1, lives = 3, score = 0, hop = 0, from = null, spawn = 0, msg = null, inv = 0, bot = null;
+        const COLS = [["#3a86ff", "#ffbe0b"], ["#8338ec", "#06d6a0"], ["#ff006e", "#fb5607"], ["#118ab2", "#ef476f"]];
+        const pos = (r, c) => [CX + (c - r / 2) * CW, TOP + r * CH];
+        function level() { cubes = []; for (let r = 0; r < ROWS; r++) { cubes.push([]); for (let c = 0; c <= r; c++) cubes[r].push(0); } p = { r: 0, c: 0 }; balls = []; spawn = 2; hop = 0; inv = 1; msg = { s: `${TT("Level", "שלב")} ${lvl}`, a: 1.5 }; }
+        function start() { lvl = 1; lives = 3; score = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function die(why) { lives--; beep(140, 0.4, "sawtooth", 0.05); msg = { s: why, a: 1.4 }; if (lives <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${lvl}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } p = { r: 0, c: 0 }; hop = 0; balls = []; inv = 1.5; }
+        function move(dr, dc) { if (state !== "play" || hop > 0) return; const r = p.r + dr, c = p.c + dc; from = { r: p.r, c: p.c }; p = { r, c }; hop = 0.28; if (r < 0 || r >= ROWS || c < 0 || c > r) { hop = 0.5; p.off = true; } beep(500, 0.03, "square", 0.03); }
+        function land() { if (p.off) return die(TT("You fell off!", "נפלתם!")); const tgt = lvl >= 3 ? 1 : 1, v = cubes[p.r][p.c]; if (v === 0) { cubes[p.r][p.c] = 1; score += 25; } else if (lvl >= 3) { cubes[p.r][p.c] = 0; score = Math.max(0, score - 10); } Kit.stat("score", score);
+            if (cubes.every((row) => row.every((x) => x === 1))) { score += 200 + lvl * 50; Kit.stat("score", score); Kit.tune([523, 659, 784, 1047], 0.08, "square", 0.05); lvl++; level(); } }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; inv = Math.max(0, inv - dt); if (hop > 0) { hop -= dt; if (hop <= 0) land(); }
+            spawn -= dt; if (spawn <= 0) { balls.push({ r: 0, c: 0, t: 0.7, y: -60, drop: true }); spawn = Math.max(1.1, 3.2 - lvl * 0.35); }
+            for (const b of balls) { b.t -= dt; if (b.drop) { b.y += dt * 200; if (b.y >= 0) { b.drop = false; b.r = 1; b.c = Math.random() < 0.5 ? 0 : 1; b.t = 0.6; } continue; } if (b.t <= 0) { b.r++; if (Math.random() < 0.5) b.c++; b.t = 0.6; } }
+            balls = balls.filter((b) => b.drop || b.r < ROWS); if (inv <= 0 && hop <= 0) for (const b of balls) if (!b.drop && b.r === p.r && b.c === p.c) return die(TT("Bonk!", "בום!")); }
+        function draw() { ctx.fillStyle = "#0d1021"; ctx.fillRect(0, 0, W, H); if (!cubes.length) level(); const [ca, cb] = COLS[(lvl - 1) % COLS.length];
+            for (let r = 0; r < ROWS; r++) for (let c = 0; c <= r; c++) { const [x, y] = pos(r, c); ctx.fillStyle = cubes[r][c] ? cb : ca; ctx.beginPath(); ctx.moveTo(x, y - CH * 0.45); ctx.lineTo(x + CW / 2, y - CH * 0.12); ctx.lineTo(x, y + CH * 0.2); ctx.lineTo(x - CW / 2, y - CH * 0.12); ctx.fill(); ctx.fillStyle = "#5a5a7a"; ctx.beginPath(); ctx.moveTo(x - CW / 2, y - CH * 0.12); ctx.lineTo(x, y + CH * 0.2); ctx.lineTo(x, y + CH * 0.8); ctx.lineTo(x - CW / 2, y + CH * 0.48); ctx.fill(); ctx.fillStyle = "#3c3c58"; ctx.beginPath(); ctx.moveTo(x + CW / 2, y - CH * 0.12); ctx.lineTo(x, y + CH * 0.2); ctx.lineTo(x, y + CH * 0.8); ctx.lineTo(x + CW / 2, y + CH * 0.48); ctx.fill(); }
+            for (const b of balls) { const [x, y] = b.drop ? pos(0, 0) : pos(b.r, b.c); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(x, (b.drop ? y + b.y : y) - CH * 0.45 - 8 - Math.abs(Math.sin(b.t * 5)) * 10, 9, 0, 7); ctx.fill(); }
+            if (p) { let [x, y] = pos(Math.max(0, Math.min(ROWS - 1, p.r)), Math.max(0, Math.min(p.r, p.c))); if (p.off) { const [fx, fy] = pos(from.r, from.c); x = fx + (p.c - from.c - (p.r - from.r) / 2) * CW * (1 - hop); y = fy + (0.5 - hop) * 500; } else if (hop > 0 && from) { const [fx, fy] = pos(from.r, from.c), k = 1 - hop / 0.28; x = fx + (x - fx) * k; y = fy + (y - fy) * k - Math.sin(k * Math.PI) * 26; } if (!(inv > 0 && Math.floor(t * 12) % 2)) { ctx.fillStyle = "#f77f00"; ctx.beginPath(); ctx.arc(x, y - CH * 0.45 - 14, 13, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x + 4, y - CH * 0.45 - 17, 4, 0, 7); ctx.fill(); ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(x + 5, y - CH * 0.45 - 17, 2, 0, 7); ctx.fill(); } }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${lvl}`, 14, 26, 15, "#fff", "left", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 26, 16, "#fff", "right"); ctx.fillStyle = cb; Kit.rr(ctx, W / 2 - 40, 14, 80, 22, 6); ctx.fill(); Kit.text(ctx, TT("target", "מטרה"), W / 2, 25, 11, "#111", "center", undefined, 800);
+            Kit.text(ctx, TT("↑ up-right · ← up-left · ↓ down-left · → down-right · or tap around the hopper", "↑ ימינה-למעלה · ← שמאלה-למעלה · ↓ שמאלה-למטה · → ימינה-למטה · או הקישו סביב הדמות"), W / 2, H - 16, 10, "#99a"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H - 50, 22, "#ffd166", "center", undefined, 900); }
+        Kit.onKeys({ ArrowUp: "ur", KeyE: "ur", ArrowLeft: "ul", KeyQ: "ul", ArrowDown: "dl", KeyA: "dl", ArrowRight: "dr", KeyD: "dr" }, (a) => { const m = { ur: [-1, 0], ul: [-1, -1], dl: [1, 0], dr: [1, 1] }[a]; move(m[0], m[1]); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || !p) return; const q = Kit.point(cv, e), [x, y] = pos(Math.max(0, p.r), Math.max(0, p.c)); const up = q.y < y - CH * 0.45, right = q.x > x; move(up ? -1 : 1, up ? (right ? 0 : -1) : right ? 1 : 0); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.ch = { get s() { return { state, lvl, score, lives }; }, ai() { if (state !== "play" || hop > 0 || !p || p.off) return; const danger = (r, c) => balls.some((b) => !b.drop && ((b.r === r && b.c === c) || (b.r + 1 === r && (b.c === c || b.c + 1 === c)))); const prev = new Map([[p.r * 10 + p.c, null]]), q = [[p.r, p.c]]; let goal = null; while (q.length && !goal) { const [r, c] = q.shift(); for (const [dr, dc] of [[-1, 0], [-1, -1], [1, 0], [1, 1]]) { const rr = r + dr, cc = c + dc; if (rr < 0 || rr >= ROWS || cc < 0 || cc > rr || prev.has(rr * 10 + cc) || danger(rr, cc)) continue; prev.set(rr * 10 + cc, [r, c, dr, dc]); if (!cubes[rr][cc]) { goal = [rr, cc]; break; } q.push([rr, cc]); } } if (!goal) return; let k = goal[0] * 10 + goal[1], st = prev.get(k); while (st && !(st[0] === p.r && st[1] === p.c)) { k = st[0] * 10 + st[1]; st = prev.get(k); } if (st) move(st[2], st[3]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קפיצות קוביות</h2><p>המשחק הזה בהשראת מכונות ארקייד מתחילת שנות ה-80 עם גרפיקה איזומטרית, שציירו עולם שנראה תלת-ממדי בעזרת מעוינים שטוחים וצדדים מוצללים. שליטה באלכסון בלבד הפכה את המשחקים האלה לקשים במיוחד.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>↑ ← ↓ →</td><td>קפיצה באלכסון</td></tr><tr><td>הקשה סביב הדמות</td><td>קפיצה לשם</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>נקו את השורות התחתונות כשאין כדורים קרובים.</li><li>שימו לב איפה כל כדור ינחת בפעם הבאה.</li><li>תכננו מסלול שמבקר בכל קובייה פעם אחת.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Cube Hop</h3><p>Work row by row from the top.</p><p>Pause at the top when balls are falling.</p><p>From level 3, avoid landing twice on the same cube.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/ColorHop/colorhop">קפיצת צבעים</a><a href="/Pacman/pacman">Pac-Man</a><a href="/he/RoadHopper/roadhopper">קפצן הכביש</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

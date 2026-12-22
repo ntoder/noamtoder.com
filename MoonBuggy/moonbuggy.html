@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Moon Buggy: a free side-scrolling arcade game. Jump lunar craters, shoot boulders and alien saucers, and drive as far as you can.">
+    <title>Moon Buggy · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/MoonBuggy/moonbuggy"><link rel="alternate" hreflang="en" href="https://noamtoder.com/MoonBuggy/moonbuggy"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/MoonBuggy/moonbuggy"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/MoonBuggy/moonbuggy"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Moon <span>Buggy</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Moon Buggy</h2>
+                <p id="startText">Your buggy drives on by itself. Press JUMP (Space or ↑) to leap over craters and boulders, and FIRE (X or →) to shoot forwards at boulders and straight up at saucers and their bombs. You have three buggies. Every metre counts, and shooting things gives bonus distance.</p>
+                <button class="btn" id="startBtn">🌕 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Jump a little before the crater edge: the buggy needs time to clear it.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Moon Buggy: drive across the Moon, jumping craters and blasting boulders and alien saucers on the way.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "moonbuggyBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const GY = H - 110; let state = "ready", t = 0, x = 0, by = 0, vy = 0, onG = true, obs = [], ufos = [], shots = [], bombs = [], lives = 3, score = 0, next = 0, ufoT = 0, inv = 0, msg = null, cool = 0, bot = null, booms = [];
+        function start() { x = 0; by = 0; vy = 0; onG = true; obs = []; ufos = []; shots = []; bombs = []; booms = []; lives = 3; score = 0; next = 500; ufoT = 6; inv = 1; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function jump() { if (state === "play" && onG) { vy = -430; onG = false; beep(400, 0.06, "square", 0.03); } }
+        function fire() { if (state !== "play" || cool > 0) return; shots.push({ x: 110, y: GY - by - 20, vx: 520, vy: 0 }, { x: 80, y: GY - by - 30, vx: 0, vy: -520 }); cool = 0.35; beep(900, 0.03, "square", 0.02); }
+        function hurt() { if (inv > 0) return; lives--; inv = 2; booms.push({ x: 90, y: GY - by, a: 0.6 }); beep(110, 0.5, "sawtooth", 0.05); msg = { s: TT("Crash!", "התרסקות!"), a: 1 }; if (lives <= 0) { state = "over"; over(`${TT("Distance", "מרחק")}: ${Math.floor(x / 10)} m<br>${TT("Score", "ניקוד")}: ${score}`, score); } }
+        function update(dt) { booms.forEach((b) => (b.a -= dt)); booms = booms.filter((b) => b.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; const sp = 190 + Math.min(160, x / 60); x += sp * dt; score = Math.floor(x / 10) + 0; inv = Math.max(0, inv - dt); cool = Math.max(0, cool - dt); if (bot) { if (bot.j) jump(); if (bot.f) fire(); }
+            vy += 1100 * dt; by -= vy * dt; if (by <= 0) { by = 0; vy = 0; onG = true; }
+            if (x > next) { const k = Math.random(); obs.push(k < 0.55 ? { t: "crater", x: x + W + 40, w: 46 + Math.random() * 30 } : { t: "rock", x: x + W + 40, r: 14 + Math.random() * 10, hp: 1 }); next = x + 260 + Math.random() * 260 - Math.min(120, x / 100); }
+            ufoT -= dt; if (ufoT <= 0) { ufos.push({ x: W + 30, y: 80 + Math.random() * 120, vx: -120 - Math.random() * 60, ph: Math.random() * 6, bt: 1 }); ufoT = Math.max(2.5, 6 - x / 2000); }
+            for (const u of ufos) { u.x += u.vx * dt; u.y += Math.sin(t * 3 + u.ph) * 40 * dt; u.bt -= dt; if (u.bt <= 0 && u.x > 60 && u.x < W - 40) { bombs.push({ x: u.x, y: u.y + 10, vy: 120 }); u.bt = 1.4 + Math.random(); } }
+            for (const b of bombs) { b.vy += 300 * dt; b.y += b.vy * dt; if (b.y > GY) { b.dead = true; booms.push({ x: b.x, y: GY, a: 0.3 }); } if (Math.abs(b.x - 90) < 26 && Math.abs(b.y - (GY - by - 18)) < 22) { b.dead = true; hurt(); } }
+            for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; for (const u of ufos) if (!u.dead && Math.hypot(u.x - s.x, u.y - s.y) < 24) { u.dead = s.dead = true; score += 0; x += 300; booms.push({ x: u.x, y: u.y, a: 0.4 }); beep(250, 0.15, "square", 0.04); } for (const o of obs) if (o.t === "rock" && !o.dead) { const ox = o.x - x + 90; if (Math.abs(ox - s.x) < o.r && Math.abs(GY - o.r - s.y) < o.r + 6) { o.dead = s.dead = true; x += 120; booms.push({ x: ox, y: GY - o.r, a: 0.3 }); beep(200, 0.1, "square", 0.04); } } for (const b of bombs) if (!b.dead && Math.hypot(b.x - s.x, b.y - s.y) < 14) { b.dead = s.dead = true; } }
+            shots = shots.filter((s) => !s.dead && s.x < W + 20 && s.y > -20); bombs = bombs.filter((b) => !b.dead); ufos = ufos.filter((u) => !u.dead && u.x > -40);
+            for (const o of obs) { if (o.dead) continue; const ox = o.x - x + 90; if (o.t === "crater" && by < 2 && ox - o.w / 2 < 80 && ox + o.w / 2 > 100) { o.dead = true; hurt(); } if (o.t === "rock" && by < o.r * 1.6 && Math.abs(ox - 90) < o.r + 18) { o.dead = true; hurt(); } } obs = obs.filter((o) => o.x - x > -200); Kit.stat("score", score); }
+        function draw() { ctx.fillStyle = "#05060f"; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 60; i++) { const sx = (i * 137 - x * 0.05) % W, sy = (i * 71) % (GY - 40); ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect((sx + W) % W, sy, 2, 2); } ctx.fillStyle = "#3d405b"; ctx.beginPath(); ctx.arc(W - 70, 80, 34, 0, 7); ctx.fill();
+            ctx.fillStyle = "#4a4e69"; for (let i = -1; i < 6; i++) { const hx = i * 140 - ((x * 0.3) % 140); ctx.beginPath(); ctx.moveTo(hx, GY); ctx.lineTo(hx + 70, GY - 90 - (i % 2) * 30); ctx.lineTo(hx + 140, GY); ctx.fill(); } ctx.fillStyle = "#9a8c98"; ctx.fillRect(0, GY, W, H - GY);
+            for (const o of obs) { if (o.dead) continue; const ox = o.x - x + 90; if (o.t === "crater") { ctx.fillStyle = "#05060f"; ctx.beginPath(); ctx.ellipse(ox, GY + 2, o.w / 2, 22, 0, 0, Math.PI); ctx.fill(); } else { ctx.fillStyle = "#7d6b6b"; ctx.beginPath(); ctx.arc(ox, GY - o.r * 0.8, o.r, 0, 7); ctx.fill(); } }
+            for (const u of ufos) { ctx.fillStyle = "#adb5bd"; ctx.beginPath(); ctx.ellipse(u.x, u.y, 24, 8, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#80ffdb"; ctx.beginPath(); ctx.arc(u.x, u.y - 5, 9, Math.PI, 0); ctx.fill(); }
+            ctx.fillStyle = "#ffd166"; for (const s of shots) ctx.fillRect(s.x - 3, s.y - 3, 6, 6); ctx.fillStyle = "#ff5d5d"; for (const b of bombs) { ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, 7); ctx.fill(); }
+            if (!(inv > 0 && Math.floor(t * 12) % 2)) { const y = GY - by; ctx.fillStyle = "#3a86ff"; Kit.rr(ctx, 64, y - 34, 56, 20, 6); ctx.fill(); ctx.fillStyle = "#8ecae6"; ctx.fillRect(76, y - 46, 22, 14); ctx.fillStyle = "#ddd"; ctx.fillRect(74, y - 58, 3, 14); [72, 92, 112].forEach((wx) => { ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(wx, y - 10, 9, 0, 7); ctx.fill(); }); }
+            for (const b of booms) { ctx.fillStyle = `rgba(255,170,60,${b.a * 1.6})`; ctx.beginPath(); ctx.arc(b.x, b.y, 30 * (1 - b.a), 0, 7); ctx.fill(); }
+            Kit.text(ctx, `${Math.floor(x / 10)} m`, 14, 24, 16, "#fff", "left", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 24, 16, "#fff", "right");
+            ctx.fillStyle = "rgba(255,255,255,.12)"; Kit.rr(ctx, 14, H - 62, W / 2 - 22, 50, 14); ctx.fill(); Kit.rr(ctx, W / 2 + 8, H - 62, W / 2 - 22, 50, 14); ctx.fill(); Kit.text(ctx, TT("⤴ JUMP", "⤴ קפיצה"), W / 4, H - 36, 17, "#fff", "center", undefined, 900); Kit.text(ctx, TT("🔫 FIRE", "🔫 ירי"), (W * 3) / 4, H - 36, 17, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2 - 60, 24, "#ffd166", "center", undefined, 900); }
+        Kit.onKeys({ Space: "j", ArrowUp: "j", KeyW: "j", KeyX: "f", ArrowRight: "f", KeyF: "f" }, (a) => (a === "j" ? jump() : fire()));
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.x < W / 2) jump(); else fire(); }); $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.mb = { get s() { return { state, score, lives }; }, ai() { if (state !== "play") { bot = null; return; } const sp = 190 + Math.min(160, x / 60); let j = false, f = ufos.length > 0 || bombs.length > 0; for (const o of obs) { if (o.dead) continue; const ox = o.x - x + 90, lead = sp * 0.16; if (o.t === "crater" && ox - o.w / 2 - 100 < lead && ox + o.w / 2 > 60) j = true; if (o.t === "rock") { if (ox < 330 && ox > 110) f = true; if (ox - o.r - 110 < lead * 0.9 && ox > 70) j = true; } } bot = { j, f }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Moon Buggy</h2><p>Real lunar rovers drove on the Moon during the Apollo 15, 16 and 17 missions in 1971–72. With only one-sixth of Earth's gravity, every bump sent them bouncing, which is part of why the buggy here floats so far when it jumps.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Space / ↑ / left button</td><td>Jump</td></tr><tr><td>X / → / right button</td><td>Fire</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Shoot boulders instead of jumping when you can.</li><li>Bombs can be shot in the air.</li><li>It gets faster the further you go.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Moon Buggy</h3><p>Keep a rhythm: jump, fire, jump.</p><p>Watch the sky as well as the ground.</p><p>Don't jump too early near wide craters.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MoonLander/moonlander">Moon Lander</a><a href="/DinoGame/dinogame">Dino Run</a><a href="/HillRider/hillrider">Hill Rider</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
