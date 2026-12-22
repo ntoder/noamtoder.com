@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ripple Tank: a free wave physics simulator. Make water waves, see reflection, diffraction and interference, and try the classic double-slit experiment.">
+    <title>Ripple Tank · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/RippleTank/rippletank"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RippleTank/rippletank"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RippleTank/rippletank"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RippleTank/rippletank"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ripple <span>Tank</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ripple Tank</h2>
+                <p id="startText">Tap the water to drop stones and make ripples. Use the buttons to try five experiments: Drops; Two sources (two points bobbing up and down together); Single slit (straight waves pass through a narrow gap); Double slit (waves pass through two gaps and make a striped pattern); and Draw walls, where you drag to build your own barriers and then make waves. Each new experiment you try counts towards your score.</p>
+                <button class="btn" id="startBtn">🌊 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Nice experiments!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Where two wave crests meet, the wave grows; where a crest meets a trough, they cancel.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ripple Tank: drop stones in water and watch waves spread, bounce and interfere. Try two sources, a single slit and the famous double slit.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "rippletankBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const syn = (() => { let ac = null; const A = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); return ac; };
+            return { now() { try { return A().currentTime; } catch (e) { return 0; } },
+                note(f, dur = 0.9, when = 0, vol = 0.16, type = "triangle") { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), g2 = a.createGain(); o.type = type; o2.type = "sine"; o.frequency.value = f; o2.frequency.value = f * 2; g2.gain.value = 0.22; o2.connect(g2).connect(g); o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05); } catch (e) {} },
+                click(when = 0, hi = false, vol = 0.2) { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), g = a.createGain(); o.type = "square"; o.frequency.setValueAtTime(hi ? 1800 : 1100, t0); o.frequency.exponentialRampToValueAtTime(hi ? 900 : 500, t0 + 0.05); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.08); } catch (e) {} },
+                voice(type = "sine") { if (Kit.muted) return { set() {}, stop() {} }; try { const a = A(), o = a.createOscillator(), g = a.createGain(); o.type = type; g.gain.value = 0.0001; o.connect(g).connect(a.destination); o.start(); return { set(f, v = 0.14) { o.frequency.setTargetAtTime(f, a.currentTime, 0.02); g.gain.setTargetAtTime(v, a.currentTime, 0.03); }, stop() { g.gain.setTargetAtTime(0.0001, a.currentTime, 0.05); setTimeout(() => { try { o.stop(); } catch (e) {} }, 300); } }; } catch (e) { return { set() {}, stop() {} }; } } }; })();
+        const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+        const GW = 160, GH = 136, SC = W / GW, TOPY = 60, MODES = ["drop", "two", "slit1", "slit2", "wall"];
+        let u = new Float32Array(GW * GH), up = new Float32Array(GW * GH), wall = new Uint8Array(GW * GH), mode = "drop", state = "ready", t = 0, st = 0, exps = 0, used = new Set(), drawing = false, img = null, off = null;
+        const id = (x, y) => y * GW + x;
+        function setMode(m) { mode = m; u.fill(0); up.fill(0); wall.fill(0); st = 0; if (m === "slit1" || m === "slit2") { const wx = 60; for (let y = 0; y < GH; y++) { const c = GH / 2, open = m === "slit1" ? Math.abs(y - c) < 4 : Math.abs(y - c + 14) < 3 || Math.abs(y - c - 14) < 3; if (!open) { wall[id(wx, y)] = 1; wall[id(wx + 1, y)] = 1; } } } if (!used.has(m)) { used.add(m); exps++; Kit.stat("score", exps); Kit.save(exps); Kit.setBest(BEST, exps); Kit.stat("best", Kit.best(BEST)); } }
+        function start() { state = "play"; Kit.hide("start"); Kit.hide("over"); setMode("drop"); for (let k = 0; k < 2; k++) drop(40 + Math.random() * 80, 30 + Math.random() * 70); }
+        function drop(gx, gy) { gx = Math.round(gx); gy = Math.round(gy); for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = gx + dx, y = gy + dy; if (x > 0 && y > 0 && x < GW - 1 && y < GH - 1 && !wall[id(x, y)]) u[id(x, y)] += 1.2 * Math.exp(-(dx * dx + dy * dy) / 3); } }
+        function sim() { st += 1; if (mode === "two") { const v = Math.sin(st * 0.32) * 0.9; u[id(55, GH / 2 - 16)] = v; u[id(55, GH / 2 + 16)] = v; } if (mode === "slit1" || mode === "slit2") { const v = Math.sin(st * 0.3) * 0.35; for (let y = 1; y < GH - 1; y++) u[id(3, y)] = v; }
+            const n = new Float32Array(GW * GH); for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) { const i = id(x, y); if (wall[i]) continue; const lap = u[i - 1] + u[i + 1] + u[i - GW] + u[i + GW] - 4 * u[i]; n[i] = (2 * u[i] - up[i] + 0.25 * lap) * 0.997; } up = u; u = n; }
+        function draw() { ctx.fillStyle = "#0b1e2d"; ctx.fillRect(0, 0, W, H); if (!img) { off = document.createElement("canvas"); off.width = GW; off.height = GH; img = off.getContext("2d").createImageData(GW, GH); }
+            const d = img.data; for (let i = 0; i < GW * GH; i++) { const v = Math.max(-1, Math.min(1, u[i] * 2.2)), k = i * 4; if (wall[i]) { d[k] = 200; d[k + 1] = 200; d[k + 2] = 210; } else { d[k] = 20 + Math.max(0, v) * 200; d[k + 1] = 90 + v * 90; d[k + 2] = 160 + v * 80; } d[k + 3] = 255; } off.getContext("2d").putImageData(img, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(off, 0, TOPY, W, GH * SC);
+            const lab = { drop: TT("💧 Drops", "💧 טיפות"), two: TT("〰 Two sources", "〰 שני מקורות"), slit1: TT("▮ Single slit", "▮ סדק יחיד"), slit2: TT("▮▮ Double slit", "▮▮ סדק כפול"), wall: TT("🧱 Draw walls", "🧱 ציור קירות") }, by = TOPY + GH * SC + 12, bw = (W - 24 - 4 * 6) / 5;
+            MODES.forEach((m, i) => { ctx.fillStyle = mode === m ? "#3a86ff" : "rgba(255,255,255,.1)"; Kit.rr(ctx, 12 + i * (bw + 6), by, bw, 48, 10); ctx.fill(); Kit.text(ctx, lab[m], 12 + i * (bw + 6) + bw / 2, by + 25, 11, "#fff", "center", undefined, 800); });
+            Kit.text(ctx, { drop: TT("Tap the water to drop stones", "הקישו על המים כדי לזרוק אבנים"), two: TT("Two sources make an interference pattern", "שני מקורות יוצרים דפוס התאבכות"), slit1: TT("Waves spread out after a narrow gap", "גלים מתפשטים אחרי פתח צר"), slit2: TT("Two slits: see the stripes of interference", "שני סדקים: ראו את פסי ההתאבכות"), wall: TT("Drag to draw walls, tap to make waves", "גררו כדי לצייר קירות, הקישו כדי ליצור גלים") }[mode], W / 2, 30, 14, "#cde", "center", undefined, 800);
+            Kit.text(ctx, `${TT("Experiments tried", "ניסויים שנוסו")}: ${exps}/5`, W / 2, H - 14, 12, "#89a"); }
+        const toG = (p) => [(p.x) / SC, (p.y - TOPY) / SC];
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), by = TOPY + GH * SC + 12, bw = (W - 24 - 4 * 6) / 5; if (p.y >= by && p.y <= by + 48) { const i = Math.floor((p.x - 12) / (bw + 6)); if (MODES[i]) setMode(MODES[i]); return; } const [gx, gy] = toG(p); if (gy < 0 || gy >= GH) return; if (mode === "wall") { drawing = true; paintWall(gx, gy); cv.setPointerCapture(e.pointerId); } else { drop(gx, gy); beep(300 + Math.random() * 200, 0.05, "sine", 0.03); } });
+        function paintWall(gx, gy) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = Math.round(gx) + dx, y = Math.round(gy) + dy; if (x > 0 && y > 0 && x < GW - 1 && y < GH - 1) { wall[id(x, y)] = 1; u[id(x, y)] = 0; } } }
+        cv.addEventListener("pointermove", (e) => { if (!drawing) return; const [gx, gy] = toG(Kit.point(cv, e)); paintWall(gx, gy); }); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => { if (drawing && mode === "wall") { const [gx, gy] = toG(Kit.point(cv, e)); } drawing = false; }));
+        addEventListener("keydown", (e) => { if (state !== "play") return; const k = "12345".indexOf(e.key); if (k >= 0) setMode(MODES[k]); if (e.code === "Space") { e.preventDefault(); drop(20 + Math.random() * 120, 10 + Math.random() * 110); } });
+        Kit.stat("best", Kit.best(BEST)); $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (state === "play") { sim(); sim(); } draw(); }).start();
+        if (window.__test) window.__test.rt = { get s() { return { state, mode, exps, st }; }, fast() { if (state !== "play") start(); MODES.forEach((m) => setMode(m)); setMode("slit2"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ripple Tank</h2><p>In 1801 Thomas Young shone light through two narrow slits and saw stripes of light and dark on a screen, just like the stripes in this tank. It proved that light behaves like a wave. Ripple tanks like this one are still used in science classrooms to show how waves reflect, bend round corners (diffraction) and interfere.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap the water / Space</td><td>Make a ripple</td></tr><tr><td>1–5 / buttons</td><td>Choose an experiment</td></tr><tr><td>Drag (walls mode)</td><td>Draw walls</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Waves bounce off walls just like light off a mirror.</li><li>Narrow gaps spread waves out more than wide ones.</li><li>In the double slit, look for calm stripes between the bright ones.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ripple Tank</h3><p>Try every experiment to complete the set.</p><p>Draw a curved wall and see waves focus.</p><p>Drop two stones at once and watch them pass through each other.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/WaveMatch/wavematch">Wave Match</a><a href="/LaserMirrors/lasermirrors">Laser Mirrors</a><a href="/SandBox/sandbox">Sand Box</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

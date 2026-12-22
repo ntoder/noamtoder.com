@@ -1,0 +1,132 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הניחו מטענים חיוביים ושליליים כך שהדחיפות והמשיכות שלהם ינווטו דסקית טעונה סביב הקירות אל השער.">
+    <title>הוקי מטענים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ChargeHockey/chargehockey"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ChargeHockey/chargehockey"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ChargeHockey/chargehockey"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ChargeHockey/chargehockey">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">הוקי מטענים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>הוקי מטענים</h2>
+                <p id="startText">לדסקית הצהובה יש מטען חיובי. מטענים זהים נדחים ומטענים הפוכים נמשכים, אז מטען + אדום דוחף את הדסקית הרחק ומטען − כחול מושך אותה קרוב יותר. ככל שהמטען קרוב יותר, הכוח חזק יותר. בחרו + או − למטה, הקישו על המגרש כדי להניח מטען (הקישו שוב כדי להסיר), ואז לחצו קדימה כדי לשחרר את הדסקית. חצים קטנים מראים לאן הדסקית תידחף בכל נקודה. אם היא פוגעת בקיר, תקנו ונסו שוב. פחות מטענים, פחות ניסיונות וגולים מהירים שווים יותר נקודות. חמישה שלבים.</p>
+                <button class="btn" id="startBtn">⚡ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל השערים הובקעו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">מטען − ממש בתוך השער מושך את הדסקית ישר אליו.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Charge Hockey: place positive and negative charges so that their pushes and pulls steer a charged puck around the walls and into the goal.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "chargehockeyBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const syn = (() => { let ac = null; const A = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); return ac; };
+            return { now() { try { return A().currentTime; } catch (e) { return 0; } },
+                note(f, dur = 0.9, when = 0, vol = 0.16, type = "triangle") { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), g2 = a.createGain(); o.type = type; o2.type = "sine"; o.frequency.value = f; o2.frequency.value = f * 2; g2.gain.value = 0.22; o2.connect(g2).connect(g); o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05); } catch (e) {} },
+                click(when = 0, hi = false, vol = 0.2) { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), g = a.createGain(); o.type = "square"; o.frequency.setValueAtTime(hi ? 1800 : 1100, t0); o.frequency.exponentialRampToValueAtTime(hi ? 900 : 500, t0 + 0.05); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.08); } catch (e) {} },
+                voice(type = "sine") { if (Kit.muted) return { set() {}, stop() {} }; try { const a = A(), o = a.createOscillator(), g = a.createGain(); o.type = type; g.gain.value = 0.0001; o.connect(g).connect(a.destination); o.start(); return { set(f, v = 0.14) { o.frequency.setTargetAtTime(f, a.currentTime, 0.02); g.gain.setTargetAtTime(v, a.currentTime, 0.03); }, stop() { g.gain.setTargetAtTime(0.0001, a.currentTime, 0.05); setTimeout(() => { try { o.stop(); } catch (e) {} }, 300); } }; } catch (e) { return { set() {}, stop() {} }; } } }; })();
+        const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+        const FY = 60, FH = 400, K = 2.2e6, DT = 1 / 120, MAXT = 12;
+        const LV = [{ s: [50, 260], g: [410, 220, 50, 80], w: [] }, { s: [50, 380], g: [410, 120, 50, 80], w: [[220, 200, 20, 260]] }, { s: [50, 120], g: [400, 90, 60, 70], w: [[160, 60, 20, 260]] }, { s: [60, 260], g: [380, 240, 70, 60], w: [[200, 140, 20, 260], [200, 140, 180, 20], [200, 380, 180, 20]] }, { s: [50, 100], g: [190, 380, 60, 60], w: [[140, 60, 20, 300], [270, 220, 20, 240]] }];
+        let state = "ready", t = 0, lv = 0, ch = [], puck = null, run = false, rt = 0, trail = [], sel = 1, score = 0, msg = null, wait = 0, tries = 0;
+        const L = () => LV[Math.min(lv, LV.length - 1)];
+        function reset() { const s = L().s; puck = { x: s[0], y: FY + s[1] - 60, vx: 0, vy: 0 }; run = false; rt = 0; trail = []; }
+        function level() { ch = []; tries = 0; reset(); wait = 0; msg = { s: `${TT("Level", "שלב")} ${lv + 1}`, a: 1.5 }; }
+        function start() { lv = 0; score = 0; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const hitWall = (x, y, lvl) => x < 8 || x > W - 8 || y < FY + 8 || y > FY + FH - 8 || lvl.w.some(([wx, wy, ww, wh]) => x > wx - 8 && x < wx + ww + 8 && y > FY + wy - 60 - 8 && y < FY + wy - 60 + wh + 8);
+        const inGoal = (x, y, lvl) => { const [gx, gy, gw, gh] = lvl.g; return x > gx && x < gx + gw && y > FY + gy - 60 && y < FY + gy - 60 + gh; };
+        function step(p, cs, lvl) { let ax = 0, ay = 0; for (const c of cs) { const dx = p.x - c.x, dy = p.y - c.y, r2 = dx * dx + dy * dy + 900, f = (K * c.q) / r2, r = Math.sqrt(r2); ax += (f * dx) / r; ay += (f * dy) / r; } p.vx += ax * DT; p.vy += ay * DT; const sp = Math.hypot(p.vx, p.vy); if (sp > 650) { p.vx *= 650 / sp; p.vy *= 650 / sp; } p.x += p.vx * DT; p.y += p.vy * DT; return inGoal(p.x, p.y, lvl) ? 1 : hitWall(p.x, p.y, lvl) ? -1 : 0; }
+        function go() { if (state !== "play" || run || wait > 0) return; reset(); run = true; tries++; beep(500, 0.05, "square", 0.03); }
+        function finish(ok) { run = false; if (ok) { const pts = Math.max(50, 300 - ch.length * 40 - (tries - 1) * 15 - Math.round(rt * 8)); score += pts; Kit.stat("score", score); msg = { s: `${TT("GOAL!", "גול!")} +${pts}`, a: 2 }; Kit.tune([659, 880, 1175, 1568], 0.07, "square", 0.04); wait = 2; } else { msg = { s: TT("Crash! Move your charges and try again", "התנגשות! הזיזו את המטענים ונסו שוב"), a: 1.8 }; beep(140, 0.3, "sawtooth", 0.04); } }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0) { lv++; if (lv >= LV.length) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } level(); } return; }
+            if (!run) return; const n = Math.round(dt / DT); for (let i = 0; i < Math.max(1, n); i++) { rt += DT; const r = step(puck, ch, L()); if (r) return finish(r > 0); if (rt > MAXT) return finish(false); } trail.push([puck.x, puck.y]); if (trail.length > 400) trail.shift(); }
+        const TRAY = [{ q: 1, x: 40 }, { q: -1, x: 110 }], GO = { x: W - 150, y: FY + FH + 16, w: 130, h: 52 }, CLR = { x: W - 270, y: FY + FH + 16, w: 110, h: 52 };
+        function chg(x, y, q, r = 15) { ctx.fillStyle = q > 0 ? "#e63946" : "#3a86ff"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); Kit.text(ctx, q > 0 ? "+" : "−", x, y + 1, r * 1.4, "#fff", "center", undefined, 900); }
+        function draw() { ctx.fillStyle = "#0f1626"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#1a2740"; ctx.fillRect(0, FY, W, FH); const lvl = L();
+            if (ch.length) { ctx.globalAlpha = 0.22; for (let gx = 20; gx < W; gx += 32) for (let gy = FY + 16; gy < FY + FH; gy += 32) { let ax = 0, ay = 0; for (const c of ch) { const dx = gx - c.x, dy = gy - c.y, r2 = dx * dx + dy * dy + 900, f = c.q / r2, r = Math.sqrt(r2); ax += (f * dx) / r; ay += (f * dy) / r; } const m = Math.hypot(ax, ay) || 1; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(gx - (ax / m) * 8, gy - (ay / m) * 8); ctx.lineTo(gx + (ax / m) * 8, gy + (ay / m) * 8); ctx.stroke(); ctx.beginPath(); ctx.arc(gx + (ax / m) * 8, gy + (ay / m) * 8, 2, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); } ctx.globalAlpha = 1; }
+            const [gx, gy, gw, gh] = lvl.g; ctx.fillStyle = "rgba(124,255,154,.25)"; ctx.fillRect(gx, FY + gy - 60, gw, gh); ctx.strokeStyle = "#7cff9a"; ctx.lineWidth = 3; ctx.strokeRect(gx, FY + gy - 60, gw, gh); Kit.text(ctx, "🥅", gx + gw / 2, FY + gy - 60 + gh / 2, 22);
+            ctx.fillStyle = "#8d99ae"; for (const [wx, wy, ww, wh] of lvl.w) ctx.fillRect(wx, FY + wy - 60, ww, wh);
+            ctx.strokeStyle = "rgba(255,209,102,.5)"; ctx.lineWidth = 2; ctx.beginPath(); trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+            for (const c of ch) chg(c.x, c.y, c.q); if (puck) { ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(puck.x, puck.y, 10, 0, 7); ctx.fill(); Kit.text(ctx, "+", puck.x, puck.y + 1, 13, "#222", "center", undefined, 900); }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${Math.min(lv + 1, LV.length)}/${LV.length} · ${TT("charges", "מטענים")}: ${ch.length}`, 16, 34, 15, "#fff", "left", undefined, 800); Kit.text(ctx, `${TT("Score", "ניקוד")}: ${score}`, W - 16, 34, 15, "#ffd166", "right", undefined, 800);
+            const ty = FY + FH + 42; TRAY.forEach((b) => { ctx.fillStyle = sel === b.q ? "rgba(255,255,255,.2)" : "transparent"; Kit.rr(ctx, b.x - 28, ty - 28, 56, 56, 12); ctx.fill(); chg(b.x, ty, b.q, 18); });
+            ctx.fillStyle = "rgba(255,255,255,.12)"; Kit.rr(ctx, CLR.x, CLR.y, CLR.w, CLR.h, 14); ctx.fill(); Kit.text(ctx, TT("🧹 Clear", "🧹 ניקוי"), CLR.x + CLR.w / 2, CLR.y + 27, 15, "#fff", "center", undefined, 800); ctx.fillStyle = run ? "rgba(255,255,255,.12)" : "#2a9d8f"; Kit.rr(ctx, GO.x, GO.y, GO.w, GO.h, 14); ctx.fill(); Kit.text(ctx, TT("▶ Go!", "▶ קדימה!"), GO.x + GO.w / 2, GO.y + 27, 18, "#fff", "center", undefined, 900);
+            Kit.text(ctx, TT("Pick + or −, tap the field to place; tap a charge to remove it", "בחרו + או −, הקישו על המגרש כדי להניח; הקישו על מטען כדי להסיר"), W / 2, H - 12, 11, "#889"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, FY + 30, 18, "#fff", "center", undefined, 900); }
+        const inB = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || wait > 0) return; const p = Kit.point(cv, e); if (inB(p, GO)) return go(); if (inB(p, CLR)) { ch = []; reset(); return; } const ty = FY + FH + 42; for (const b of TRAY) if (Math.hypot(p.x - b.x, p.y - ty) < 30) { sel = b.q; return; }
+            if (run || p.y < FY || p.y > FY + FH) return; const i = ch.findIndex((c) => Math.hypot(c.x - p.x, c.y - p.y) < 18); if (i >= 0) ch.splice(i, 1); else if (ch.length < 8) ch.push({ x: p.x, y: p.y, q: sel }); reset(); beep(sel > 0 ? 600 : 400, 0.03, "triangle", 0.03); });
+        addEventListener("keydown", (e) => { if (state !== "play") return; if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); go(); } if (e.key === "+" || e.key === "=") sel = 1; if (e.key === "-") sel = -1; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 1 / 30)); draw(); }).start();
+        if (window.__test) window.__test.ch = { get s() { return { state, lv, score, tries }; }, solve() { if (state !== "play" || run || wait > 0) return false; const lvl = L(), s = lvl.s; for (let k = 0; k < 40000; k++) { const n = 1 + (k % 4), cs = []; for (let j = 0; j < n; j++) cs.push({ x: 20 + Math.random() * (W - 40), y: FY + 20 + Math.random() * (FH - 40), q: Math.random() < 0.5 ? 1 : -1 }); if (cs.some((c) => hitWall(c.x, c.y, lvl) || Math.hypot(c.x - s[0], c.y - (FY + s[1] - 60)) < 40)) continue; const p = { x: s[0], y: FY + s[1] - 60, vx: 0, vy: 0 }; let r = 0; for (let i = 0; i < MAXT / DT && !r; i++) r = step(p, cs, lvl); if (r > 0) { ch = cs; go(); return true; } } return false; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על הוקי מטענים</h2><p>מטענים חשמליים דוחפים ומושכים זה את זה בכוח שמתואר בחוק קולון: הוא נחלש פי ארבעה כשהמרחק מוכפל. אותם כוחות בלתי נראים מחזיקים אטומים יחד, יוצרים ברקים ומדביקים בלון לקיר אחרי ששפשפו אותו בשיער.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על המגש / + −</td><td>בחירת מטען</td></tr><tr><td>הקשה על המגרש</td><td>הנחה או הסרה</td></tr><tr><td>קדימה / Enter</td><td>שחרור הדסקית</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>השתמשו בחצים כדי לראות את המסלול שהדסקית תנסה ללכת בו.</li><li>שימו + מאחורי הדסקית כדי לדחוף אותה קדימה.</li><li>משיכות חזקות מאיצות אותה מאוד, אז תכננו את הפניות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Charge Hockey</h3><p>Start with one charge and watch what happens.</p><p>Move a charge a little at a time between tries.</p><p>Clear the field if things get messy.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/LaserMirrors/lasermirrors">מראות לייזר</a><a href="/he/GravitySlingshot/gravityslingshot">קלע הכבידה</a><a href="/he/AtomBuilder/atombuilder">בונים אטומים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

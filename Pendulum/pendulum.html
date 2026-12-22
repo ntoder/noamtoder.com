@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pendulum Lab: a free physics game. Adjust a pendulum&#x27;s length to match a hidden pendulum&#x27;s timing, on Earth, the Moon, Mars and Jupiter.">
+    <title>Pendulum Lab · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Pendulum/pendulum"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Pendulum/pendulum"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Pendulum/pendulum"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Pendulum/pendulum"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Pendulum <span>Lab</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Pendulum Lab</h2>
+                <p id="startText">The mystery pendulum is hidden in a box; you can only see its light flash each time it reaches the end of a swing. Your pendulum on the right flashes yellow at the end of each swing too. Drag your pendulum's bob up or down (or use ↑ ↓) to change its length until both flash together, then press Lock it in. The closer the match and the faster you are, the more points. On other worlds gravity is different, which changes how fast pendulums swing.</p>
+                <button class="btn" id="startBtn">⏱️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Experiment done!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Longer pendulums swing more slowly. On the Moon, you need a much shorter one.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pendulum Lab: change the length of your pendulum until it ticks in time with the mystery pendulum, on Earth, the Moon, Mars and Jupiter.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pendulumBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const syn = (() => { let ac = null; const A = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); return ac; };
+            return { now() { try { return A().currentTime; } catch (e) { return 0; } },
+                note(f, dur = 0.9, when = 0, vol = 0.16, type = "triangle") { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), g2 = a.createGain(); o.type = type; o2.type = "sine"; o.frequency.value = f; o2.frequency.value = f * 2; g2.gain.value = 0.22; o2.connect(g2).connect(g); o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05); } catch (e) {} },
+                click(when = 0, hi = false, vol = 0.2) { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), g = a.createGain(); o.type = "square"; o.frequency.setValueAtTime(hi ? 1800 : 1100, t0); o.frequency.exponentialRampToValueAtTime(hi ? 900 : 500, t0 + 0.05); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.08); } catch (e) {} },
+                voice(type = "sine") { if (Kit.muted) return { set() {}, stop() {} }; try { const a = A(), o = a.createOscillator(), g = a.createGain(); o.type = type; g.gain.value = 0.0001; o.connect(g).connect(a.destination); o.start(); return { set(f, v = 0.14) { o.frequency.setTargetAtTime(f, a.currentTime, 0.02); g.gain.setTargetAtTime(v, a.currentTime, 0.03); }, stop() { g.gain.setTargetAtTime(0.0001, a.currentTime, 0.05); setTimeout(() => { try { o.stop(); } catch (e) {} }, 300); } }; } catch (e) { return { set() {}, stop() {} }; } } }; })();
+        const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+        const LV = [["Earth", "כדור הארץ", 9.81, 1.4], ["Earth", "כדור הארץ", 9.81, 2.6], ["Moon", "הירח", 1.62, 2.0], ["Mars", "מאדים", 3.71, 1.7], ["Jupiter", "צדק", 24.8, 1.2], ["Moon", "הירח", 1.62, 3.2]];
+        let state = "ready", t = 0, lv = 0, L = 1, tgtT = 2, ph = 0, rph = 0, score = 0, res = [], msg = null, drag = false, lt = 0, flashA = 0, flashB = 0, lastA = 0, lastB = 0, tm = 0, wait = 0;
+        const g = () => LV[Math.min(lv, LV.length - 1)][2], per = () => 2 * Math.PI * Math.sqrt(L / g()), PX = 120, AX = W * 0.68, AY = 90;
+        function level() { tgtT = LV[lv][3]; L = 0.3 + Math.random() * 1.5; ph = 0; rph = 0; tm = 0; wait = 0; msg = { s: `${TT("Level", "שלב")} ${lv + 1}: ${TT(LV[lv][0], LV[lv][1])}`, a: 2 }; }
+        function start() { lv = 0; score = 0; res = []; level(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function lock() { if (state !== "play" || wait > 0) return; const err = Math.abs(per() - tgtT) / tgtT, pts = Math.max(0, Math.round(200 - err * 1500)) + Math.max(0, Math.round(60 - tm * 2)); res.push(pts); score += pts; Kit.stat("score", score); msg = { s: `${err < 0.02 ? TT("Perfect sync!", "סנכרון מושלם!") : `${TT("Off by", "סטייה של")} ${(err * 100).toFixed(1)}%`} +${pts}`, a: 2.2 }; Kit.tune(err < 0.05 ? [659, 880, 1175] : [440, 330], 0.08, "triangle", 0.04); wait = 2.2; }
+        function update(dt) { if (msg) msg.a -= dt; flashA = Math.max(0, flashA - dt * 4); flashB = Math.max(0, flashB - dt * 4); if (state !== "play") return; tm += dt; if (wait > 0) { wait -= dt; if (wait <= 0) { lv++; if (lv >= LV.length) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); return; } level(); } }
+            ph += (dt * 2 * Math.PI) / per(); rph += (dt * 2 * Math.PI) / tgtT; const a = Math.floor(ph / Math.PI), b = Math.floor(rph / Math.PI); if (a !== lastA) { lastA = a; flashA = 1; beep(880, 0.03, "sine", 0.03); } if (b !== lastB) { lastB = b; flashB = 1; beep(660, 0.03, "sine", 0.03); } }
+        function draw() { const sky = ["#0b3d91", "#0b3d91", "#222", "#5a2a14", "#4a3520", "#222"][lv] || "#0b3d91"; ctx.fillStyle = "#151a2e"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 60); Kit.text(ctx, `${TT(LV[Math.min(lv, LV.length - 1)][0], LV[Math.min(lv, LV.length - 1)][1])} · g = ${g()} m/s²`, W / 2, 30, 17, "#fff", "center", undefined, 800);
+            const bx = 110; ctx.fillStyle = "#2a2f4a"; Kit.rr(ctx, bx - 70, 80, 140, 260, 16); ctx.fill(); Kit.text(ctx, TT("Mystery", "מסתורין"), bx, 104, 14, "#cfd", "center", undefined, 800); Kit.text(ctx, "?", bx, 200, 60, "rgba(255,255,255,.15)", "center", undefined, 900); ctx.fillStyle = flashB > 0 ? `rgba(255,209,102,${0.3 + flashB * 0.7})` : "rgba(255,209,102,.15)"; ctx.beginPath(); ctx.arc(bx, 280, 26, 0, 7); ctx.fill(); Kit.text(ctx, TT("tick", "טיק"), bx, 322, 12, "#ffd166");
+            const amp = 0.35, ang = amp * Math.sin(ph), len = Math.min(330, L * PX), x2 = AX + Math.sin(ang) * len, y2 = AY + Math.cos(ang) * len; ctx.fillStyle = "#555"; ctx.fillRect(AX - 60, AY - 8, 120, 8); ctx.strokeStyle = "#ccc"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(AX, AY); ctx.lineTo(x2, y2); ctx.stroke(); ctx.fillStyle = flashA > 0 ? "#ffd166" : "#e63946"; ctx.beginPath(); ctx.arc(x2, y2, 16, 0, 7); ctx.fill();
+            ctx.strokeStyle = "rgba(255,255,255,.15)"; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(AX + 60, AY); ctx.lineTo(AX + 60, AY + len); ctx.stroke(); ctx.setLineDash([]); Kit.text(ctx, `${L.toFixed(2)} m`, AX + 92, AY + len / 2, 15, "#fff", "center", undefined, 800);
+            Kit.text(ctx, TT("Drag the bob up or down to change the length", "גררו את המשקולת למעלה או למטה כדי לשנות את האורך"), W / 2, H - 100, 12, "#99a"); ctx.fillStyle = wait > 0 ? "rgba(255,255,255,.1)" : "#2a9d8f"; Kit.rr(ctx, W / 2 - 110, H - 84, 220, 56, 16); ctx.fill(); Kit.text(ctx, TT("🔒 Lock it in", "🔒 נעילה"), W / 2, H - 55, 19, "#fff", "center", undefined, 900);
+            Kit.text(ctx, `${TT("Level", "שלב")} ${lv + 1}/${LV.length}`, 16, 80, 13, "#9ab", "left"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 370, 19, "#7cff9a", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (p.y > H - 90 && Math.abs(p.x - W / 2) < 120) return lock(); if (p.x > W / 2 - 20 && p.y > AY && p.y < H - 100) { drag = true; cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (!drag || wait > 0) return; const p = Kit.point(cv, e); L = Math.max(0.1, Math.min(2.7, (p.y - AY) / PX)); }); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, () => (drag = false)));
+        addEventListener("keydown", (e) => { if (state !== "play" || wait > 0) return; if (e.code === "ArrowUp") { e.preventDefault(); L = Math.max(0.1, L - 0.01); } if (e.code === "ArrowDown") { e.preventDefault(); L = Math.min(2.7, L + 0.01); } if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); lock(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.pd = { get s() { return { state, lv, score, res }; }, solve() { if (state !== "play" || wait > 0) return; L = g() * (tgtT / (2 * Math.PI)) ** 2; lock(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Pendulum Lab</h2><p>Galileo noticed around 1602 that a pendulum's swing takes the same time whether it swings wide or narrow. Its time depends only on its length and the strength of gravity: T = 2π√(L/g). That's why pendulum clocks kept accurate time for centuries, and why a pendulum on the Moon, with weaker gravity, swings much more slowly.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag the bob / ↑ ↓</td><td>Change length</td></tr><tr><td>Lock it in / Enter</td><td>Submit</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>If your flashes come first, make the pendulum longer.</li><li>To double the swing time, make it four times longer.</li><li>Stronger gravity means faster swings.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Pendulum Lab</h3><p>Watch a few flashes before adjusting.</p><p>Make big changes first, then small ones.</p><p>On Jupiter, the pendulum must be much longer to swing slowly.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/OrbitBuilder/orbit">Orbit Builder</a><a href="/GravitySlingshot/gravityslingshot">Gravity Slingshot</a><a href="/MoonLander/moonlander">Moon Lander</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
