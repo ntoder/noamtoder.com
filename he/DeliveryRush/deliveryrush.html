@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="רכבו על קטנוע ברחבי העיר, אספו הזמנות אוכל ומסרו כל אחת לבית המתאים לפני שהיא מתקררת. היזהרו מהתנועה!">
+    <title>משלוח מהיר · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/DeliveryRush/deliveryrush"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DeliveryRush/deliveryrush"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DeliveryRush/deliveryrush"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DeliveryRush/deliveryrush">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">משלוח מהיר</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="600"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>משלוח מהיר</h2>
+                <p id="startText">עיגולים צבעוניים עם אוכל הם הזמנות שמחכות לאיסוף. עברו על אחת כדי לאסוף אותה (אפשר לשאת שלוש בבת אחת), ובית המשלוח שלה מופיע עם טבעת באותו צבע. לכל הזמנה יש טיימר משלה בראש המסך: מסרו אותה בזמן ל-100 נקודות ועוד בונוס על כל שנייה שנשארה, אבל אם הזמן נגמר מפסידים 30. נווטו עם החיצים או בהחלקה (הקטנוע פונה בפינה הבאה), או פשוט הקישו על פינה והקטנוע ימצא את הדרך. התנגשות במכונית עוצרת אתכם לרגע. יש לכם 90 שניות.</p>
+                <button class="btn" id="startBtn">🛵 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשמרת הסתיימה!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ משמרת נוספת</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">אספו שתי הזמנות שהולכות לאותו כיוון, ואז מסרו את שתיהן בנסיעה אחת.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Delivery Rush: ride a scooter round the city, collect food orders and deliver each one to the matching house before its timer runs out.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "deliveryrushBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CI = 7, CJ = 8, SP = 64, OX = (W - (CI - 1) * SP) / 2, OY = 70, GAME = 90, FOOD = ["🍕", "🍔", "🌮", "🍜", "🥗", "🍣"], COL = ["#ff595e", "#ffca3a", "#8ac926", "#1982c4", "#6a4c93", "#ff924c"];
+        let edges = new Set(), state = "ready", t = 0, sc = null, orders = [], cars = [], score = 0, left = 0, spawnT = 0, msg = null, want = null, target = null, delivered = 0, pops = [];
+        const id = (i, j) => i * 100 + j, ni = (n) => [Math.floor(n / 100), n % 100], pos = (n) => { const [i, j] = ni(n); return [OX + i * SP, OY + j * SP]; };
+        const ek = (a, b) => (a < b ? a + "-" + b : b + "-" + a), has = (a, b) => edges.has(ek(a, b));
+        const nbrs = (n) => { const [i, j] = ni(n), o = []; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const m = id(i + di, j + dj); if (i + di >= 0 && j + dj >= 0 && i + di < CI && j + dj < CJ && has(n, m)) o.push(m); } return o; };
+        function city() { for (;;) { edges = new Set(); for (let i = 0; i < CI; i++) for (let j = 0; j < CJ; j++) { if (i + 1 < CI && (j % 2 === 0 || Math.random() < 0.75)) edges.add(ek(id(i, j), id(i + 1, j))); if (j + 1 < CJ && (i % 2 === 0 || Math.random() < 0.7)) edges.add(ek(id(i, j), id(i, j + 1))); }
+                const seen = new Set([0]), q = [0]; while (q.length) { const n = q.pop(); for (const m of nbrs(n)) if (!seen.has(m)) { seen.add(m); q.push(m); } } if (seen.size === CI * CJ) return; } }
+        function bfs(a, b) { const prev = new Map([[a, -1]]), q = [a]; while (q.length) { const n = q.shift(); if (n === b) break; for (const m of nbrs(n)) if (!prev.has(m)) { prev.set(m, n); q.push(m); } } const p = []; let n = b; while (n !== -1 && n !== undefined) { p.unshift(n); n = prev.get(n); } return p; }
+        const rnode = () => id((Math.random() * CI) | 0, (Math.random() * CJ) | 0);
+        function newOrder() { const used = new Set(orders.flatMap((o) => [o.from, o.to])); let a, b, k = 0; do { a = rnode(); b = rnode(); k++; } while ((a === b || used.has(a) || used.has(b) || bfs(a, b).length < 5) && k < 200); const c = [0, 1, 2, 3, 4, 5].find((x) => !orders.some((o) => o.c === x)); orders.push({ from: a, to: b, c, st: "wait", tl: 14 + bfs(a, b).length * 1.6 + bfs(sc.at, a).length * 1.2 }); }
+        function start() { city(); sc = { at: id(3, 4), to: null, p: 0, stun: 0, inv: 0, dir: null }; orders = []; cars = []; for (let k = 0; k < 4; k++) { const n = rnode(); cars.push({ at: n, to: nbrs(n)[0], p: 0, col: ["#e5e5e5", "#9b5de5", "#00bbf9", "#f15bb5"][k] }); } score = 0; left = GAME; spawnT = 0; msg = null; want = null; target = null; delivered = 0; pops = []; newOrder(); newOrder(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Deliveries", "משלוחים")}: ${delivered}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.tune([523, 659, 784], 0.1, "triangle", 0.05); setTimeout(() => Kit.show("over"), 500); }
+        const DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
+        function pickNext(n) { if (target !== null) { if (target === n) { target = null; return null; } const p = bfs(n, target); return p[1] ?? null; } const cand = []; if (want) cand.push(want); if (sc.dir) cand.push(sc.dir); for (const d of cand) { const [i, j] = ni(n), m = id(i + DIRS[d][0], j + DIRS[d][1]); if (i + DIRS[d][0] >= 0 && j + DIRS[d][1] >= 0 && i + DIRS[d][0] < CI && j + DIRS[d][1] < CJ && has(n, m)) { sc.dir = d; return m; } } return null; }
+        function arrive(n) { for (const o of orders) { if (o.st === "wait" && o.from === n && orders.filter((x) => x.st === "carry").length < 3) { o.st = "carry"; beep(660, 0.06, "triangle", 0.04); pops.push({ n, s: FOOD[o.c], a: 1 }); } else if (o.st === "carry" && o.to === n) { o.st = "done"; const pts = 100 + Math.round(o.tl * 5); score += pts; delivered++; Kit.stat("score", score); Kit.tune([784, 988, 1319], 0.06, "square", 0.04); pops.push({ n, s: `+${pts}`, a: 1.2 }); } } orders = orders.filter((o) => o.st !== "done"); }
+        function update(dt) { pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; left -= dt; if (left <= 0) { left = 0; return end(); }
+            spawnT -= dt; if (spawnT <= 0 && orders.length < 4) { newOrder(); spawnT = 6; } for (const o of orders) { o.tl -= dt; if (o.tl <= 0) { o.st = "done"; score = Math.max(0, score - 30); Kit.stat("score", score); msg = { s: TT("An order went cold! −30", "הזמנה התקררה! ‎−30"), a: 1.6 }; beep(160, 0.3, "sawtooth", 0.04); } } orders = orders.filter((o) => o.st !== "done");
+            sc.inv = Math.max(0, sc.inv - dt); if (sc.stun > 0) sc.stun -= dt; else { if (sc.to === null) { sc.to = pickNext(sc.at); sc.p = 0; } else if (want && sc.dir && want !== sc.dir && DIRS[want][0] === -DIRS[sc.dir][0] && DIRS[want][1] === -DIRS[sc.dir][1]) { const a = sc.at; sc.at = sc.to; sc.to = a; sc.p = 1 - sc.p; sc.dir = want; }
+                if (sc.to !== null) { sc.p += (dt * 150) / SP; if (sc.p >= 1) { sc.at = sc.to; sc.to = null; sc.p = 0; arrive(sc.at); } } }
+            for (const c of cars) { c.p += (dt * 75) / SP; if (c.p >= 1) { const nb = nbrs(c.to).filter((m) => m !== c.at); c.at = c.to; c.to = nb.length ? nb[(Math.random() * nb.length) | 0] : nbrs(c.at)[0]; c.p -= 1; } }
+            const [sx, sy] = where(sc); for (const c of cars) { const [cx, cy] = where(c); if (sc.inv <= 0 && Math.hypot(cx - sx, cy - sy) < 15) { sc.stun = 1.2; sc.inv = 2.6; beep(110, 0.3, "square", 0.05); msg = { s: TT("Bump! Watch the traffic", "בום! שימו לב לתנועה"), a: 1.2 }; } } }
+        function where(o) { const a = pos(o.at); if (o.to === null || o.to === undefined) return a; const b = pos(o.to); return [a[0] + (b[0] - a[0]) * o.p, a[1] + (b[1] - a[1]) * o.p]; }
+        function draw() { ctx.fillStyle = "#8d99ae"; ctx.fillRect(0, 0, W, H); if (!edges.size) city();
+            for (let i = 0; i < CI - 1; i++) for (let j = 0; j < CJ - 1; j++) { const [x, y] = pos(id(i, j)); ctx.fillStyle = (i * 3 + j * 5) % 4 ? "#bfc8d6" : "#a7c957"; Kit.rr(ctx, x + 10, y + 10, SP - 20, SP - 20, 6); ctx.fill(); }
+            ctx.strokeStyle = "#3d405b"; ctx.lineWidth = 18; ctx.lineCap = "round"; ctx.beginPath(); for (const e of edges) { const [a, b] = e.split("-").map(Number), p = pos(a), q = pos(b); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); } ctx.stroke(); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 8]); ctx.stroke(); ctx.setLineDash([]);
+            for (const o of orders) { const pulse = o.tl < 8 ? 2 + Math.sin(t * 12) * 2 : 0; if (o.st === "wait") { const [x, y] = pos(o.from); ctx.fillStyle = COL[o.c]; ctx.beginPath(); ctx.arc(x, y, 16 + pulse, 0, 7); ctx.fill(); Kit.text(ctx, FOOD[o.c], x, y + 1, 18); } else { const [x, y] = pos(o.to); ctx.strokeStyle = COL[o.c]; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 17 + pulse, 0, 7); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 13, 0, 7); ctx.fill(); Kit.text(ctx, "🏠", x, y + 1, 16); } }
+            if (target !== null) { const [x, y] = pos(target); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 22, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+            for (const c of cars) { const [x, y] = where(c), [a, b] = [pos(c.at), pos(c.to)], an = Math.atan2(b[1] - a[1], b[0] - a[0]); ctx.save(); ctx.translate(x, y); ctx.rotate(an); ctx.fillStyle = c.col; Kit.rr(ctx, -11, -7, 22, 14, 4); ctx.fill(); ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(2, -5, 5, 10); ctx.restore(); }
+            if (sc) { const [x, y] = where(sc); if (!(sc.inv > 0 && Math.floor(t * 12) % 2)) { ctx.fillStyle = "#ef233c"; ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.fill(); Kit.text(ctx, "🛵", x, y + 1, 16); } const carry = orders.filter((o) => o.st === "carry"); carry.forEach((o, k) => { ctx.fillStyle = COL[o.c]; ctx.beginPath(); ctx.arc(x - 10 + k * 10, y - 18, 5, 0, 7); ctx.fill(); }); }
+            for (const p of pops) { const [x, y] = pos(p.n); Kit.text(ctx, p.s, x, y - 26 - (1.2 - p.a) * 20, 16, "#fff", "center", undefined, 900); }
+            Kit.text(ctx, `⏱ ${Math.ceil(left)}`, 16, 26, 18, left < 10 ? "#ff6b6b" : "#fff", "left", undefined, 900); Kit.text(ctx, `${TT("Delivered", "נמסרו")}: ${delivered}`, W - 16, 26, 15, "#fff", "right", undefined, 800);
+            orders.forEach((o, k) => { const x = 110 + k * 70; ctx.fillStyle = COL[o.c]; Kit.rr(ctx, x, 12, 62, 26, 8); ctx.fill(); Kit.text(ctx, `${FOOD[o.c]} ${Math.ceil(o.tl)}`, x + 31, 26, 13, "#111", "center", undefined, 800); if (o.st === "carry") { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; Kit.rr(ctx, x, 12, 62, 26, 8); ctx.stroke(); } });
+            Kit.text(ctx, TT("Arrows/swipe to turn · or tap where to go", "חיצים/החלקה לפנייה · או הקישו לאן לנסוע"), W / 2, H - 14, 12, "#1d2433", "center", undefined, 700); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H - 38, 16, "#7a0000", "center", undefined, 900); }
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }, (a) => { want = a; target = null; });
+        let sx0 = 0, sy0 = 0; cv.addEventListener("pointerdown", (e) => { sx0 = e.clientX; sy0 = e.clientY; }); cv.addEventListener("pointerup", (e) => { if (state !== "play") return; const dx = e.clientX - sx0, dy = e.clientY - sy0; if (Math.hypot(dx, dy) > 30) { want = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "r" : "l") : dy > 0 ? "d" : "u"; target = null; return; } const p = Kit.point(cv, e); let best = null, bd = 1e9; for (let i = 0; i < CI; i++) for (let j = 0; j < CJ; j++) { const [x, y] = pos(id(i, j)), d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = id(i, j); } } target = best; want = null; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.dr = { get s() { return { state, score, delivered, left: Math.round(left) }; }, drive() { if (state !== "play") return; const from = sc.to ?? sc.at, carry = orders.filter((o) => o.st === "carry"), goals = carry.length ? carry.map((o) => o.to) : orders.filter((o) => o.st === "wait").map((o) => o.from); if (!goals.length) return; goals.sort((a, b) => bfs(from, a).length - bfs(from, b).length); target = goals[0]; want = null; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על משלוח מהיר</h2><p>תכנון מסלול שמבקר במקומות רבים בזמן הקצר ביותר הוא בעיה מפורסמת במתמטיקה ובמדעי המחשב, שנקראת 'בעיית הסוכן הנוסע'. חברות משלוחים משתמשות בתוכנות מחשב חכמות כדי לתכנן את המסלולים של הנהגים, אבל עם מעט עצירות, גם עין אנושית טובה מצליחה מאוד.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חיצים / WASD</td><td>פנייה בפינה הבאה</td></tr><tr><td>החלקה</td><td>פנייה (מגע)</td></tr><tr><td>הקשה על פינה</td><td>נסיעה לשם</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הטיימרים של ההזמנות מהבהבים כשהן כמעט קרות.</li><li>חלק מהרחובות ללא מוצא: הסתכלו לפני שפונים.</li><li>המכוניות נוסעות באקראי, אז תנו להן מקום בפינות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Delivery Rush</h3><p>Deliver the order with the least time left first.</p><p>Pick up orders on your way to a delivery.</p><p>Tapping a corner is the easiest way to steer on a phone.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/RoadHopper/roadhopper">קפצן הכביש</a><a href="/he/ParkingPro/parking">חנייה מקצועית</a><a href="/he/SnowPlow/snowplow">מפלסת שלג</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

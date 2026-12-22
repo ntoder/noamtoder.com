@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Slot Cars: a free one-button racing game. Hold to accelerate around a slot-car track, but brake for the bends or fly off. Race the computer over five laps.">
+    <title>Slot Cars · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/SlotCars/slotcars"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SlotCars/slotcars"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SlotCars/slotcars"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SlotCars/slotcars"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Slot <span>Cars</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Slot Cars</h2>
+                <p id="startText">Your red car runs in a slot, so you don't steer: you only control the speed. Hold Space (or press and hold the screen) to accelerate and let go to slow down. Each bend has a safe speed; go faster than that and your car flies off and loses time while it's put back. The speed bar turns yellow, then red, as you get close to the limit for the bend ahead. First to finish five laps wins.</p>
+                <button class="btn" id="startBtn">🏁 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Race over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Race again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Let go just before a bend, then hold again as you come out of it.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Slot Cars: hold to speed up, let go to slow down. Too fast in a bend and your car flies off the track! Race the computer over five laps.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "slotcarsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const LAPS = 5, VMAX = 520, ACC = 420, DRAG = 330, GRIP = 900, NP = 720;
+        let lanes = [], cars = [], state = "ready", t = 0, rt = 0, msg = null, hold = false, aiHold = null, score = 0, cd = 0;
+        function lane(off) { const raw = []; for (let i = 0; i < NP; i++) { const a = (i / NP) * Math.PI * 2 + 2.2; raw.push([W / 2 + 170 * Math.cos(a) + 34 * Math.cos(3 * a), 300 + 205 * Math.sin(a) - 40 * Math.sin(2 * a)]); }
+            const pts = raw.map((p, i) => { const q = raw[(i + 1) % NP], o = raw[(i - 1 + NP) % NP], dx = q[0] - o[0], dy = q[1] - o[1], l = Math.hypot(dx, dy); return [p[0] - (dy / l) * off, p[1] + (dx / l) * off]; });
+            const s = [0]; for (let i = 1; i <= NP; i++) s.push(s[i - 1] + Math.hypot(pts[i % NP][0] - pts[i - 1][0], pts[i % NP][1] - pts[i - 1][1]));
+            const k = pts.map((p, i) => { const a = pts[(i - 3 + NP) % NP], b = pts[(i + 3) % NP], a1 = Math.atan2(p[1] - a[1], p[0] - a[0]), a2 = Math.atan2(b[1] - p[1], b[0] - p[0]); let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return Math.abs(d) / (s[3] * 2 || 1); });
+            return { pts, s, len: s[NP], k }; }
+        function at(L, d) { d = ((d % L.len) + L.len) % L.len; let lo = 0, hi = NP; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L.s[m] <= d) lo = m; else hi = m; } const f = (d - L.s[lo]) / (L.s[lo + 1] - L.s[lo]), a = L.pts[lo], b = L.pts[(lo + 1) % NP]; return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), k: L.k[lo] }; }
+        const safe = (k) => Math.sqrt(GRIP / Math.max(k, 1e-4));
+        const ahead = (L, d, v) => { let m = 1e9; for (let x = 0; x < 30 + v * 0.35; x += 6) m = Math.min(m, safe(at(L, d + x).k)); return m; };
+        function start() { lanes = [lane(-16), lane(16)]; if (lanes[0].len > lanes[1].len) lanes.reverse(); cars = [{ L: 0, d: 0, v: 0, lap: 0, off: 0, col: "#e63946", fly: null, fin: 0 }, { L: 1, d: 0, v: 0, lap: 0, off: 0, col: "#3a86ff", fly: null, fin: 0, skill: 0.93 }]; rt = 0; cd = 3; score = 0; msg = null; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; const me = cars[0], won = me.fin && (!cars[1].fin || me.fin <= cars[1].fin); score = won ? Math.round(12000 / me.fin) + 200 : me.fin ? Math.round(12000 / me.fin) : me.lap * 20; Kit.stat("score", score); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST));
+            $("overText").innerHTML = `${won ? TT("You win! 🏆", "ניצחתם! 🏆") : TT("The computer wins", "המחשב ניצח")}<br>${TT("Your time", "הזמן שלכם")}: ${me.fin ? me.fin.toFixed(2) + "s" : "—"}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.tune(won ? [523, 659, 784, 1047] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => Kit.show("over"), 600); }
+        function step(c, press, dt) { if (c.fin) { c.v *= 0.96; return; } if (c.fly) { c.fly.t += dt; c.fly.x += c.fly.vx * dt; c.fly.y += c.fly.vy * dt; c.fly.vx *= 0.96; c.fly.vy *= 0.96; c.fly.r += dt * 9; if (c.fly.t > 1.3) { c.fly = null; c.v = 0; } return; }
+            c.v += (press ? ACC : -DRAG) * dt; c.v = Math.max(0, Math.min(VMAX, c.v)); const p = at(lanes[c.L], c.d); if (c.v > safe(p.k) * 1.04) { c.fly = { x: p.x, y: p.y, vx: Math.cos(p.ang) * c.v, vy: Math.sin(p.ang) * c.v, r: p.ang, t: 0 }; if (c === cars[0]) { beep(140, 0.3, "sawtooth", 0.05); msg = { s: TT("Off the track!", "יצאתם מהמסלול!"), a: 1.3 }; } return; }
+            const L = lanes[c.L]; c.d += c.v * dt; if (c.d >= L.len) { c.d -= L.len; c.lap++; if (c.lap >= LAPS) c.fin = rt; else if (c === cars[0]) beep(880, 0.06, "square", 0.04); } }
+        function update(dt) { if (state !== "play") return; if (cd > 0) { const b = Math.ceil(cd); cd -= dt; if (Math.ceil(cd) !== b) beep(cd <= 0 ? 990 : 520, 0.12, "square", 0.05); return; } rt += dt; if (msg) msg.a -= dt;
+            const me = cars[0], press = aiHold !== null ? aiHold : hold || Kit.keys.has("go"); step(me, press, dt);
+            const ai = cars[1]; step(ai, ai.v < ahead(lanes[1], ai.d, ai.v) * ai.skill * 0.98, dt);
+            if (me.fin && (ai.fin || rt > me.fin + 4)) end(); else if (ai.fin && rt > ai.fin + 25) end(); }
+        function draw() { ctx.fillStyle = "#2d3b2d"; ctx.fillRect(0, 0, W, H); if (!lanes.length) lanes = [lane(-16), lane(16)];
+            const mid = lane(0); ctx.lineJoin = "round"; ctx.strokeStyle = "#222"; ctx.lineWidth = 64; ctx.beginPath(); mid.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke();
+            lanes.forEach((L) => { ctx.strokeStyle = "#999"; ctx.lineWidth = 2; ctx.beginPath(); L.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke(); });
+            const sl = [at(lanes[0], 0), at(lanes[1], 0)]; const nx = -Math.sin(sl[0].ang), ny = Math.cos(sl[0].ang), mx = (sl[0].x + sl[1].x) / 2, my = (sl[0].y + sl[1].y) / 2; ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(mx - nx * 31, my - ny * 31); ctx.lineTo(mx + nx * 31, my + ny * 31); ctx.stroke(); ctx.setLineDash([]);
+            for (const c of cars) { let x, y, a; if (c.fly) { x = c.fly.x; y = c.fly.y; a = c.fly.r; } else { const p = at(lanes[c.L], c.d); x = p.x; y = p.y; a = p.ang; } ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = "rgba(0,0,0,.4)"; Kit.rr(ctx, -13, -6, 28, 15, 5); ctx.fill(); ctx.fillStyle = c.col; Kit.rr(ctx, -15, -8, 30, 16, 6); ctx.fill(); ctx.fillStyle = "#cde"; ctx.fillRect(-2, -5, 7, 10); ctx.restore(); }
+            const me = cars[0] || { lap: 0, v: 0 }, cpu = cars[1] || { lap: 0 }; Kit.text(ctx, `${TT("Lap", "הקפה")} ${Math.min(LAPS, me.lap + 1)}/${LAPS}`, 16, 28, 17, "#ff8a8a", "left", undefined, 900); Kit.text(ctx, `${TT("CPU", "מחשב")} ${Math.min(LAPS, cpu.lap + 1)}/${LAPS}`, W - 16, 28, 17, "#8ab8ff", "right", undefined, 900); Kit.text(ctx, `${rt.toFixed(1)}s`, W / 2, 28, 17, "#fff", "center", undefined, 800);
+            if (cars.length && !me.fly) { const p = at(lanes[0], me.d), sf = ahead(lanes[0], me.d, me.v), r = me.v / sf; ctx.fillStyle = "rgba(255,255,255,.15)"; Kit.rr(ctx, 40, H - 34, W - 80, 16, 8); ctx.fill(); ctx.fillStyle = r > 1 ? "#ff4d4d" : r > 0.85 ? "#ffd166" : "#7cff9a"; Kit.rr(ctx, 40, H - 34, Math.min(1, me.v / VMAX) * (W - 80), 16, 8); ctx.fill(); Kit.text(ctx, TT("speed", "מהירות"), W / 2, H - 46, 11, "#cdc"); }
+            if (state === "play" && cd > 0) Kit.text(ctx, String(Math.ceil(cd)), W / 2, 300, 70, "#ffd166", "center", undefined, 900);
+            else if (state === "play" && rt < 3) Kit.text(ctx, TT("Hold Space or press the screen to go", "החזיקו רווח או לחצו על המסך כדי לנסוע"), W / 2, 300, 14, "#fff");
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 330, 22, "#ffb0a0", "center", undefined, 900); }
+        Kit.onKeys({ Space: "go", ArrowUp: "go", KeyW: "go" });
+        cv.addEventListener("pointerdown", (e) => { hold = true; cv.setPointerCapture(e.pointerId); }); ["pointerup", "pointercancel"].forEach((k) => cv.addEventListener(k, () => (hold = false)));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.sc = { get s() { return { state, score, lap: cars[0] ? cars[0].lap : 0, cpu: cars[1] ? cars[1].lap : 0, t: +rt.toFixed(1) }; }, drive() { if (state !== "play" || !cars.length) { aiHold = null; return; } const me = cars[0]; aiHold = me.v < ahead(lanes[0], me.d, me.v) * 0.97; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Slot Cars</h2><p>Slot car racing began in the early 20th century and became a huge hobby in the 1960s. Each car has a guide pin that runs in a slot in the track and picks up electricity from metal strips beside it; the driver's hand controller simply changes the voltage. The skill is all in judging speed, just like in this game.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold Space / ↑</td><td>Accelerate</td></tr><tr><td>Hold the screen</td><td>Accelerate (touch)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Watch the speed bar: green is safe, red means trouble.</li><li>The tightest bends need the most braking.</li><li>A crash costs more time than slowing down a little.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Slot Cars</h3><p>Learn the track on the first lap: where are the tight bends?</p><p>Brake before the bend, not in it.</p><p>Accelerate hard on the straights.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/RetroRacer/retroracer">Retro Racer</a><a href="/MotorRacing/motorracing">Motor Racing</a><a href="/DragRace/dragrace">Drag Race</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

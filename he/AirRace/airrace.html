@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הטיסו מטוס פעלולים דרך מסלול של 25 טבעות זהב בשמיים. כל טבעת נותנת דחיפת מהירות; כל אחת שמפספסים מוסיפה שתי שניות.">
+    <title>מרוץ אוויר · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/AirRace/airrace"><link rel="alternate" hreflang="en" href="https://noamtoder.com/AirRace/airrace"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/AirRace/airrace"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/AirRace/airrace">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">מרוץ אוויר</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>מרוץ אוויר</h2>
+                <p id="startText">נווטו עם החיצים (או WASD), או לחצו והחזיקו בכל מקום על המסך והמטוס טס לכיוון האצבע. טוסו דרך טבעת הזהב: הטבעת הבאה היא הבהירה ביותר. כל טבעת שעוברים נותנת דחיפת מהירות קצרה, וכל אחת שמפספסים מוסיפה 2 שניות לזמן. הניקוד תלוי בזמן הכולל ובכמה טבעות פגעתם.</p>
+                <button class="btn" id="startBtn">✈️ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המסלול הושלם!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ טיסה נוספת</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">המטוס ממשיך לגלוש לרגע אחרי ששחררתם, אז התחילו ליישר מוקדם.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Air Race: fly a stunt plane through a course of rings in the sky. Every ring you miss adds two seconds.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "airraceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const RINGS = 25, GAPZ = 1300, FOC = 480, CAMB = 320, R = 95, XM = 340, YM = 210;
+        let state = "ready", t = 0, p = null, rings = [], ri = 0, rt = 0, pen = 0, ok = 0, msg = null, z = 0, sp = 1000, ptrs = new Map(), bot = null, clouds = [];
+        function start() { p = { x: 0, y: 0, vx: 0, vy: 0 }; rings = []; let x = 0, y = 0; for (let i = 0; i < RINGS; i++) { x = Math.max(-XM + 60, Math.min(XM - 60, x + (Math.random() - 0.5) * 380)); y = Math.max(-YM + 60, Math.min(YM - 60, y + (Math.random() - 0.5) * 260)); rings.push({ z: 2200 + i * GAPZ, x, y, res: 0 }); }
+            clouds = []; for (let i = 0; i < 40; i++) clouds.push({ z: Math.random() * RINGS * GAPZ, x: (Math.random() - 0.5) * 3000, y: -400 - Math.random() * 600, s: 60 + Math.random() * 120 }); ri = 0; rt = 0; pen = 0; ok = 0; z = 0; sp = 1000; msg = null; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; const tot = rt + pen, sc = Math.max(0, Math.round((60 - tot) * 50)) + ok * 20; Kit.stat("score", sc); Kit.save(sc); Kit.setBest(BEST, sc); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Rings", "טבעות")}: ${ok}/${RINGS}<br>${TT("Time", "זמן")}: ${rt.toFixed(2)}s + ${pen}s<br>${TT("Score", "ניקוד")}: ${sc}`; Kit.tune([523, 659, 784, 1047], 0.1, "triangle", 0.05); setTimeout(() => Kit.show("over"), 500); }
+        const input = () => { if (bot) return bot; let ax = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0), ay = (Kit.keys.has("d") ? 1 : 0) - (Kit.keys.has("u") ? 1 : 0); for (const q of ptrs.values()) { ax += Math.max(-1, Math.min(1, (q.x - W / 2) / 120)); ay += Math.max(-1, Math.min(1, (q.y - (H / 2 + 40)) / 120)); } return [Math.max(-1, Math.min(1, ax)), Math.max(-1, Math.min(1, ay))]; };
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; rt += dt; const [ax, ay] = input(); p.vx += ax * 1300 * dt; p.vy += ay * 1100 * dt; p.vx *= Math.exp(-dt * 2.6); p.vy *= Math.exp(-dt * 2.6); p.x = Math.max(-XM, Math.min(XM, p.x + p.vx * dt)); p.y = Math.max(-YM, Math.min(YM, p.y + p.vy * dt));
+            sp += (1000 - sp) * dt * 0.4; z += sp * dt; const r = rings[ri]; if (r && z >= r.z) { if (Math.hypot(p.x - r.x, p.y - r.y) < R) { r.res = 1; ok++; sp = Math.min(1400, sp + 160); beep(880 + (ok % 5) * 80, 0.06, "triangle", 0.04); } else { r.res = -1; pen += 2; msg = { s: TT("Missed ring +2s", "פספסתם טבעת ‎+2 שנ׳"), a: 1.1 }; beep(180, 0.25, "square", 0.04); } ri++; if (ri >= RINGS) end(); } }
+        const proj = (wx, wy, wz) => { const dz = wz - (z - CAMB), cx = p ? p.x * 0.85 : 0, cy = p ? p.y * 0.85 : 0, s = FOC / dz; return [W / 2 + (wx - cx) * s, H / 2 - 20 + (wy - cy) * s, s, dz]; };
+        function draw() { const roll = p ? Math.max(-0.5, Math.min(0.5, p.vx / 900)) : 0; ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-roll * 0.4); ctx.translate(-W / 2, -H / 2);
+            const g = ctx.createLinearGradient(0, -100, 0, H); g.addColorStop(0, "#1e6091"); g.addColorStop(0.55, "#9bd2f5"); g.addColorStop(0.56, "#7aa95c"); g.addColorStop(1, "#4f772d"); ctx.fillStyle = g; ctx.fillRect(-100, -100, W + 200, H + 200);
+            const hy = proj(0, 0, z + 1e6)[1]; ctx.fillStyle = "#9bd2f5"; ctx.fillRect(-100, -100, W + 200, hy + 100); ctx.fillStyle = "#6a994e"; ctx.fillRect(-100, hy, W + 200, H + 200 - hy);
+            ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = 2; for (let k = 0; k < 14; k++) { const wz = Math.floor(z / 400) * 400 + k * 400; const [, sy] = proj(0, 600, wz); if (sy > hy && sy < H + 100) { ctx.beginPath(); ctx.moveTo(-100, sy); ctx.lineTo(W + 100, sy); ctx.stroke(); } }
+            for (const c of clouds) { const [sx, sy, s, dz] = proj(c.x, c.y, c.z); if (dz < 60 || dz > 9000) continue; ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, dz / 2000)})`; ctx.beginPath(); ctx.ellipse(sx, sy, c.s * s * 1.6, c.s * s * 0.7, 0, 0, 7); ctx.fill(); }
+            for (let i = Math.min(RINGS - 1, ri + 6); i >= Math.max(0, ri - 1); i--) { const r = rings[i]; if (!r) continue; const [sx, sy, s, dz] = proj(r.x, r.y, r.z); if (dz < 20) continue; ctx.strokeStyle = r.res === 1 ? "#7cff9a" : r.res === -1 ? "#888" : i === ri ? "#ffd166" : "rgba(255,209,102,.6)"; ctx.lineWidth = Math.max(2, 18 * s); ctx.beginPath(); ctx.arc(sx, sy, R * s, 0, 7); ctx.stroke(); if (i === ri && dz > 400) { ctx.fillStyle = "rgba(255,209,102,.15)"; ctx.fill(); } }
+            ctx.restore();
+            if (p) { const [px, py] = proj(p.x, p.y, z); ctx.save(); ctx.translate(px, py); ctx.rotate(roll); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.moveTo(-70, 6); ctx.lineTo(70, 6); ctx.lineTo(60, -2); ctx.lineTo(-60, -2); ctx.fill(); ctx.fillStyle = "#c1121f"; Kit.rr(ctx, -12, -18, 24, 40, 10); ctx.fill(); ctx.fillStyle = "#a8dadc"; ctx.beginPath(); ctx.arc(0, -8, 8, 0, 7); ctx.fill(); ctx.fillStyle = "#e63946"; ctx.fillRect(-26, 20, 52, 6); ctx.fillRect(-3, 10, 6, 22); ctx.restore(); }
+            Kit.text(ctx, `${(rt + pen).toFixed(1)}s`, W / 2, 30, 24, "#fff", "center", undefined, 900); Kit.text(ctx, `${TT("Ring", "טבעת")} ${Math.min(RINGS, ri + 1)}/${RINGS}`, 14, 28, 15, "#fff", "left", undefined, 800); Kit.text(ctx, `${ok} ✓`, W - 14, 28, 15, "#7cff9a", "right", undefined, 800);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 66, 20, "#ffd0c0", "center", undefined, 900); if (state === "play" && rt < 4) Kit.text(ctx, TT("Arrow keys, or hold and drag to steer", "חיצים, או החזיקו וגררו כדי לנווט"), W / 2, H - 20, 13, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" });
+        cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.ar = { get s() { return { state, ri, ok, pen, rt: +rt.toFixed(1) }; }, drive() { if (state !== "play") { bot = null; return; } const r = rings[ri]; if (!r) return; const tt = Math.max(0.15, (r.z - z) / sp), ex = r.x - (p.x + p.vx * 0.38), ey = r.y - (p.y + p.vy * 0.38); bot = [Math.max(-1, Math.min(1, ex / 60 / Math.min(1, tt))), Math.max(-1, Math.min(1, ey / 60 / Math.min(1, tt)))]; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על מרוץ אוויר</h2><p>מרוצי אוויר התחילו ב-1909, רק שש שנים אחרי הטיסה הממונעת הראשונה, ומרוצי עמודים היו פופולריים מאוד בשנות ה-20 וה-30. במרוצי אוויר מודרניים טייסים עוברים דרך 'שערי אוויר' מתנפחים ביותר מ-300 קמ״ש, וחייבים לטוס דרכם בצורה מאוזנת, אחרת מקבלים עונש.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חיצים / WASD</td><td>היגוי</td></tr><tr><td>החזקה וגרירה</td><td>היגוי (מגע)</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הסתכלו איפה הטבעת הבאה, לא זו שאתם עוברים.</li><li>תנועות קטנות וחלקות הכי טובות.</li><li>פגיעה בכל טבעת שומרת על דחיפת המהירות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Air Race</h3><p>Line up early with each ring.</p><p>Let go before you reach the ring position: the plane keeps drifting.</p><p>A miss costs more than a slightly wider line.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PaperPlane/paperplane">מטוס נייר</a><a href="/he/Glider/glider">דאון</a><a href="/he/BounceRings/bouncerings">טבעות קפיצה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

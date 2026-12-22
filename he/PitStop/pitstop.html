@@ -1,0 +1,126 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="היו כל צוות הפיט: החליפו ארבעה צמיגים, מלאו את המיכל עד הקו הירוק ושלחו את המכונית חזרה למסלול. חמש עצירות, מדודות למאית שנייה.">
+    <title>עצירת פיט · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/PitStop/pitstop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PitStop/pitstop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PitStop/pitstop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PitStop/pitstop">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">עצירת פיט</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>עצירת פיט</h2>
+                <p id="startText">כשהמכונית עוצרת בתא, השעון מתחיל. כל גלגל צריך ארבע הקשות לפי הסדר: לשחרר את האום, להסיר את הצמיג הישן, להרכיב חדש ולהדק אותו. במקביל, החזיקו את כפתור הדלק ושחררו כשהמד בתוך הפס הירוק. יותר מדי נשפך ועולה 1.5 שניות. כשהכול מוכן, לחצו סע. לחיצה על סע מוקדם מדי היא שחרור לא בטוח ועולה 3 שניות. עצירות מהירות יותר מקבלות יותר נקודות.</p>
+                <button class="btn" id="startBtn">🔧 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>העונה הסתיימה</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">השתמשו בשתי אצבעות: אחת מחזיקה דלק והשנייה מקישה על הגלגלים.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pit Stop: change all four tyres and fill the fuel tank as fast as you can, then release the car. Five stops; every tenth of a second counts.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pitstopBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const STOPS = 5, CX = W / 2, CY = 250, WH = [[-1, -1], [1, -1], [-1, 1], [1, 1]], FUEL = { x: 24, y: 420, w: 130, h: 62 }, GO = { x: W - 154, y: 420, w: 130, h: 62 };
+        let state = "ready", t = 0, stop = 0, phase = "in", carY = -200, tm = 0, pen = 0, wheels = [], cool = [], fuel = 0, target = 0, fuelDone = false, score = 0, times = [], msg = null, fuelHeld = false, botFuel = false, fx = [];
+        function newStop() { phase = "in"; carY = -220; tm = 0; pen = 0; wheels = [0, 0, 0, 0]; cool = [0, 0, 0, 0]; fuel = 0; target = 0.45 + Math.random() * 0.4; fuelDone = false; msg = null; }
+        function start() { stop = 0; score = 0; times = []; newStop(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const allDone = () => wheels.every((w) => w === 4) && fuelDone;
+        function tapWheel(i) { if (phase !== "work" || wheels[i] >= 4 || cool[i] > 0) return; wheels[i]++; cool[i] = 0.13; beep([900, 500, 300, 1200][wheels[i] - 1], 0.05, "square", 0.04); fx.push({ x: CX + WH[i][0] * 78, y: CY + WH[i][1] * 92, a: 0.3 }); }
+        function release() { if (phase !== "work") return; if (!allDone()) { pen += 3; msg = { s: TT("Unsafe release! +3s", "שחרור לא בטוח! ‎+3 שנ׳"), a: 1.5, c: "#ff8a8a" }; beep(120, 0.4, "sawtooth", 0.05); return; }
+            phase = "out"; const total = tm + pen, pts = Math.max(50, Math.round(1500 - total * 150)); times.push(total); score += pts; Kit.stat("score", score); msg = { s: `${total.toFixed(2)}s · +${pts}`, a: 2.2, c: "#7cff9a" }; Kit.tune([660, 880, 1320], 0.07, "square", 0.04); }
+        function end() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); const best = Math.min(...times); $("overText").innerHTML = `${TT("Fastest stop", "העצירה המהירה ביותר")}: ${best.toFixed(2)}s<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 500); }
+        function update(dt) { fx.forEach((f) => (f.a -= dt)); fx = fx.filter((f) => f.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; cool = cool.map((c) => Math.max(0, c - dt));
+            if (phase === "in") { carY += (CY - carY) * Math.min(1, dt * 6) + dt * 40; if (carY >= CY - 1) { carY = CY; phase = "work"; beep(300, 0.1, "square", 0.04); } return; }
+            if (phase === "out") { carY += dt * 900; if (carY > H + 260) { stop++; if (stop >= STOPS) return end(); newStop(); } return; }
+            tm += dt; const hold = fuelHeld || botFuel || Kit.keys.has("fuel");
+            if (!fuelDone && hold) { fuel += dt * 0.32; if (fuel > target + 0.06) { fuel = target + 0.06; fuelDone = true; pen += 1.5; msg = { s: TT("Fuel spilled! +1.5s", "דלק נשפך! ‎+1.5 שנ׳"), a: 1.4, c: "#ffb36b" }; beep(150, 0.3, "sawtooth", 0.04); } }
+            if (!fuelDone && !hold && fuel >= target - 0.04 && fuel > 0) { fuelDone = true; beep(1000, 0.06, "triangle", 0.04); } }
+        function btn(b, label, on, col) { ctx.fillStyle = on ? col : "rgba(255,255,255,.12)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); Kit.text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 1, 18, "#fff", "center", undefined, 900); }
+        function draw() { ctx.fillStyle = "#3a3f47"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#30353c"; for (let i = 0; i < 6; i++) ctx.fillRect(i * 90 + ((t * 0) % 90), 0, 45, H); ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4; ctx.strokeRect(CX - 120, CY - 150, 240, 300);
+            const y = carY; ctx.fillStyle = "#c1121f"; Kit.rr(ctx, CX - 44, y - 140, 88, 280, 30); ctx.fill(); ctx.fillStyle = "#780000"; Kit.rr(ctx, CX - 70, y - 150, 140, 22, 6); ctx.fill(); Kit.rr(ctx, CX - 62, y + 120, 124, 26, 6); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.ellipse(CX, y - 10, 20, 30, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; Kit.text(ctx, "7", CX, y + 60, 26, "#fff", "center", undefined, 900);
+            WH.forEach(([sx, sy], i) => { const wx = CX + sx * 78, wy = y + sy * 92, st = state === "play" ? wheels[i] : 0, gone = st === 2; if (!gone) { ctx.fillStyle = st >= 3 ? "#1b1b1b" : "#333"; Kit.rr(ctx, wx - 22, wy - 34, 44, 68, 10); ctx.fill(); ctx.fillStyle = st >= 3 ? "#ffd166" : "#888"; ctx.fillRect(wx - 22, wy - 4, 44, 8); }
+                else { ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.setLineDash([5, 5]); ctx.lineWidth = 2; Kit.rr(ctx, wx - 22, wy - 34, 44, 68, 10); ctx.stroke(); ctx.setLineDash([]); }
+                if (state === "play" && phase === "work") { const lab = [TT("Loosen", "שחרור"), TT("Remove", "הסרה"), TT("New tyre", "צמיג חדש"), TT("Tighten", "הידוק"), "✓"][st]; ctx.fillStyle = st === 4 ? "rgba(60,200,100,.9)" : "rgba(0,0,0,.6)"; Kit.rr(ctx, wx - 44 + sx * 52, wy - 14, 88, 28, 8); ctx.fill(); Kit.text(ctx, `${i + 1} ${lab}`, wx + sx * 52, wy + 1, 12, "#fff", "center", undefined, 800); } });
+            for (const f of fx) { ctx.strokeStyle = `rgba(255,230,140,${f.a * 3})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, 40 - f.a * 60, 0, 7); ctx.stroke(); }
+            const fy = FUEL.y - 26, fw = FUEL.w; ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(FUEL.x, fy, fw, 14); ctx.fillStyle = "rgba(60,220,110,.55)"; ctx.fillRect(FUEL.x + fw * (target - 0.04), fy - 4, fw * 0.1, 22); ctx.fillStyle = fuelDone ? "#7cff9a" : "#ffb703"; ctx.fillRect(FUEL.x, fy + 3, fw * fuel, 8); Kit.text(ctx, TT("FUEL", "דלק"), FUEL.x + fw / 2, fy - 14, 12, "#ddd");
+            btn(FUEL, fuelDone ? "⛽ ✓" : TT("⛽ HOLD", "⛽ החזיקו"), fuelHeld || botFuel || Kit.keys.has("fuel"), "#e09f00"); btn(GO, TT("GO!", "סע!"), allDone() && phase === "work", "#2f9e5a");
+            Kit.text(ctx, `${TT("Stop", "עצירה")} ${Math.min(STOPS, stop + 1)}/${STOPS}`, 16, 26, 16, "#fff", "left", undefined, 800); Kit.text(ctx, `${(tm + pen).toFixed(2)}s`, W - 16, 26, 20, pen ? "#ffb0a0" : "#fff", "right", undefined, 900);
+            Kit.text(ctx, TT("Tap wheels (or 1–4) · hold F for fuel · Space/Enter = GO", "הקישו על גלגלים (או 1–4) · החזיקו F לדלק · רווח/Enter = סע"), W / 2, H - 20, 12, "#ccd");
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 70, 20, msg.c, "center", undefined, 900); }
+        const inB = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h, fuelPtrs = new Set();
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (inB(p, FUEL)) { fuelPtrs.add(e.pointerId); fuelHeld = true; return; } if (inB(p, GO)) return release(); WH.forEach(([sx, sy], i) => { if (Math.abs(p.x - (CX + sx * 78 + sx * 26)) < 62 && Math.abs(p.y - (carY + sy * 92)) < 50) tapWheel(i); }); });
+        ["pointerup", "pointercancel"].forEach((k) => cv.addEventListener(k, (e) => { fuelPtrs.delete(e.pointerId); fuelHeld = fuelPtrs.size > 0; }));
+        Kit.onKeys({ KeyF: "fuel", ShiftLeft: "fuel" }); addEventListener("keydown", (e) => { if (state !== "play" || e.repeat) return; const d = "1234".indexOf(e.key); if (d >= 0) tapWheel(d); if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); release(); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.ps = { get s() { return { state, score, stop, phase, tm: +tm.toFixed(2), pen }; }, step() { if (state !== "play" || phase !== "work") { botFuel = false; return; } botFuel = !fuelDone && fuel < target - 0.01; const i = wheels.findIndex((w, k) => w < 4 && cool[k] === 0); if (i >= 0) tapWheel(i); if (allDone()) release(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על עצירת פיט</h2><p>במרוצי המכוניות ברמה הגבוהה ביותר, צוות פיט של כעשרים אנשים יכול להחליף את ארבעת הצמיגים בכשתי שניות. לכל אדם יש תפקיד אחד, מהפעלת אקדח הגלגלים ועד החזקת המגבהים, והצוותים מתרגלים את העצירות מאות פעמים. תדלוק במהלך מרוצים נאסר בפורמולה 1 ב-2010, בין השאר מטעמי בטיחות.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על גלגל / 1–4</td><td>העבודה הבאה בגלגל</td></tr><tr><td>החזקת ⛽ / F</td><td>מילוי דלק</td></tr><tr><td>סע / רווח</td><td>שחרור המכונית</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>התחילו בדלק: הוא לוקח הכי הרבה זמן.</li><li>שחררו את הדלק בתוך הפס הירוק, לא מעליו.</li><li>לחצו סע רק כשכל התוויות מראות ✓.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Pit Stop</h3><p>On a computer, hold F with one hand and press 1, 2, 3, 4 with the other.</p><p>Each wheel has a tiny cooldown between taps, so alternate between wheels.</p><p>Penalties hurt more than a slightly slower stop.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/ReactionTest/reaction">מבחן תגובה</a><a href="/he/SlotCars/slotcars">מכוניות מסילה</a><a href="/he/RetroRacer/retroracer">מרוץ רטרו</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

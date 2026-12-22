@@ -1,0 +1,126 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="מרוץ הנייר והעיפרון הקלאסי על דף משבצות. שומרים על המהירות מהתור הקודם ומשנים אותה במשבצת אחת בלבד. בולמים מאוחר מדי ומתרסקים!">
+    <title>מרוץ וקטורים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/VectorRace/vectorrace"><link rel="alternate" hreflang="en" href="https://noamtoder.com/VectorRace/vectorrace"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/VectorRace/vectorrace"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/VectorRace/vectorrace">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">מרוץ וקטורים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>מרוץ וקטורים</h2>
+                <p id="startText">המכונית זזה על נקודות של רשת. בכל תור היא חוזרת על התנועה הקודמת שלה, ואפשר לשנות אותה במשבצת אחת לכל כיוון (או לא לשנות בכלל): תשע הנקודות שאפשר להגיע אליהן מוצגות בירוק. נקודות אדומות אומרות שתצאו מהמסלול, וזה מאבד את כל המהירות. נוסעים נגד כיוון השעון, קודם למעלה, סיבוב שלם עד הקו המקווקו. מי שמסיים בפחות תורות מנצח.</p>
+                <button class="btn" id="startBtn">📐 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המרוץ הסתיים</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ מסלול חדש</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">לוקח לבלום אותו מספר תורות שלקח להאיץ, אז התחילו לבלום מוקדם.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Vector Race: the classic paper-and-pencil race. Each turn you keep your speed from last turn and may change it by one square in any direction. Don't leave the track!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "vectorraceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const G = 28, CS = 16, OX = (W - G * CS) / 2, OY = 64, CX = G / 2, CY = G / 2;
+        let ph = [], state = "ready", t = 0, cars = [], turn = 0, msg = null, score = 0, busy = false;
+        const rout = (a) => 12.4 + 0.9 * Math.sin(2 * a + ph[0]) + 0.6 * Math.sin(3 * a + ph[1]), rin = (a) => rout(a) - 5.2 - 0.9 * Math.sin(2 * a + ph[2]);
+        const inside = (x, y) => { const a = Math.atan2(y - CY, x - CX), r = Math.hypot(x - CX, y - CY); return r > rin(a) && r < rout(a) && x >= 0 && y >= 0 && x <= G && y <= G; };
+        const segOk = (x1, y1, x2, y2) => { const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) * 5)); for (let i = 1; i <= n; i++) if (!inside(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n)) return false; return true; };
+        const dAng = (x1, y1, x2, y2) => { let d = Math.atan2(y2 - CY, x2 - CX) - Math.atan2(y1 - CY, x1 - CX); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return -d; };
+        const opts = (c) => { const o = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const vx = c.vx + dx, vy = c.vy + dy, x = c.x + vx, y = c.y + vy; o.push({ dx, dy, vx, vy, x, y, ok: segOk(c.x, c.y, x, y) }); } return o; };
+        function plan(c, depth) { let best = null, bv = -1e9; const rec = (s, d, first) => { if (s.prog >= 2 * Math.PI) return 200 + d * 20 + s.prog; if (d === 0) return s.prog - Math.hypot(s.vx, s.vy) * 0.02; let m = -1e9; for (const o of opts(s)) if (o.ok) m = Math.max(m, rec({ x: o.x, y: o.y, vx: o.vx, vy: o.vy, prog: s.prog + dAng(s.x, s.y, o.x, o.y) }, d - 1)); return m === -1e9 ? s.prog - 50 : m; };
+            for (const o of opts(c)) { if (!o.ok) continue; const v = rec({ x: o.x, y: o.y, vx: o.vx, vy: o.vy, prog: c.prog + dAng(c.x, c.y, o.x, o.y) }, depth - 1) + Math.random() * 0.01; if (v > bv) { bv = v; best = o; } } return best || opts(c)[4]; }
+        function newTrack() { for (let k = 0; ; k++) { ph = [Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3]; let ok = true; for (let a = 0; a < 6.3; a += 0.05) if (rout(a) > 13.8 || rin(a) < 4.5 || rout(a) - rin(a) < 4.2) ok = false; if (ok || k > 500) return; } }
+        function start() { newTrack(); const xs = []; for (let x = Math.ceil(CX + rin(0)); x < CX + rout(0); x++) if (inside(x, CY)) xs.push(x); cars = [{ x: xs[0], y: CY, vx: 0, vy: 0, prog: 0, trail: [[xs[0], CY]], col: "#ff4d6d", fin: 0 }, { x: xs[xs.length - 1], y: CY, vx: 0, vy: 0, prog: 0, trail: [[xs[xs.length - 1], CY]], col: "#4cc9f0", fin: 0 }];
+            turn = 0; msg = null; busy = false; score = 0; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function move(c, o) { if (o.ok) { c.prog += dAng(c.x, c.y, o.x, o.y); c.x = o.x; c.y = o.y; c.vx = o.vx; c.vy = o.vy; } else { c.vx = 0; c.vy = 0; if (c === cars[0]) { msg = { s: TT("Crash! Speed lost", "התרסקות! המהירות אבדה"), a: 1.4 }; beep(140, 0.3, "sawtooth", 0.05); } } c.trail.push([c.x, c.y]); if (c.prog >= 2 * Math.PI && !c.fin) c.fin = turn; }
+        function play(o) { if (state !== "play" || busy) return; turn++; move(cars[0], o); beep(o.ok ? 600 : 200, 0.04, "square", 0.03); busy = true;
+            setTimeout(() => { if (state !== "play") return; if (!cars[1].fin) move(cars[1], plan(cars[1], 3)); busy = false; if (cars[0].fin || cars[1].fin) finish(); }, 220); }
+        function finish() { const me = cars[0], ai = cars[1]; state = "over"; const won = me.fin && (!ai.fin || me.fin <= ai.fin); score = me.fin ? Math.max(100, 1200 - me.fin * 25) + (won ? 300 : 0) : Math.round(me.prog * 20);
+            Kit.stat("score", score); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); Kit.tune(won ? [523, 659, 784, 1047] : [392, 330, 262], 0.1, "triangle", 0.05);
+            $("overText").innerHTML = `${won ? (me.fin === ai.fin ? TT("Dead heat! You share the win", "תיקו! חולקים את הניצחון") : TT("You win! 🏆", "ניצחתם! 🏆")) : TT("The computer wins", "המחשב ניצח")}<br>${TT("Your turns", "התורות שלכם")}: ${me.fin || "—"} · ${TT("Computer", "מחשב")}: ${ai.fin || "—"}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 700); }
+        const P = (x, y) => [OX + x * CS, OY + y * CS];
+        function draw() { ctx.fillStyle = "#2f6b3a"; ctx.fillRect(0, 0, W, H); if (!ph.length) newTrack();
+            ctx.fillStyle = "#d9d4c7"; ctx.beginPath(); for (let a = 0; a <= 6.3; a += 0.04) { const [x, y] = P(CX + Math.cos(a) * rout(a), CY + Math.sin(a) * rout(a)); a ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } for (let a = 6.3; a >= 0; a -= 0.04) { const [x, y] = P(CX + Math.cos(a) * rin(a), CY + Math.sin(a) * rin(a)); ctx.lineTo(x, y); } ctx.fill("evenodd");
+            ctx.fillStyle = "rgba(0,0,0,.18)"; for (let y = 0; y <= G; y++) for (let x = 0; x <= G; x++) { const [px, py] = P(x, y); ctx.fillRect(px - 1, py - 1, 2, 2); }
+            const [f1x, f1y] = P(CX + rin(0), CY), [f2x] = P(CX + rout(0), CY); ctx.strokeStyle = "#222"; ctx.lineWidth = 4; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(f1x, f1y); ctx.lineTo(f2x, f1y); ctx.stroke(); ctx.setLineDash([]);
+            for (const c of cars) { ctx.strokeStyle = c.col; ctx.lineWidth = 2.5; ctx.beginPath(); c.trail.forEach(([x, y], i) => { const [px, py] = P(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke(); c.trail.forEach(([x, y]) => { const [px, py] = P(x, y); ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(px, py, 2.5, 0, 7); ctx.fill(); }); const [px, py] = P(c.x, c.y); ctx.beginPath(); ctx.arc(px, py, 7, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); }
+            if (state === "play" && !busy && cars.length) { const me = cars[0], [gx, gy] = P(me.x + me.vx, me.y + me.vy); ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1; ctx.strokeRect(gx - CS - 4, gy - CS - 4, CS * 2 + 8, CS * 2 + 8); for (const o of opts(me)) { const [px, py] = P(o.x, o.y); ctx.beginPath(); ctx.arc(px, py, 6, 0, 7); ctx.fillStyle = o.ok ? "rgba(60,220,110,.9)" : "rgba(230,60,60,.8)"; ctx.fill(); } }
+            const me = cars[0]; Kit.text(ctx, `${TT("Turn", "תור")} ${turn}`, 16, 26, 16, "#fff", "left", undefined, 800); if (me) { Kit.text(ctx, `${TT("Speed", "מהירות")} ${Math.hypot(me.vx, me.vy).toFixed(1)}`, W - 16, 26, 16, "#fff", "right", undefined, 800); const pr = Math.min(1, me.prog / (2 * Math.PI)), pa = Math.min(1, cars[1].prog / (2 * Math.PI)); ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(16, 38, W - 32, 8); ctx.fillStyle = "#ff4d6d"; ctx.fillRect(16, 38, (W - 32) * Math.max(0, pr), 4); ctx.fillStyle = "#4cc9f0"; ctx.fillRect(16, 42, (W - 32) * Math.max(0, pa), 4); }
+            Kit.text(ctx, TT("Tap a green dot · go anticlockwise (upwards first)", "הקישו על נקודה ירוקה · נוסעים נגד כיוון השעון (קודם למעלה)"), W / 2, H - 16, 12, "#e8f5e9");
+            if (msg && msg.a > 0) { msg.a -= 1 / 60; Kit.text(ctx, msg.s, W / 2, OY + G * CS / 2, 20, "#ffd0c0", "center", undefined, 900); } }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || busy) return; const p = Kit.point(cv, e); let best = null, bd = CS * 0.8; for (const o of opts(cars[0])) { const [px, py] = P(o.x, o.y), d = Math.hypot(px - p.x, py - p.y); if (d < bd) { bd = d; best = o; } } if (best) play(best); });
+        const KEYS = { KeyQ: [-1, -1], KeyW: [0, -1], KeyE: [1, -1], KeyA: [-1, 0], KeyS: [0, 0], KeyD: [1, 0], KeyZ: [-1, 1], KeyX: [0, 1], KeyC: [1, 1], Numpad7: [-1, -1], Numpad8: [0, -1], Numpad9: [1, -1], Numpad4: [-1, 0], Numpad5: [0, 0], Numpad6: [1, 0], Numpad1: [-1, 1], Numpad2: [0, 1], Numpad3: [1, 1] };
+        addEventListener("keydown", (e) => { const k = KEYS[e.code]; if (!k || state !== "play") return; e.preventDefault(); play(opts(cars[0]).find((o) => o.dx === k[0] && o.dy === k[1])); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.vr = { get s() { return { state, score, turn, busy, p: cars.map((c) => [+c.prog.toFixed(2), c.x, c.y, c.vx, c.vy]) }; }, auto() { if (state === "play" && !busy) play(plan(cars[0], 4)); }, set(x, y, p) { Object.assign(cars[0], { x, y, vx: 0, vy: 0, prog: p }); const o = plan(cars[0], 4); return [o.x, o.y]; }, dbg() { return opts(cars[0]).map((o) => [o.x, o.y, o.ok, +(cars[0].prog + dAng(cars[0].x, cars[0].y, o.x, o.y)).toFixed(3)]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על מרוץ וקטורים</h2><p>המשחק הזה שוחק על דף משבצות בבתי ספר במשך עשרות שנים בשמות שונים. זה שיעור נחמד בפיזיקה: המיקום משתנה לפי המהירות, והמהירות יכולה להשתנות רק מעט בכל תור, בדיוק כמו שהתאוצה של מכונית אמיתית מוגבלת.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על נקודה ירוקה</td><td>תזוזה לשם</td></tr><tr><td>Q W E / A S D / Z X C</td><td>בחירת נקודה (S = שמירת מהירות)</td></tr><tr><td>מקשי מספרים 1–9</td><td>בחירת נקודה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>כנסו לעיקולים בקו רחב וחתכו פנימה.</li><li>המהירות היא אורך הקו האחרון: שימו לב אליה לפני פניות.</li><li>התרסקות עולה את כל המהירות שצברתם.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Vector Race</h3><p>Build speed on the straights, a square at a time.</p><p>Count how many turns you need to stop before each bend.</p><p>The red dots show which moves would crash, so check before you tap.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/RetroRacer/retroracer">מרוץ רטרו</a><a href="/he/SlotCars/slotcars">מכוניות מסילה</a><a href="/he/DotsBoxes/dotsboxes">נקודות וריבועים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="מרוץ כביש תלת-ממדי בסגנון ישן. התפתלו בין עיקולים וגבעות בשקיעה, עקפו מכוניות, והגיעו לכל נקודת ביקורת לפני שהשעון מגיע לאפס.">
+    <title>מרוץ רטרו · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/RetroRacer/retroracer"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RetroRacer/retroracer"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RetroRacer/retroracer"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RetroRacer/retroracer">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">מרוץ רטרו</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>מרוץ רטרו</h2>
+                <p id="startText">המכונית מאיצה לבד. נווטו עם ← ו-→ (או החזיקו בצד ימין או שמאל של המסך) ולחצו ↓ כדי לבלום. עיקולים דוחפים אתכם החוצה, אז נווטו לתוכם. נסיעה על הדשא מאטה, והתנגשות במכונית אחרת עולה בהרבה מהירות. מתחילים עם 30 שניות; כל קו ביקורת צהוב מוסיף עוד 20. סעו כמה שיותר רחוק לפני שהזמן נגמר.</p>
+                <button class="btn" id="startBtn">🏎️ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>נגמר הזמן!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ מרוץ נוסף</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">עקפו בצד הפנימי של העיקולים, שם מאבדים פחות מהירות.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Retro Racer: an old-school 3D road racer. Steer through curves and hills, overtake traffic and reach each checkpoint before the clock runs out.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "retroracerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const SEG = 200, ROADW = 2000, CAMH = 1000, CAMD = 0.84, DRAWN = 160, MAXV = SEG * 55, PZ = CAMH * CAMD, CP = 1000;
+        let segs = [], N = 0, pos = 0, px = 0, v = 0, time = 0, dist = 0, cars = [], state = "ready", t = 0, nextCp = CP, flash = null, score = 0, hit = 0;
+        const ease = (a, b, p) => a + (b - a) * (-Math.cos(p * Math.PI) / 2 + 0.5);
+        function track() { segs = []; let y = 0; const add = (len, curve, hill) => { const y0 = y; for (let i = 0; i < len; i++) { const p = i / len, cur = i < len / 4 ? ease(0, curve, i / (len / 4)) : i > (len * 3) / 4 ? ease(curve, 0, (i - (len * 3) / 4) / (len / 4)) : curve, ny = ease(y0, y0 + hill, p); segs.push({ i: segs.length, curve: cur, y1: y, y2: ny }); y = ny; } };
+            add(60, 0, 0); for (let k = 0; k < 24; k++) { const c = [0, 2, -2, 3, -3, 4, -4, 1.5, -1.5][(Math.random() * 9) | 0]; add(50 + ((Math.random() * 80) | 0), c, (Math.random() - 0.5) * 4000); } add(80, 0, -y); N = segs.length; }
+        function start() { track(); pos = 0; px = 0; v = 0; time = 30; dist = 0; nextCp = CP; score = 0; hit = 0; flash = null; cars = []; for (let k = 0; k < 40; k++) cars.push({ z: 3000 + k * (N * SEG / 42), x: (Math.random() * 1.6 - 0.8), v: MAXV * (0.3 + Math.random() * 0.3), col: ["#e63946", "#ffb703", "#219ebc", "#8ecae6", "#fb8500", "#adb5bd"][k % 6] }); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; beep(160, 0.5, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Time's up!", "נגמר הזמן!")}<br>${TT("Distance", "מרחק")}: ${(dist / 1000).toFixed(1)} km<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 700); }
+        const ptr = new Map(); let ai = null;
+        const steer = () => (ai !== null ? ai : (Kit.keys.has("r") || [...ptr.values()].some((p) => p.x > W / 2) ? 1 : 0) - (Kit.keys.has("l") || [...ptr.values()].some((p) => p.x < W / 2) ? 1 : 0));
+        const segAt = (z) => segs[Math.floor(z / SEG) % N];
+        function update(dt) { if (state !== "play") return; const sg = segAt(pos + PZ), sp = v / MAXV;
+            const brake = Kit.keys.has("d"); v += (brake ? -MAXV * 1.2 : MAXV * 0.35) * dt; px += steer() * dt * 2.2 * Math.min(1, sp * 1.6) - sp * sg.curve * dt * 0.55 * sp * 2.2;
+            if (Math.abs(px) > 1) { v -= MAXV * 0.9 * dt * (v > MAXV / 4 ? 1 : 0); } px = Math.max(-2, Math.min(2, px)); v = Math.max(0, Math.min(MAXV, v));
+            pos = (pos + v * dt) % (N * SEG); dist += v * dt / 20; hit = Math.max(0, hit - dt);
+            for (const c of cars) { c.z = (c.z + c.v * dt) % (N * SEG); let dz = c.z - (pos + PZ); if (dz < -N * SEG / 2) dz += N * SEG; if (dz > -60 && dz < 120 && Math.abs(c.x - px) < 0.34 && v > c.v) { v = c.v * 0.6; hit = 0.5; beep(120, 0.15, "square", 0.05); c.z = (c.z + 150) % (N * SEG); } }
+            time -= dt; score = Math.floor(dist / 100); Kit.stat("score", score);
+            if (dist >= (nextCp * SEG) / 20) { nextCp += CP; time += 20; flash = { s: TT("CHECKPOINT +20s", "נקודת ביקורת ‎+20 שנ׳"), a: 2 }; Kit.tune([660, 880, 1100], 0.07, "square", 0.04); }
+            if (flash) flash.a -= dt; if (time <= 0) { time = 0; end(); } }
+        function project(p, cx, cy, cz, wz, wy) { const tz = wz - cz, sc = CAMD / tz; return { x: W / 2 + (sc * -cx * W) / 2, y: H / 2 - (sc * (wy - cy) * H) / 2, w: (sc * ROADW * W) / 2, sc, tz }; }
+        function quad(c, x1, y1, w1, x2, y2, w2) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x1 - w1, y1); ctx.lineTo(x2 - w2, y2); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x1 + w1, y1); ctx.fill(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H / 2); g.addColorStop(0, "#3a1c71"); g.addColorStop(0.6, "#d76d77"); g.addColorStop(1, "#ffaf7b"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            if (!segs.length) track(); const base = segAt(pos), pct = (pos % SEG) / SEG, ps = segAt(pos + PZ), ppct = ((pos + PZ) % SEG) / SEG, py = ps.y1 + (ps.y2 - ps.y1) * ppct;
+            const off = (base.curve * pct * 30) % W; ctx.fillStyle = "#4b2a6b"; for (let k = -1; k < 6; k++) { const x = k * 120 - off * 0.3; ctx.beginPath(); ctx.moveTo(x, H / 2 + 2); ctx.lineTo(x + 60, H / 2 - 40 - (k % 3) * 14); ctx.lineTo(x + 130, H / 2 + 2); ctx.fill(); }
+            let x = 0, dx = -base.curve * pct, maxy = H; const vis = [];
+            for (let n = 0; n < DRAWN; n++) { const s = segs[(base.i + n) % N], loop = s.i < base.i ? N * SEG : 0, wz1 = s.i * SEG + loop, a = project(null, px * ROADW - x, py + CAMH, pos, wz1, s.y1), b = project(null, px * ROADW - x - dx, py + CAMH, pos, wz1 + SEG, s.y2); x += dx; dx += s.curve;
+                vis.push({ s, a, clip: maxy, loop }); if (a.tz <= CAMD || b.y >= a.y || b.y >= maxy) continue; const dark = Math.floor(s.i / 3) % 2;
+                ctx.fillStyle = dark ? "#2f8f46" : "#36a150"; ctx.fillRect(0, b.y - 1, W, a.y - b.y + 2); quad(dark ? "#fff" : "#d62828", a.x, a.y + 1, a.w * 1.12, b.x, b.y - 1, b.w * 1.12); quad(dark ? "#555" : "#5c5c5c", a.x, a.y + 1, a.w, b.x, b.y - 1, b.w);
+                if (dark) { quad("#eee", a.x, a.y, a.w * 0.03, b.x, b.y, b.w * 0.03); } if (s.i % CP === 0 && s.i) quad("#ffd166", a.x, a.y, a.w, b.x, b.y, b.w); maxy = b.y; }
+            for (let n = vis.length - 1; n > 0; n--) { const { s, a, loop } = vis[n]; for (const c of cars) { if (Math.floor(c.z / SEG) !== s.i) continue; if (a.tz <= CAMD) continue; const cw = a.w * 0.28, cx = a.x + a.w * c.x, cy = a.y; if (cy - cw * 0.6 > vis[n].clip) continue; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, vis[n].clip); ctx.clip(); ctx.fillStyle = c.col; Kit.rr(ctx, cx - cw / 2, cy - cw * 0.55, cw, cw * 0.55, cw * 0.1); ctx.fill(); ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(cx - cw * 0.35, cy - cw * 0.45, cw * 0.7, cw * 0.18); ctx.fillStyle = "#111"; ctx.fillRect(cx - cw * 0.48, cy - cw * 0.12, cw * 0.18, cw * 0.14); ctx.fillRect(cx + cw * 0.3, cy - cw * 0.12, cw * 0.18, cw * 0.14); ctx.restore(); } }
+            const bob = state === "play" && v > 0 ? Math.sin(t * 30) * (Math.abs(px) > 1 ? 3 : 0.8) : 0, st = steer(), cxp = W / 2, cyp = H - 40 + bob;
+            ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(cxp, cyp + 26, 70, 10, 0, 0, 7); ctx.fill(); ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(st * 0.05);
+            ctx.fillStyle = hit > 0 && Math.floor(t * 20) % 2 ? "#fff" : "#e63946"; Kit.rr(ctx, -62, -26, 124, 44, 12); ctx.fill(); ctx.fillStyle = "#b51d2a"; Kit.rr(ctx, -44, -48, 88, 28, 10); ctx.fill(); ctx.fillStyle = "#9ad1ff"; Kit.rr(ctx, -36, -44, 72, 18, 6); ctx.fill(); ctx.fillStyle = "#111"; ctx.fillRect(-66, -2, 20, 22); ctx.fillRect(46, -2, 20, 22); ctx.fillStyle = "#ffd166"; ctx.fillRect(-56, -20, 14, 7); ctx.fillRect(42, -20, 14, 7); ctx.restore();
+            Kit.text(ctx, `${Math.ceil(time)}`, W / 2, 34, 30, time < 6 ? "#ff5d5d" : "#fff", "center", undefined, 900); Kit.text(ctx, TT("TIME", "זמן"), W / 2, 56, 11, "#fde");
+            Kit.text(ctx, `${Math.round((v / MAXV) * 240)} km/h`, W - 14, 30, 16, "#fff", "right", undefined, 800); Kit.text(ctx, `${(dist / 1000).toFixed(1)} km`, 14, 30, 16, "#fff", "left", undefined, 800);
+            if (flash && flash.a > 0) Kit.text(ctx, flash.s, W / 2, H / 3, 24, `rgba(255,230,120,${Math.min(1, flash.a)})`, "center", undefined, 900);
+            if (state === "play" && dist < 800) Kit.text(ctx, TT("← → or hold left/right to steer · ↓ brake", "← → או החזקה בצד כדי לנווט · ↓ בלם"), W / 2, H - 100, 13, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowDown: "d", KeyS: "d" });
+        cv.addEventListener("pointerdown", (e) => { ptr.set(e.pointerId, Kit.point(cv, e)); cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => ptr.has(e.pointerId) && ptr.set(e.pointerId, Kit.point(cv, e)));
+        ["pointerup", "pointercancel"].forEach((k) => cv.addEventListener(k, (e) => ptr.delete(e.pointerId)));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.rr = { get s() { return { state, score, time: Math.round(time), dist: Math.round(dist) }; }, drive() { if (state !== "play") { ai = null; return; } let want = -segAt(pos + PZ + SEG * 6).curve * 0.12; for (const c of cars) { let dz = c.z - (pos + PZ); if (dz < 0) dz += N * SEG; if (dz < SEG * 14 && Math.abs(c.x - want) < 0.45) want = c.x > 0 ? c.x - 0.6 : c.x + 0.6; } want = Math.max(-0.85, Math.min(0.85, want)); ai = Math.max(-1, Math.min(1, (want - px) * 6)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על מרוץ רטרו</h2><p>משחקים כאלה נקראים מרוצי 'פסאודו-תלת-ממד'. במקום מודל תלת-ממדי אמיתי, הכביש מצויר כמאות רצועות שטוחות, כל אחת קטנה וגבוהה יותר במסך ככל שהיא רחוקה יותר, ואז מוזזת הצידה כדי ליצור עיקולים. משחקי מרוץ בארקייד של שנות ה-80 השתמשו בטריק הזה כדי ליצור כבישים מהירים שנראים תלת-ממדיים על חומרה פשוטה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>← → / A D</td><td>היגוי</td></tr><tr><td>↓ / S</td><td>בלימה</td></tr><tr><td>החזקה בשמאל / ימין</td><td>היגוי במגע</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הישארו על הכביש האפור: הדשא מאט מאוד.</li><li>נווטו לתוך עיקולים מוקדם; הם דוחפים החוצה.</li><li>בלמו לרגע אם מכונית חוסמת את שני הצדדים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Retro Racer</h3><p>Keep near the middle so you can dodge either way.</p><p>Look far ahead for curves and traffic.</p><p>Every checkpoint gives 20 seconds, so speed matters more than anything.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/MotorRacing/motorracing">מרוץ אופנועים</a><a href="/he/TurboKart/turbokart">טורבו קארט</a><a href="/he/DragRace/dragrace">מרוץ תאוצה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

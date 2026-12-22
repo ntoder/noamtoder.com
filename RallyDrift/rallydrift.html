@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Rally Drift: a free top-down drifting game. Slide a rally car around a dirt track, chain long drifts for points and race three laps against the clock.">
+    <title>Rally Drift · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/RallyDrift/rallydrift"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RallyDrift/rallydrift"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RallyDrift/rallydrift"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RallyDrift/rallydrift"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Rally <span>Drift</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Rally Drift</h2>
+                <p id="startText">The car accelerates by itself. Steer with ← and → (or hold the left or right half of the screen) and brake with ↓. Turn hard at speed and the back of the car slides out: that's a drift. The longer and faster you drift while staying on the light-coloured track, the more points you score, with a multiplier for long slides. Going onto the dirt ends the drift and slows you down. Three laps; finishing faster adds a time bonus.</p>
+                <button class="btn" id="startBtn">🚙 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Finish!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New stage</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Flick the wheel into a bend to start a slide, then steer the other way to hold it.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Rally Drift: slide a rally car round a dirt track. Drifting sideways at speed scores points; three laps against the clock.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "rallydriftBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const N = 600, RW = 52, LAPS = 3;
+        let maxAng = 0, cl = [], car = null, state = "ready", t = 0, idx = 0, lap = 0, rt = 0, lapT = 0, laps = [], drift = 0, combo = 0, score = 0, marks = [], ptrs = new Map(), bot = null, msg = null, half = false;
+        function track() { const p1 = Math.random() * 6, p2 = Math.random() * 6; cl = []; for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2, r = 1 + 0.22 * Math.sin(2 * a + p1) + 0.12 * Math.sin(3 * a + p2); cl.push([Math.cos(a) * 620 * r, Math.sin(a) * 460 * r]); } }
+        function nearest(x, y, around) { let bi = around, bd = 1e12; for (let k = -40; k <= 40; k++) { const i = (around + k + N) % N, d = (cl[i][0] - x) ** 2 + (cl[i][1] - y) ** 2; if (d < bd) { bd = d; bi = i; } } return [bi, Math.sqrt(bd)]; }
+        function start() { track(); const a = cl[0], b = cl[3]; car = { x: a[0], y: a[1], h: Math.atan2(b[1] - a[1], b[0] - a[0]), vx: 0, vy: 0, steer: 0 }; idx = 0; lap = 0; rt = 0; lapT = 0; laps = []; drift = 0; combo = 0; score = 0; marks = []; msg = null; half = false; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; const tot = laps.reduce((a, b) => a + b, 0), tb = Math.max(0, Math.round((60 - tot) * 20)); score += tb; Kit.stat("score", score); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST));
+            $("overText").innerHTML = `${TT("Total time", "זמן כולל")}: ${tot.toFixed(2)}s · ${TT("best lap", "הקפה הטובה")}: ${Math.min(...laps).toFixed(2)}s<br>${TT("Drift points", "נקודות החלקה")}: ${score - tb} + ${TT("time bonus", "בונוס זמן")} ${tb}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.tune([523, 659, 784, 1047], 0.1, "triangle", 0.05); setTimeout(() => Kit.show("over"), 600); }
+        const ctl = () => { if (bot) return bot; let s = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); for (const q of ptrs.values()) s += q.x > W / 2 ? 1 : -1; return { s: Math.max(-1, Math.min(1, s)), brake: Kit.keys.has("d") }; };
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; rt += dt; lapT += dt; const c = car, k = ctl(), fx = Math.cos(c.h), fy = Math.sin(c.h);
+            let fwd = c.vx * fx + c.vy * fy, lat = -c.vx * fy + c.vy * fx; const [ni, dist] = nearest(c.x, c.y, idx), off = dist > RW;
+            fwd += ((k.brake ? -420 : 300) - fwd * (off ? 1.6 : 0.42)) * dt; if (fwd < 0) fwd = Math.max(fwd, -60);
+            const slip = Math.abs(lat) > 40, grip = off ? 3.2 : slip ? 1.3 : 4.5; lat *= Math.exp(-grip * dt);
+            c.steer += (k.s - c.steer) * Math.min(1, dt * 10); c.h += c.steer * dt * Math.min(1, Math.abs(fwd) / 140) * 2.9 * Math.sign(fwd || 1);
+            c.vx = fx * fwd - fy * lat; c.vy = fy * fwd + fx * lat; const nfx = Math.cos(c.h), nfy = Math.sin(c.h); c.x += c.vx * dt; c.y += c.vy * dt;
+            const ang = Math.abs(Math.atan2(lat, Math.max(1, fwd))); if (ang > maxAng && fwd > 120) maxAng = ang; if (!off && ang > 0.15 && fwd > 120) { drift += dt; combo += ang * fwd * dt * 0.3; if (Math.random() < 0.6) marks.push([c.x - nfx * 12, c.y - nfy * 12, c.h]); if (marks.length > 500) marks.shift(); } else if (combo > 0 && drift > 0.05) { const pts = Math.round(combo * (1 + Math.min(3, drift))); score += pts; Kit.stat("score", score); if (pts > 30) { msg = { s: `${TT("Drift", "החלקה")} +${pts}`, a: 1 }; beep(600 + Math.min(600, pts * 3), 0.05, "triangle", 0.04); } combo = 0; drift = 0; } else { combo = 0; drift = 0; }
+            if (off) { combo = 0; drift = 0; }
+            if (ni > N * 0.45 && ni < N * 0.55) half = true; if (half && idx > N * 0.9 && ni < N * 0.1) { lap++; laps.push(lapT); beep(880, 0.1, "square", 0.04); msg = { s: `${TT("Lap", "הקפה")} ${lap}: ${lapT.toFixed(2)}s`, a: 1.6 }; lapT = 0; half = false; if (lap >= LAPS) return end(); } idx = ni; }
+        function draw() { ctx.fillStyle = "#7a5c3a"; ctx.fillRect(0, 0, W, H); if (!cl.length) track(); const c = car || { x: cl[0][0], y: cl[0][1], h: 0 }, ox = W / 2 - c.x - (c.vx || 0) * 0.25, oy = H / 2 + 20 - c.y - (c.vy || 0) * 0.25;
+            ctx.save(); ctx.translate(ox, oy); ctx.fillStyle = "#6b4f31"; const gx = Math.floor(c.x / 60) * 60, gy = Math.floor(c.y / 60) * 60; for (let x = gx - 360; x < gx + 360; x += 60) for (let y = gy - 400; y < gy + 400; y += 60) { const h = Math.sin(x * 12.9 + y * 78.2) * 43758; ctx.fillRect(x + (h - Math.floor(h)) * 50, y + ((h * 7) % 1) * 50, 5, 4); }
+            ctx.lineJoin = "round"; ctx.lineCap = "round"; const path = () => { ctx.beginPath(); cl.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }; path(); ctx.strokeStyle = "#e9edc9"; ctx.lineWidth = RW * 2 + 10; ctx.stroke(); ctx.strokeStyle = "#c2a070"; ctx.lineWidth = RW * 2; ctx.stroke();
+            ctx.fillStyle = "rgba(40,25,10,.25)"; for (const [x, y, h] of marks) { ctx.save(); ctx.translate(x, y); ctx.rotate(h); ctx.fillRect(-3, -10, 6, 4); ctx.fillRect(-3, 6, 6, 4); ctx.restore(); }
+            const a = cl[0], b = cl[2], an = Math.atan2(b[1] - a[1], b[0] - a[0]); ctx.save(); ctx.translate(a[0], a[1]); ctx.rotate(an); for (let i = -RW; i < RW; i += 10) { ctx.fillStyle = (i / 10) % 2 ? "#fff" : "#111"; ctx.fillRect(-4, i, 8, 10); } ctx.restore();
+            ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.h); ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, -16, -9, 36, 22, 6); ctx.fill(); ctx.fillStyle = "#1d4ed8"; Kit.rr(ctx, -18, -11, 36, 22, 6); ctx.fill(); ctx.fillStyle = "#fbbf24"; ctx.fillRect(-18, -3, 36, 6); ctx.fillStyle = "#93c5fd"; ctx.fillRect(4, -8, 7, 16); ctx.restore(); ctx.restore();
+            const mm = 0.07, mx = W - 70, my = 70; ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.arc(mx, my, 60, 0, 7); ctx.fill(); ctx.strokeStyle = "#e9edc9"; ctx.lineWidth = 3; ctx.beginPath(); cl.forEach((p, i) => (i ? ctx.lineTo(mx + p[0] * mm, my + p[1] * mm) : ctx.moveTo(mx + p[0] * mm, my + p[1] * mm))); ctx.closePath(); ctx.stroke(); ctx.fillStyle = "#ff4d4d"; ctx.beginPath(); ctx.arc(mx + c.x * mm, my + c.y * mm, 4, 0, 7); ctx.fill();
+            Kit.text(ctx, `${TT("Lap", "הקפה")} ${Math.min(LAPS, lap + 1)}/${LAPS}`, 14, 26, 17, "#fff", "left", undefined, 900); Kit.text(ctx, `${lapT.toFixed(2)}s`, 14, 50, 15, "#fde68a", "left", undefined, 800); if (combo > 1) Kit.text(ctx, `${TT("DRIFT", "החלקה")} ×${(1 + Math.min(3, drift)).toFixed(1)}  ${Math.round(combo)}`, W / 2, H - 70, 20, "#fde68a", "center", undefined, 900);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 120, 20, "#fff", "center", undefined, 900); if (state === "play" && rt < 4) Kit.text(ctx, TT("← → or hold left/right to steer · ↓ brake", "← → או החזקה בצד כדי לנווט · ↓ בלם"), W / 2, H - 30, 13, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowDown: "d", KeyS: "d", Space: "d" });
+        cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); cv.setPointerCapture(e.pointerId); }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; const n = Math.ceil(Math.min(dt, 0.05) / 0.017); for (let i = 0; i < n; i++) update(Math.min(dt, 0.05) / n); draw(); }).start();
+        if (window.__test) window.__test.rd = { get s() { return { maxAng: +maxAng.toFixed(2), state, score, lap, laps: laps.map((l) => +l.toFixed(1)) }; }, drive() { if (state !== "play") { bot = null; return; } const c = car, sp = Math.hypot(c.vx, c.vy), look = (idx + 18 + Math.round(sp / 25)) % N, p = cl[look]; let d = Math.atan2(p[1] - c.y, p[0] - c.x) - c.h; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const q = cl[(idx + 60) % N], r = cl[(idx + 30) % N], turn = Math.abs(Math.atan2(q[1] - r[1], q[0] - r[0]) - Math.atan2(r[1] - c.y, r[0] - c.x)); bot = { s: Math.max(-1, Math.min(1, d * 4)), brake: sp > 330 && turn > 0.5 }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Rally Drift</h2><p>Rally racing takes place on real roads of gravel, snow and mud, one car at a time against the clock. On loose surfaces, drivers deliberately slide the car to point it into the next corner early, a technique that looks spectacular and can be faster than gripping round.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← → / A D</td><td>Steer</td></tr><tr><td>↓ / S / Space</td><td>Brake</td></tr><tr><td>Hold left / right</td><td>Touch steering</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Drift points only count on the track, not on the dirt.</li><li>Long drifts build a multiplier up to ×4.</li><li>The minimap shows the bends coming up.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Rally Drift</h3><p>Use the brake briefly before tight bends.</p><p>Small steering corrections keep a drift going.</p><p>Balance drifting for points with a fast lap time.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/RetroRacer/retroracer">Retro Racer</a><a href="/TurboKart/turbokart">Turbo Kart</a><a href="/SlotCars/slotcars">Slot Cars</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
