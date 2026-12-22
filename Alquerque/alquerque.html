@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Alquerque: a free ancient strategy board game against the computer, the ancestor of checkers. Move along lines and jump to capture.">
+    <title>Alquerque · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Alquerque/alquerque"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Alquerque/alquerque"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Alquerque/alquerque"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Alquerque/alquerque"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Alquer<span>que</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="540"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Alquerque</h2>
+                <p id="startText">Each player has twelve pieces on the points of a 5×5 board. On your turn, move a piece along a line to a neighbouring empty point, forwards or sideways (never backwards). If you can jump over an enemy piece along a line onto an empty point, you must, and you capture it; you can keep jumping with the same piece. Capture all the enemy pieces, or leave them with no moves, to win. You play against the computer; who goes first swaps each game. Win and the computer gets stronger; a win scores 10 and a draw 3. The game ends when the computer beats you.</p>
+                <button class="btn" id="startBtn">⚪ Play</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Captures are compulsory, so you can force the computer into a trap.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Alquerque: the ancient Moorish ancestor of draughts. Move along the lines and jump over enemy pieces to capture them. Capture them all to win.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "alquerqueBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared board-game engine: you vs the computer. Moves are paths of cell indexes; tap the cells of a move in order.
+        const bg = (() => {
+            let o = null, s = null, path = [], human = 0, busy = false, last = null, result = null, wins = 0, losses = 0, draws = 0, firstNext = 0, anim = null, level = 1;
+            const api = {
+                state: "ready", get s() { return s; }, get human() { return human; }, get path() { return path; }, get last() { return last; }, get result() { return result; }, get wins() { return wins; }, get level() { return level; },
+                init(opts) { o = opts; s = o.newState(); },
+                start() { wins = 0; losses = 0; draws = 0; firstNext = 0; level = 1; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); api.newGame(); },
+                newGame() { s = o.newState(); human = firstNext; firstNext = 1 - firstNext; path = []; last = null; result = null; busy = false; api.state = "play"; if (o.toMove(s) !== human) setTimeout(aiMove, 500); },
+                legal() { return o.moves(s); },
+                options() { if (api.state !== "play" || busy || o.toMove(s) !== human) return []; return o.moves(s).filter((m) => path.every((c, i) => m[i] === c)); },
+                tap(cell) {
+                    if (api.state !== "play" || busy || o.toMove(s) !== human || cell == null) return;
+                    const opts = api.options(), nextOk = opts.filter((m) => m[path.length] === cell);
+                    if (!nextOk.length) { if (path.length && path.length < 2 && o.moves(s).some((m) => m[0] === cell)) { path = [cell]; Kit.beep(520, 0.02, "triangle", 0.03); return; } path = []; if (o.moves(s).some((m) => m[0] === cell)) { path = [cell]; Kit.beep(520, 0.02, "triangle", 0.03); } return; }
+                    path = path.concat(cell); const done = nextOk.find((m) => m.length === path.length);
+                    if (done && nextOk.every((m) => m.length === path.length)) return play(done);
+                    if (done && o.autoEnd) return play(done);
+                    Kit.beep(560, 0.02, "triangle", 0.03);
+                },
+                resign() { if (api.state === "play") finish(1 - human); },
+                draw(ctx) { o.draw(ctx, s, { path, opts: api.options(), last, human, busy, result }); },
+                status() { if (api.state !== "play") return ""; if (result != null) return ""; return o.toMove(s) === human ? TT("Your move", "התור שלכם") : TT("Computer is thinking…", "המחשב חושב…"); }
+            };
+            function play(m) { path = []; last = m; s = o.apply(s, m); o.sound ? o.sound(m) : Kit.beep(330, 0.05, "square", 0.04); check(); if (api.state === "play" && result == null && o.toMove(s) !== human) { busy = true; setTimeout(aiMove, 350); } }
+            function check() { const r = o.result(s); if (r != null) finish(r); else if (!o.moves(s).length) finish(o.noMoves ? o.noMoves(s) : 1 - o.toMove(s)); }
+            function finish(r) { result = r; busy = false; o.onEnd && o.onEnd(r, human); const won = r === human, drawn = r === "draw"; if (won) { wins++; level = Math.min(5, level + 1); Kit.tune([523, 659, 784, 1047], 0.09, "triangle", 0.05); } else if (drawn) { draws++; Kit.beep(440, 0.2, "triangle", 0.04); } else { losses++; Kit.tune([392, 330, 262], 0.12, "sawtooth", 0.04); }
+                const score = wins * 10 + draws * 3; Kit.stat("score", score);
+                setTimeout(() => { if (!won && !drawn) { api.state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Wins", "ניצחונות")}: ${wins} · ${TT("Draws", "תיקו")}: ${draws}<br>${TT("Score", "ניקוד")}: ${score}`; Kit.show("over"); } else { api.newGame(); } }, 1800);
+            }
+            function search(st, d, a, b, me, deadline) {
+                const r = o.result(st); if (r != null) return r === "draw" ? 0 : (r === me ? 1e6 + d : -1e6 - d);
+                const ms = o.moves(st); if (!ms.length) { const nm = o.noMoves ? o.noMoves(st) : 1 - o.toMove(st); return nm === "draw" ? 0 : nm === me ? 1e6 + d : -1e6 - d; }
+                if (d === 0 || performance.now() > deadline) return o.eval(st, me);
+                const maxi = o.toMove(st) === me; let best = maxi ? -Infinity : Infinity;
+                const order = o.order ? o.order(st, ms) : ms;
+                for (const m of order) { const v = search(o.apply(st, m), d - 1, a, b, me, deadline); if (maxi) { if (v > best) best = v; if (best > a) a = best; } else { if (v < best) best = v; if (best < b) b = best; } if (a >= b) break; }
+                return best;
+            }
+            function aiMove() {
+                if (api.state !== "play" || result != null) return; busy = true; const me = o.toMove(s), ms = o.moves(s); if (!ms.length) { busy = false; return check(); }
+                const depth = o.depth(level), deadline = performance.now() + (o.thinkMs || 900); let best = null, bestV = -Infinity;
+                if (o.aiPick) { const m = o.aiPick(s, ms, level); busy = false; return play(m); }
+                const order = (o.order ? o.order(s, ms) : ms.slice()).sort(() => Math.random() - 0.5);
+                for (const m of order) { const v = search(o.apply(s, m), depth - 1, -Infinity, Infinity, me, deadline) + Math.random() * (o.noise ? o.noise(level) : 0.01); if (v > bestV) { bestV = v; best = m; } }
+                busy = false; play(best);
+            }
+            return api;
+        })();
+        // square-grid helpers (games with other boards override these)
+        let COLS = 5, ROWS = 5, CS = Math.floor(Math.min((W - 24) / COLS, (H - 110) / ROWS)), OX = (W - COLS * CS) / 2, OY = 58 + (H - 110 - ROWS * CS) / 2;
+        const flip = () => bg.human === 1;
+        const cellXY = (i) => { const c = i % COLS, r = Math.floor(i / COLS), dr = flip() ? ROWS - 1 - r : r, dc = flip() ? COLS - 1 - c : c; return { x: OX + dc * CS, y: OY + dr * CS, cx: OX + dc * CS + CS / 2, cy: OY + dr * CS + CS / 2 }; };
+        const cellAt = (x, y) => { let dc = Math.floor((x - OX) / CS), dr = Math.floor((y - OY) / CS); if (dc < 0 || dr < 0 || dc >= COLS || dr >= ROWS) return null; if (flip()) { dc = COLS - 1 - dc; dr = ROWS - 1 - dr; } return dr * COLS + dc; };
+        function gridBoard(light = "#e9d8b4", dark = "#b9875a", checker = true) { for (let i = 0; i < COLS * ROWS; i++) { const p = cellXY(i), c = i % COLS, r = Math.floor(i / COLS); ctx.fillStyle = checker && (c + r) % 2 ? dark : light; ctx.fillRect(p.x, p.y, CS, CS); } ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2; ctx.strokeRect(OX, OY, COLS * CS, ROWS * CS); }
+        function marks(ui, xy = cellXY, rad = CS * 0.18) {
+            if (ui.last) ui.last.forEach((c) => { const p = c != null && xy(c); if (p) { ctx.strokeStyle = "rgba(255,209,102,.85)"; ctx.lineWidth = 3; ctx.strokeRect(p.cx - CS / 2 + 3, p.cy - CS / 2 + 3, CS - 6, CS - 6); } });
+            ui.path.forEach((c) => { const p = xy(c); if (p) { ctx.fillStyle = "rgba(124,92,255,.35)"; ctx.beginPath(); ctx.arc(p.cx, p.cy, CS * 0.46, 0, 7); ctx.fill(); } });
+            const nxt = new Set(ui.opts.map((m) => m[ui.path.length]).filter((c) => c != null)); nxt.forEach((c) => { const p = xy(c); if (p) { ctx.fillStyle = ui.path.length ? "rgba(47,191,113,.75)" : "rgba(255,255,255,.0)"; ctx.beginPath(); ctx.arc(p.cx, p.cy, rad, 0, 7); ctx.fill(); if (!ui.path.length) { ctx.strokeStyle = "rgba(124,92,255,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.cx, p.cy, CS * 0.44, 0, 7); ctx.stroke(); } } });
+        }
+        function hud(names) {
+            const st = bg.status(), r = bg.result; ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0, 0, W, 44);
+            Kit.text(ctx, `${TT("You", "אתם")}: ${names[bg.human]}`, 12, 22, 13, "#fff", "left"); Kit.text(ctx, `${TT("Level", "רמה")} ${bg.level}`, W - 12, 22, 13, "#ffd166", "right");
+            if (r != null) Kit.text(ctx, r === "draw" ? TT("Draw!", "תיקו!") : r === bg.human ? TT("You win! 🎉", "ניצחתם! 🎉") : TT("Computer wins", "המחשב ניצח"), W / 2, H - 26, 20, r === bg.human ? "#7cff9a" : "#ffd166"); else Kit.text(ctx, st, W / 2, H - 26, 16, "#cfd3ff");
+        }
+
+        const N = 5, P = N * N; const NB = Array.from({ length: P }, (_, i) => { const r = Math.floor(i / N), c = i % N, o = []; for (let a = -1; a <= 1; a++) for (let d = -1; d <= 1; d++) { if (!a && !d) continue; if (a && d && (r + c) % 2) continue; const rr = r + a, cc = c + d; if (rr >= 0 && cc >= 0 && rr < N && cc < N) o.push([rr * N + cc, a, d]); } return o; });
+        const jumpTo = (i, a, d) => { const r = Math.floor(i / N) + 2 * a, c = (i % N) + 2 * d; return r >= 0 && c >= 0 && r < N && c < N ? r * N + c : -1; };
+        function lines(ctx) { ctx.strokeStyle = "#5c4a32"; ctx.lineWidth = 3; for (let i = 0; i < P; i++) for (const [j] of NB[i]) if (j > i) { const p = cellXY(i), q = cellXY(j); ctx.beginPath(); ctx.moveTo(p.cx, p.cy); ctx.lineTo(q.cx, q.cy); ctx.stroke(); } }
+
+        function caps(b, i, p, seen) { const out = []; for (const [j, a, d] of NB[i]) { if (b[j] !== 1 - p) continue; const k = jumpTo(i, a, d); if (k < 0 || b[k] !== -1 || !NB[j].some((x) => x[0] === k)) continue; const nb = b.slice(); nb[j] = -1; nb[k] = p; nb[i] = -1; const more = caps(nb, k, p); if (more.length) more.forEach((m) => out.push([k, ...m])); else out.push([k]); } return out; }
+        bg.init({
+            newState() { const b = Array(P).fill(-1); for (let i = 0; i < P; i++) { const r = Math.floor(i / N), c = i % N; if (r < 2 || (r === 2 && c > 2)) b[i] = 1; if (r > 2 || (r === 2 && c < 2)) b[i] = 0; } return { b, p: 0, n: 0 }; },
+            toMove: (s) => s.p,
+            moves(s) { const jumps = [], steps = []; for (let i = 0; i < P; i++) { if (s.b[i] !== s.p) continue; caps(s.b, i, s.p).forEach((m) => jumps.push([i, ...m])); const fwd = s.p === 0 ? -1 : 1; for (const [j, a] of NB[i]) if (s.b[j] === -1 && a !== -fwd) steps.push([i, j]); } return jumps.length ? jumps : steps; },
+            apply(s, m) { const b = s.b.slice(); let cur = m[0]; for (let k = 1; k < m.length; k++) { const nx = m[k], r1 = Math.floor(cur / N), c1 = cur % N, r2 = Math.floor(nx / N), c2 = nx % N; if (Math.abs(r2 - r1) === 2 || Math.abs(c2 - c1) === 2) b[((r1 + r2) / 2) * N + (c1 + c2) / 2] = -1; b[nx] = s.p; b[cur] = -1; cur = nx; } return { b, p: 1 - s.p, n: s.n + 1 }; },
+            result(s) { if (!s.b.includes(0)) return 1; if (!s.b.includes(1)) return 0; if (s.n >= 150) return "draw"; return null; },
+            eval(s, me) { let v = 0; for (const q of s.b) if (q >= 0) v += q === me ? 10 : -10; return v; },
+            depth: (lv) => 1 + Math.min(4, lv), thinkMs: 1100, noise: (lv) => (5 - lv) * 3,
+            draw(ctx, s, ui) { ctx.fillStyle = "#d9b98a"; Kit.rr(ctx, OX - 10, OY - 10, N * CS + 20, N * CS + 20, 16); ctx.fill(); lines(ctx); marks(ui); for (let i = 0; i < P; i++) { const q = s.b[i]; if (q < 0) continue; const p = cellXY(i); ctx.fillStyle = q === 0 ? "#f8f9fa" : "#212529"; ctx.beginPath(); ctx.arc(p.cx, p.cy, CS * 0.3, 0, 7); ctx.fill(); ctx.strokeStyle = q === 0 ? "#999" : "#000"; ctx.lineWidth = 2; ctx.stroke(); } hud([TT("White ⚪", "לבן ⚪"), TT("Black ⚫", "שחור ⚫")]); }
+        });
+        COLS = ROWS = N; CS = Math.floor(Math.min((W - 44) / N, (H - 130) / N)); OX = (W - N * CS) / 2; OY = 64 + (H - 120 - N * CS) / 2;
+
+        Kit.stat("best", Kit.best(BEST));
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); bg.tap(typeof hit === "function" ? hit(p.x, p.y) : cellAt(p.x, p.y)); });
+        $("startBtn").onclick = bg.start; $("againBtn").onclick = bg.start;
+        Kit.loop(() => { ctx.fillStyle = "#2a2018"; ctx.fillRect(0, 0, W, H); bg.draw(ctx); }).start();
+        if (window.__test) window.__test.bg = { get s() { return { state: bg.state, wins: bg.wins, level: bg.level, result: bg.result }; }, myTurn() { return bg.state === "play" && bg.result == null && bg.options().length > 0; }, playRandom() { const ms = bg.options(); if (!ms.length) return false; const m = ms[Math.floor(Math.random() * ms.length)]; for (const c of m) bg.tap(c); return true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Alquerque</h2><p>Alquerque is over a thousand years old and is described in a Spanish book of games from 1283. When it was played on a chessboard, it turned into draughts (checkers). Diagonal lines only run through every other point, which makes some points much more powerful than others.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a piece, then where it goes</td><td>Move</td></tr><tr><td>Green dots</td><td>Legal destinations</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Points with diagonals give more ways to move and capture.</li><li>Because you must capture, offer a piece to set up a double jump.</li><li>Keep your pieces together so they can't be jumped.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Alquerque</h3><p>Tap your piece, then the green points; for multi-jumps, tap each landing.</p><p>Don't leave gaps behind your pieces.</p><p>Count captures before you trade.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Checkers/checkers">Checkers</a><a href="/Konane/konane">Konane</a><a href="/BaghChal/baghchal">Bagh-Chal</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
