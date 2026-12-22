@@ -1,0 +1,136 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="מלאו את המספרים החסרים כך ש-1, 2, 3… עד המספר האחרון יוצרים שרשרת, כשכל מספר נוגע בבא אחריו, כולל באלכסון.">
+    <title>הידאטו · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Hidato/hidato"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Hidato/hidato"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Hidato/hidato"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Hidato/hidato">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">הידאטו</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>הידאטו</h2>
+                <p id="startText">ברשת נמצא כל מספר מ-1 עד המספר האחרון בדיוק פעם אחת, וכל מספר נוגע בבא אחריו: שמאלה, ימינה, למעלה, למטה או באלכסון. חלק מהמספרים נתונים. הקישו על עיגול, ואז על מספר בלוח או הקלידו אותו (הקישו או הקלידו את שתי הספרות למספרים דו-ספרתיים). קישורים נכונים בין מספרים נדלקים בירוק.</p>
+                <button class="btn" id="startBtn">🔢 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל החידות נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ חידות חדשות</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">מצאו פערים בין שני מספרים נתונים: אם הם רחוקים, המסלול חייב להתפתל.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Hidato: fill in the missing numbers so that 1, 2, 3… up to the last number form a chain, with each number touching the next one (sideways, up, down or diagonally).
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "hidatoBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        let n = 6, t = 0;
+        const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], GS = 400, OX = (W - GS) / 2, OY = 66;
+        const inb = (r, c) => r >= 0 && c >= 0 && r < n && c < n;
+        function connected(g, v) { let start = null, total = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (g[r][c] === v) { total++; start = start || [r, c]; } if (!start) return true; const seen = new Set([start[0] * 99 + start[1]]), q = [start]; while (q.length) { const [r, c] = q.pop(); for (const [a, b] of D4) { const rr = r + a, cc = c + b; if (inb(rr, cc) && g[rr][cc] === v && !seen.has(rr * 99 + cc)) { seen.add(rr * 99 + cc); q.push([rr, cc]); } } } return seen.size === total; }
+        function block2(g, v) { for (let r = 0; r + 1 < n; r++) for (let c = 0; c + 1 < n; c++) if (g[r][c] === v && g[r + 1][c] === v && g[r][c + 1] === v && g[r + 1][c + 1] === v) return true; return false; }
+        const cellAt = (p) => { const s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); return inb(r, c) ? [r, c] : null; };
+
+        const SIZES = [4, 5, 6]; let ord = [], giv = [], g = [], sel = null, typed = "";
+        function path() { const N2 = n * n; for (let tries = 0; tries < 500; tries++) { const seen = Array(N2).fill(false), p = [(Math.random() * N2) | 0]; seen[p[0]] = true; const nbs = (q) => { const r = Math.floor(q / n), c = q % n, o = []; for (let a = -1; a <= 1; a++) for (let d = -1; d <= 1; d++) if ((a || d) && inb(r + a, c + d) && !seen[(r + a) * n + c + d]) o.push((r + a) * n + c + d); return o; }; while (p.length < N2) { const cand = nbs(p[p.length - 1]); if (!cand.length) break; cand.sort((x, y) => nbs(x).length - nbs(y).length + (Math.random() - 0.5) * 1.5); seen[cand[0]] = true; p.push(cand[0]); } if (p.length === N2) return p; } return null; }
+        function build(lv) { n = SIZES[lv]; let p = null; while (!p) p = path(); ord = Array(n * n); p.forEach((cell, i) => (ord[cell] = i + 1)); giv = Array(n * n).fill(false); giv[p[0]] = giv[p[p.length - 1]] = true; for (let k = 0; k < Math.floor(n * n * 0.33); k++) giv[(Math.random() * n * n) | 0] = true; g = ord.map((v, i) => (giv[i] ? v : 0)); sel = null; typed = ""; }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        const adj = (a, b) => Math.max(Math.abs(Math.floor(a / n) - Math.floor(b / n)), Math.abs((a % n) - (b % n))) === 1;
+        function check() { const pos = {}; for (let i = 0; i < n * n; i++) { if (!g[i] || pos[g[i]] !== undefined) return; pos[g[i]] = i; } for (let k = 1; k < n * n; k++) if (!adj(pos[k], pos[k + 1])) return; puz.solved(); }
+        function draw() { ctx.fillStyle = "#1b2a2f"; ctx.fillRect(0, 0, W, H); if (!g.length) build(0); puz.hud(TT(`Hidato ${puz.lv + 1}/${SIZES.length} · 1 to ${n * n}`, `הידאטו ${puz.lv + 1}/${SIZES.length} · 1 עד ${n * n}`)); const s = GS / n, dup = {}; g.forEach((v) => v && (dup[v] = (dup[v] || 0) + 1));
+            for (let i = 0; i < n * n; i++) { const r = Math.floor(i / n), c = i % n, x = OX + c * s, y = OY + r * s; ctx.fillStyle = sel === i ? "#ffd166" : giv[i] ? "#c7e8e3" : "#eef7f5"; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * 0.44, 0, 7); ctx.fill(); if (g[i]) Kit.text(ctx, String(g[i]), x + s / 2, y + s / 2 + 2, s * 0.36, dup[g[i]] > 1 ? "#d33" : giv[i] ? "#111" : "#3b4fd6", "center", undefined, giv[i] ? 900 : 700); }
+            const pos = {}; g.forEach((v, i) => v && (pos[v] = i)); ctx.strokeStyle = "rgba(124,255,154,.55)"; ctx.lineWidth = 3; for (let k = 1; k < n * n; k++) if (pos[k] !== undefined && pos[k + 1] !== undefined && adj(pos[k], pos[k + 1])) { const a = pos[k], b = pos[k + 1]; ctx.beginPath(); ctx.moveTo(OX + (a % n) * s + s / 2, OY + Math.floor(a / n) * s + s / 2); ctx.lineTo(OX + (b % n) * s + s / 2, OY + Math.floor(b / n) * s + s / 2); ctx.stroke(); }
+            puz.pad(OY + GS + 12, 9, 0); Kit.text(ctx, TT("Tap a circle, then type its number", "הקישו על עיגול, ואז הקלידו את המספר"), W / 2, OY + GS + 72, 11, "#aab"); puz.overlay(OY + GS / 2); }
+        function put(v) { if (sel === null || giv[sel]) return; g[sel] = v; beep(v ? 560 : 300, 0.03); check(); }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const p = Kit.point(cv, e), v = puz.padHit(p.x, p.y); if (v !== null) { if (sel === null || giv[sel]) return; const cur = g[sel] || 0; const nv = v === 0 ? 0 : typed && cur * 10 + v <= n * n ? cur * 10 + v : v; typed = v ? "x" : ""; return put(nv); } const s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); if (inb(r, c)) { sel = r * n + c; typed = ""; } });
+        addEventListener("keydown", (e) => { if (puz.state !== "play" || sel === null) return; if (/^\d$/.test(e.key)) { const nv = typed ? parseInt(typed + e.key, 10) : parseInt(e.key, 10); typed = nv * 10 <= n * n ? String(nv) : ""; if (nv <= n * n) put(nv); } else if (e.key === "Backspace") { typed = ""; put(0); } });
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; g = ord.slice(); check(); }, wrong() { check(); } };
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על הידאטו</h2><p>הידאטו הומצא בידי המתמטיקאי הישראלי ד״ר גיורא בנדק, והשם שלו בא מהמילה העברית 'חידה'. הוא הפך פופולרי בעיתונים ברחבי העולם בשנות ה-2000.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על עיגול</td><td>בחירה</td></tr><tr><td>לוח / ספרות</td><td>הכנסת המספר</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>מספרים עוקבים חייבים לגעת זה בזה.</li><li>משבצות עם שכן ריק אחד בלבד הן מבוי סתום: הן לרוב ליד התחלה או סוף של פער.</li><li>קישורים ירוקים מראים את השרשרת עד עכשיו.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Hidato</h3><p>Fill short gaps between given numbers first.</p><p>Count squares to check a gap can be bridged.</p><p>Use the green links to spot mistakes.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/NumberPath/numberpath">מסלול המספרים</a><a href="/he/Signpost/signpost">שלטי כיוון</a><a href="/he/KnightsTour/knightstour">מסע הפרש</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
