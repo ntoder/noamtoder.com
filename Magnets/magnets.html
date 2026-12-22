@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Magnets logic puzzles, free online. Place magnets so the + and − counts match each row and column and like poles never touch. Three grids each game.">
+    <title>Magnets · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Magnets/magnets"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Magnets/magnets"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Magnets/magnets"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Magnets/magnets"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Mag<span>nets</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="500"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Magnets</h2>
+                <p id="startText">The board is split into dominoes. Each domino is either a magnet (one + half and one − half) or blank. The numbers on the top and left count the + halves in each column and row; the numbers on the bottom and right count the − halves. Two halves with the same sign may never touch side by side. Tap a half to cycle: + on that half → − on that half → blank → clear.</p>
+                <button class="btn" id="startBtn">🧲 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All puzzles solved!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New puzzles</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">A row with 0 for both + and − has only blank dominoes crossing it.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Magnets: some dominoes are magnets (one + end, one − end), the rest are blank. Like poles never touch side by side, and the numbers count the + and − in each row and column.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "magnetsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        let n = 6, t = 0;
+        const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], GS = 400, OX = (W - GS) / 2, OY = 66;
+        const inb = (r, c) => r >= 0 && c >= 0 && r < n && c < n;
+        function connected(g, v) { let start = null, total = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (g[r][c] === v) { total++; start = start || [r, c]; } if (!start) return true; const seen = new Set([start[0] * 99 + start[1]]), q = [start]; while (q.length) { const [r, c] = q.pop(); for (const [a, b] of D4) { const rr = r + a, cc = c + b; if (inb(rr, cc) && g[rr][cc] === v && !seen.has(rr * 99 + cc)) { seen.add(rr * 99 + cc); q.push([rr, cc]); } } } return seen.size === total; }
+        function block2(g, v) { for (let r = 0; r + 1 < n; r++) for (let c = 0; c + 1 < n; c++) if (g[r][c] === v && g[r + 1][c] === v && g[r][c + 1] === v && g[r + 1][c + 1] === v) return true; return false; }
+        const cellAt = (p) => { const s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); return inb(r, c) ? [r, c] : null; };
+
+        const SIZES = [6, 6, 8]; let dom = [], part = [], sol = [], g = [], rp = [], rm = [], cp = [], cm = [];
+        function tiling() { for (;;) { const id = Array.from({ length: n }, () => Array(n).fill(-1)), ds = []; let okk = true;
+                for (let r = 0; r < n && okk; r++) for (let c = 0; c < n && okk; c++) { if (id[r][c] >= 0) continue; const opts = []; if (c + 1 < n && id[r][c + 1] < 0) opts.push([r, c + 1]); if (r + 1 < n && id[r + 1][c] < 0) opts.push([r + 1, c]); if (!opts.length) { okk = false; break; } const [a, b] = opts[(Math.random() * opts.length) | 0]; id[r][c] = id[a][b] = ds.length; ds.push([[r, c], [a, b]]); }
+                if (okk) return [id, ds]; } }
+        function build(lv) { n = SIZES[lv]; [part, dom] = tiling(); const x = Array.from({ length: n }, () => Array(n).fill(0));
+            const clash = (r, c, v) => D4.some(([a, b]) => inb(r + a, c + b) && part[r + a][c + b] !== part[r][c] && x[r + a][c + b] === v);
+            for (const [[r1, c1], [r2, c2]] of dom.slice().sort(() => Math.random() - 0.5)) { if (Math.random() < 0.28) continue; const o = Math.random() < 0.5 ? [1, 2] : [2, 1];
+                for (const [v1, v2] of [o, [o[1], o[0]]]) if (!clash(r1, c1, v1) && !clash(r2, c2, v2)) { x[r1][c1] = v1; x[r2][c2] = v2; break; } }
+            sol = x; rp = x.map((row) => row.filter((v) => v === 1).length); rm = x.map((row) => row.filter((v) => v === 2).length); cp = [...Array(n).keys()].map((c) => x.filter((row) => row[c] === 1).length); cm = [...Array(n).keys()].map((c) => x.filter((row) => row[c] === 2).length);
+            g = Array.from({ length: n }, () => Array(n).fill(0)); }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        // g: 0 empty/unknown, 1 '+', 2 '−', 3 blank(neutral)
+        const cnt = (arr, v) => arr.filter((k) => k === v).length, col = (c) => g.map((row) => row[c]);
+        function check() { for (let i = 0; i < n; i++) if (cnt(g[i], 1) !== rp[i] || cnt(g[i], 2) !== rm[i] || cnt(col(i), 1) !== cp[i] || cnt(col(i), 2) !== cm[i]) return;
+            for (const [[r1, c1], [r2, c2]] of dom) { const a = g[r1][c1] === 3 ? 0 : g[r1][c1], b = g[r2][c2] === 3 ? 0 : g[r2][c2]; if (!((a === 0 && b === 0) || (a === 1 && b === 2) || (a === 2 && b === 1))) return; }
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if ((g[r][c] === 1 || g[r][c] === 2) && D4.some(([a, b]) => inb(r + a, c + b) && g[r + a][c + b] === g[r][c])) return; puz.solved(); }
+        function draw() { ctx.fillStyle = "#26232b"; ctx.fillRect(0, 0, W, H); if (!dom.length) build(0); puz.hud(TT(`Magnets ${puz.lv + 1}/${SIZES.length}`, `מגנטים ${puz.lv + 1}/${SIZES.length}`)); const s = (GS - 60) / n, ox = OX + 50, oy = OY + 40;
+            Kit.text(ctx, "+", ox - 32, oy - 22, 18, "#ff6b6b", "center", undefined, 900); Kit.text(ctx, "−", ox + n * s + 20, oy + n * s + 22, 18, "#6bb6ff", "center", undefined, 900);
+            for (let i = 0; i < n; i++) { const okc = (a, b) => (a === b ? "#7cff9a" : a > b ? "#ff8a8a" : "#fff"); Kit.text(ctx, String(cp[i]), ox + i * s + s / 2, oy - 22, 16, okc(cnt(col(i), 1), cp[i]), "center", undefined, 800); Kit.text(ctx, String(rp[i]), ox - 32, oy + i * s + s / 2 + 1, 16, okc(cnt(g[i], 1), rp[i]), "center", undefined, 800); Kit.text(ctx, String(cm[i]), ox + i * s + s / 2, oy + n * s + 22, 16, okc(cnt(col(i), 2), cm[i]), "center", undefined, 800); Kit.text(ctx, String(rm[i]), ox + n * s + 20, oy + i * s + s / 2 + 1, 16, okc(cnt(g[i], 2), rm[i]), "center", undefined, 800); }
+            for (const [[r1, c1], [r2, c2]] of dom) { const x = ox + Math.min(c1, c2) * s + 3, y = oy + Math.min(r1, r2) * s + 3, w = (Math.abs(c2 - c1) + 1) * s - 6, h = (Math.abs(r2 - r1) + 1) * s - 6, k = g[r1][c1]; ctx.fillStyle = k === 3 ? "#5a5560" : k ? "#efe7d7" : "#d8d2c6"; Kit.rr(ctx, x, y, w, h, 8); ctx.fill(); ctx.strokeStyle = "#111"; ctx.lineWidth = 2; ctx.stroke(); }
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const v = g[r][c], X = ox + c * s + s / 2, Y = oy + r * s + s / 2; if (v === 1 || v === 2) { const bad = D4.some(([a, b]) => inb(r + a, c + b) && g[r + a][c + b] === v); ctx.fillStyle = v === 1 ? "#e04848" : "#3a7fd8"; ctx.beginPath(); ctx.arc(X, Y, s * 0.32, 0, 7); ctx.fill(); if (bad) { ctx.strokeStyle = "#ff0"; ctx.lineWidth = 3; ctx.stroke(); } Kit.text(ctx, v === 1 ? "+" : "−", X, Y + 1, s * 0.5, "#fff", "center", undefined, 900); } else if (v === 3) Kit.text(ctx, "✕", X, Y + 1, s * 0.3, "#bbb", "center"); }
+            Kit.text(ctx, TT("Tap a half: + here → − here → blank → clear", "הקשה על חצי: + כאן ← − כאן ← ריק ← ניקוי"), W / 2, H - 14, 12, "#aab"); puz.overlay(OY + GS / 2); }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const p = Kit.point(cv, e), s = (GS - 60) / n, c = Math.floor((p.x - OX - 50) / s), r = Math.floor((p.y - OY - 40) / s); if (!inb(r, c)) return; const [a, b] = dom[part[r][c]].find(([p1, q1]) => p1 !== r || q1 !== c);
+            const st = g[r][c] === 1 ? 1 : g[r][c] === 2 ? 2 : g[r][c] === 3 ? 3 : 0, nx = (st + 1) % 4; g[r][c] = nx; g[a][b] = nx === 1 ? 2 : nx === 2 ? 1 : nx; beep(300 + nx * 90, 0.03); check(); });
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; g = sol.map((row) => row.map((v) => v || 3)); check(); }, wrong() { check(); } };
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Magnets</h2><p>Real magnets have a north and a south pole. Opposite poles attract and like poles repel, which is why this puzzle never lets two + or two − halves sit side by side. Every magnet has both poles: even if you snap a bar magnet in half, each piece gets its own north and south.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a half</td><td>+ → − → blank → clear</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Zeros are the easiest place to start.</li><li>A domino lying along a row with + count 0 can't be a magnet.</li><li>Signs alternate in a checkerboard pattern along chains of magnets.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Magnets</h3><p>Mark blanks where a row or column has 0 for both signs.</p><p>A horizontal magnet always puts one + and one − in its row.</p><p>Numbers turn green when matched and red when there are too many.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Dominosa/dominosa">Dominosa</a><a href="/BinaryPuzzle/binarypuzzle">Binary Puzzle</a><a href="/Tents/tents">Tents</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

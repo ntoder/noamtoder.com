@@ -1,0 +1,139 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הצלילו משבצות כדי לבנות חומה אחת מחוברת בלי ריבועי 2×2. כל רמז מפרט את אורכי הרצפים המוצללים בשמונה המשבצות שסביבו.">
+    <title>טאפה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Tapa/tapa"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Tapa/tapa"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Tapa/tapa"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Tapa/tapa">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">טאפה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>טאפה</h2>
+                <p id="startText">הצלילו משבצות כדי ליצור חומה אחת מחוברת צד לצד, בלי ריבוע 2×2 מוצלל לגמרי. משבצות רמז לעולם לא מוצללות. כל רמז מפרט את אורכי קבוצות המשבצות המוצללות בין שמונה המשבצות שסביבו (כולל אלכסונים). למשל, '3' פירושו שלוש משבצות מוצללות ברצף סביב הרמז, ו-'1 1' פירושו שתי משבצות מוצללות בודדות נפרדות. הקישו כדי לעבור בין הצללה ← נקודה ← ניקוי.</p>
+                <button class="btn" id="startBtn">🧱 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>כל החידות נפתרו!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ חידות חדשות</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">רמז 0 אומר שאף אחת משמונה השכנות אינה מוצללת.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tapa: shade squares to make one connected wall with no 2x2 blocks. Each clue lists the lengths of the shaded runs in the eight squares around it.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tapaBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        let n = 6, t = 0;
+        const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], GS = 400, OX = (W - GS) / 2, OY = 66;
+        const inb = (r, c) => r >= 0 && c >= 0 && r < n && c < n;
+        function connected(g, v) { let start = null, total = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (g[r][c] === v) { total++; start = start || [r, c]; } if (!start) return true; const seen = new Set([start[0] * 99 + start[1]]), q = [start]; while (q.length) { const [r, c] = q.pop(); for (const [a, b] of D4) { const rr = r + a, cc = c + b; if (inb(rr, cc) && g[rr][cc] === v && !seen.has(rr * 99 + cc)) { seen.add(rr * 99 + cc); q.push([rr, cc]); } } } return seen.size === total; }
+        function block2(g, v) { for (let r = 0; r + 1 < n; r++) for (let c = 0; c + 1 < n; c++) if (g[r][c] === v && g[r + 1][c] === v && g[r][c + 1] === v && g[r + 1][c + 1] === v) return true; return false; }
+        const cellAt = (p) => { const s = GS / n, c = Math.floor((p.x - OX) / s), r = Math.floor((p.y - OY) / s); return inb(r, c) ? [r, c] : null; };
+
+        const SIZES = [6, 7, 8], RING = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]]; let sol = [], clue = [], g = [];
+        function runs(x, r, c) { const v = RING.map(([a, b]) => (inb(r + a, c + b) && x[r + a][c + b] === 1 ? 1 : 0)); if (v.every((k) => k)) return [8]; const st = v.indexOf(0), out = []; let run = 0; for (let i = 1; i <= 8; i++) { const k = v[(st + i) % 8]; if (k) run++; else if (run) { out.push(run); run = 0; } } if (run) out.push(run); return out.sort((a, b) => a - b); }
+        const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+        function build(lv) { n = SIZES[lv]; for (;;) { const x = Array.from({ length: n }, () => Array(n).fill(0)); x[(Math.random() * n) | 0][(Math.random() * n) | 0] = 1; let cnt = 1; const target = Math.floor(n * n * 0.5);
+                for (let k = 0; k < 4000 && cnt < target; k++) { const r = (Math.random() * n) | 0, c = (Math.random() * n) | 0; if (x[r][c] || !D4.some(([a, b]) => inb(r + a, c + b) && x[r + a][c + b])) continue; x[r][c] = 1; if (block2(x, 1)) x[r][c] = 0; else cnt++; }
+                if (cnt < target * 0.75) continue; sol = x; break; }
+            clue = sol.map((row, r) => row.map((v, c) => (!v && Math.random() < 0.4 ? runs(sol, r, c) : null))); g = Array.from({ length: n }, () => Array(n).fill(0)); }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        function check() { const x = g.map((row) => row.map((v) => (v === 1 ? 1 : 0))); let any = false; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { if (x[r][c]) any = true; if (clue[r][c] && (x[r][c] || !same(runs(x, r, c), clue[r][c]))) return; } if (any && !block2(x, 1) && connected(x, 1)) puz.solved(); }
+        function draw() { ctx.fillStyle = "#1c2833"; ctx.fillRect(0, 0, W, H); if (!clue.length) build(0); puz.hud(TT(`Tapa ${puz.lv + 1}/${SIZES.length}`, `טאפה ${puz.lv + 1}/${SIZES.length}`)); const s = GS / n, x = g.map((row) => row.map((v) => (v === 1 ? 1 : 0)));
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const X = OX + c * s, Y = OY + r * s; ctx.fillStyle = g[r][c] === 1 ? "#2b3f63" : "#f1f3f6"; ctx.fillRect(X, Y, s, s); ctx.strokeStyle = "#98a3b3"; ctx.lineWidth = 1; ctx.strokeRect(X, Y, s, s);
+                if (g[r][c] === 2) { ctx.fillStyle = "#89a"; ctx.beginPath(); ctx.arc(X + s / 2, Y + s / 2, 4, 0, 7); ctx.fill(); }
+                if (clue[r][c]) { const cl = clue[r][c], ok = same(runs(x, r, c), cl), fs = cl.length > 2 ? s * 0.24 : s * 0.34, col = ok ? "#2f9e5a" : "#222"; if (cl.length <= 1) Kit.text(ctx, String(cl[0] || 0), X + s / 2, Y + s / 2 + 1, s * 0.42, col, "center", undefined, 800); else cl.forEach((v, i) => { const ang = -Math.PI / 2 + (i * 2 * Math.PI) / cl.length - (cl.length === 2 ? Math.PI / 4 : 0), rad = s * 0.2; Kit.text(ctx, String(v), X + s / 2 + Math.cos(ang) * rad, Y + s / 2 + Math.sin(ang) * rad + 1, fs, col, "center", undefined, 800); }); } }
+            if (block2(x, 1)) Kit.text(ctx, TT("No 2×2 shaded blocks!", "אסור ריבוע 2×2 מוצלל!"), W / 2, OY + GS + 44, 13, "#ff9a8a");
+            Kit.text(ctx, TT("Tap: shade → dot → clear", "הקשה: הצללה ← נקודה ← ניקוי"), W / 2, OY + GS + 24, 12, "#aab"); puz.overlay(OY + GS / 2); }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const q = cellAt(Kit.point(cv, e)); if (!q || clue[q[0]][q[1]]) return; g[q[0]][q[1]] = (g[q[0]][q[1]] + 1) % 3; beep(g[q[0]][q[1]] === 1 ? 330 : 520, 0.03); check(); });
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; g = sol.map((a) => a.slice()); check(); }, wrong() { check(); } };
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על טאפה</h2><p>טאפה הומצאה ב-2007 בידי סרקן יורקלי, מעצב חידות טורקי, והפכה במהירות לאהובה באליפויות עולם בחידות. בחידה מתארים את רצפי המשבצות המוצללות סביב כל רמז.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה</td><td>הצללה ← נקודה ← ניקוי</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>רמזים גדולים כמו 7 או 8 מצלילים כמעט הכול סביבם.</li><li>מספרים נפרדים כמו '1 1' חייבים רווח בין הרצפים.</li><li>הימנעו מריבועי 2×2 מוצללים: אזהרה אדומה מופיעה אם יוצרים כזה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Tapa</h3><p>Start with big clues and 0s.</p><p>Make sure the wall can always reach every part of itself.</p><p>Use dots for squares you know are white.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Nurikabe/nurikabe">נוריקאבה</a><a href="/he/Mosaic/mosaic">פסיפס</a><a href="/he/YinYang/yinyang">יין-יאנג</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

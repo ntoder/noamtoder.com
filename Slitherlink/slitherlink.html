@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Slitherlink loop puzzles, free online. Draw one closed loop so each number counts its loop edges. Three new grids every game, from 5×5 to 7×7.">
+    <title>Slitherlink · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Slitherlink/slitherlink"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Slitherlink/slitherlink"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Slitherlink/slitherlink"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Slitherlink/slitherlink"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Slither<span>link</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="500"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Slitherlink</h2>
+                <p id="startText">Connect the dots with lines to make one single loop that never crosses or touches itself and has no loose ends. Each number in a square says exactly how many of that square's four sides are part of the loop. Squares without a number can have any number of sides used. Tap an edge once to draw a line, twice to mark it with ✕ (meaning 'no line here'), and a third time to clear it. Numbers turn green when they're satisfied.</p>
+                <button class="btn" id="startBtn">➰ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All puzzles solved!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ New puzzles</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">A 0 means none of its four sides are used: mark them all with ✕ first.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Slitherlink: draw one closed loop along the grid lines. Each number says how many of the four edges around it are part of the loop.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "slitherlinkBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // shared puzzle helper: levels, timer, scoring, the "Solved!" banner and a number pad
+        const puz = (() => {
+            let o = null, padKeys = [];
+            const api = {
+                state: "ready", lv: 0, score: 0, tm: 0, msg: null,
+                init(opts) { o = opts; },
+                start() { api.lv = 0; api.score = 0; api.tm = 0; api.msg = null; o.build(0); api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); },
+                solved() {
+                    if (api.state !== "play") return; const n = o.size(api.lv), pts = n * n * 10 + Math.max(0, Math.round(n * 30 - api.tm)) * 2;
+                    api.score += pts; Kit.stat("score", api.score); Kit.tune([523, 659, 784, 1047], 0.08, "triangle", 0.05); api.msg = { s: TT(`Solved! +${pts}`, `נפתר! +${pts}`), a: 2 }; api.state = "wait";
+                    setTimeout(() => { if (api.state !== "wait") return; api.lv++; if (api.lv >= o.levels) { api.state = "over"; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("All puzzles solved!", "כל החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.show("over"); return; } api.tm = 0; o.build(api.lv); api.state = "play"; }, 1700);
+                },
+                tick(dt) { if (api.msg) api.msg.a -= dt; if (api.state === "play") api.tm += dt; },
+                hud(title) { Kit.text(ctx, title, W / 2, 22, 16, "#fff", "center", undefined, 800); Kit.text(ctx, `⏱ ${Math.floor(api.tm)}s`, W / 2, 46, 13, "#abc"); },
+                overlay(y) { if (api.msg && api.msg.a > 0) { ctx.globalAlpha = Math.min(1, api.msg.a); ctx.fillStyle = "rgba(0,0,0,.78)"; Kit.rr(ctx, 70, y - 24, W - 140, 46, 12); ctx.fill(); Kit.text(ctx, api.msg.s, W / 2, y, 19, api.msg.c || "#7cff9a", "center", undefined, 900); ctx.globalAlpha = 1; } },
+                say(s, c = "#ffb0a0") { api.msg = { s, a: 1.6, c }; },
+                pad(y, max, cur) { padKeys = []; const n = max + 1, w = Math.min(44, (W - 20) / n - 4); let x = (W - n * (w + 4) + 4) / 2; for (let k = 1; k <= max + 1; k++) { const v = k > max ? 0 : k; padKeys.push({ v, x, y, w, h: 44 }); ctx.fillStyle = v === cur && v ? "#7c5cff" : "rgba(255,255,255,.14)"; Kit.rr(ctx, x, y, w, 44, 9); ctx.fill(); Kit.text(ctx, v ? String(v) : "⌫", x + w / 2, y + 23, 19, "#fff", "center", undefined, 800); x += w + 4; } },
+                padHit(px, py) { for (const k of padKeys) if (px >= k.x && px <= k.x + k.w && py >= k.y && py <= k.y + k.h) return k.v; return null; }
+            };
+            return api;
+        })();
+        const SIZES = [5, 6, 7], GS = 400, OX = (W - GS) / 2, OY = 66;
+        let n = 5, clue = [], sol = null, eh = [], ev = [], t = 0; // eh[r][c]: horizontal edge on top of row r (r 0..n), col c; ev[r][c]: vertical edge left of col c
+        const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        function gen() {
+            for (;;) { const inside = Array.from({ length: n }, () => Array(n).fill(false)); const st = [[(Math.random() * n) | 0, (Math.random() * n) | 0]]; inside[st[0][0]][st[0][1]] = true; let cnt = 1, target = Math.floor(n * n * (0.35 + Math.random() * 0.2));
+                for (let k = 0; k < 4000 && cnt < target; k++) { const fr = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!inside[r][c] && D4.some(([a, b]) => inside[r + a] && inside[r + a][c + b])) fr.push([r, c]); if (!fr.length) break; const [r, c] = fr[(Math.random() * fr.length) | 0]; inside[r][c] = true; if (!holeFree(inside) || !touchSafe(inside)) inside[r][c] = false; else cnt++; }
+                if (cnt < target * 0.7) continue; sol = inside; const full = inside.map((row, r) => row.map((v, c) => D4.filter(([a, b]) => (inside[r + a] ? !!inside[r + a][c + b] : false) !== v).length)); clue = full.map((row) => row.map((v) => (Math.random() < 0.62 ? v : -1))); return; } }
+        function holeFree(g) { const seen = g.map((row) => row.map(() => false)), q = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if ((r === 0 || c === 0 || r === n - 1 || c === n - 1) && !g[r][c]) { seen[r][c] = true; q.push([r, c]); } while (q.length) { const [r, c] = q.pop(); for (const [a, b] of D4) { const rr = r + a, cc = c + b; if (rr >= 0 && cc >= 0 && rr < n && cc < n && !g[rr][cc] && !seen[rr][cc]) { seen[rr][cc] = true; q.push([rr, cc]); } } } for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!g[r][c] && !seen[r][c]) return false; return true; }
+        function touchSafe(g) { for (let r = 0; r + 1 < n; r++) for (let c = 0; c + 1 < n; c++) { const a = g[r][c], b = g[r][c + 1], d = g[r + 1][c], e = g[r + 1][c + 1]; if ((a && e && !b && !d) || (b && d && !a && !e)) return false; } return true; }
+        function build(lv) { n = SIZES[lv]; gen(); eh = Array.from({ length: n + 1 }, () => Array(n).fill(0)); ev = Array.from({ length: n }, () => Array(n + 1).fill(0)); }
+        puz.init({ levels: SIZES.length, build, size: () => n });
+        const around = (r, c) => (eh[r][c] === 1) + (eh[r + 1][c] === 1) + (ev[r][c] === 1) + (ev[r][c + 1] === 1);
+        function check() { for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (clue[r][c] >= 0 && around(r, c) !== clue[r][c]) return;
+            const deg = Array.from({ length: n + 1 }, () => Array(n + 1).fill(0)); let edges = 0, start = null; for (let r = 0; r <= n; r++) for (let c = 0; c < n; c++) if (eh[r][c] === 1) { deg[r][c]++; deg[r][c + 1]++; edges++; start = [r, c]; } for (let r = 0; r < n; r++) for (let c = 0; c <= n; c++) if (ev[r][c] === 1) { deg[r][c]++; deg[r + 1][c]++; edges++; start = start || [r, c]; }
+            if (!edges || deg.some((row) => row.some((d) => d !== 0 && d !== 2))) return;
+            // walk the loop and make sure it uses every edge
+            const nb = (r, c) => { const o = []; if (c < n && eh[r][c] === 1) o.push([r, c + 1]); if (c > 0 && eh[r][c - 1] === 1) o.push([r, c - 1]); if (r < n && ev[r][c] === 1) o.push([r + 1, c]); if (r > 0 && ev[r - 1][c] === 1) o.push([r - 1, c]); return o; };
+            let prev = null, cur = start, steps = 0; do { const nx = nb(cur[0], cur[1]).find((p) => !prev || p[0] !== prev[0] || p[1] !== prev[1]); prev = cur; cur = nx; steps++; } while (cur && (cur[0] !== start[0] || cur[1] !== start[1]) && steps < 1000);
+            if (steps === edges) puz.solved(); }
+        function draw() {
+            ctx.fillStyle = "#13202b"; ctx.fillRect(0, 0, W, H); if (!clue.length) { n = 5; build(0); }
+            puz.hud(TT(`Slitherlink ${puz.lv + 1}/${SIZES.length}`, `סליתרלינק ${puz.lv + 1}/${SIZES.length}`)); const s = GS / n;
+            ctx.fillStyle = "#f3f0e6"; ctx.fillRect(OX - 10, OY - 10, GS + 20, GS + 20);
+            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (clue[r][c] >= 0) { const done = around(r, c), col = done === clue[r][c] ? "#2f9e5a" : done > clue[r][c] ? "#d33" : "#222"; Kit.text(ctx, String(clue[r][c]), OX + c * s + s / 2, OY + r * s + s / 2 + 1, s * 0.45, col, "center", undefined, 800); }
+            const line = (x1, y1, x2, y2, v) => { if (v === 1) { ctx.strokeStyle = "#1b3a6b"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); } else if (v === 2) { const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; ctx.strokeStyle = "#c33"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(mx - 4, my - 4); ctx.lineTo(mx + 4, my + 4); ctx.moveTo(mx + 4, my - 4); ctx.lineTo(mx - 4, my + 4); ctx.stroke(); } };
+            for (let r = 0; r <= n; r++) for (let c = 0; c < n; c++) line(OX + c * s, OY + r * s, OX + (c + 1) * s, OY + r * s, eh[r][c]);
+            for (let r = 0; r < n; r++) for (let c = 0; c <= n; c++) line(OX + c * s, OY + r * s, OX + c * s, OY + (r + 1) * s, ev[r][c]);
+            ctx.fillStyle = "#333"; for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) { ctx.beginPath(); ctx.arc(OX + c * s, OY + r * s, 3, 0, 7); ctx.fill(); }
+            Kit.text(ctx, TT("Tap an edge: line → ✕ → empty", "הקישו על צלע: קו ← ✕ ← ריק"), W / 2, OY + GS + 26, 12, "#9ab");
+            puz.overlay(OY + GS / 2);
+        }
+        cv.addEventListener("pointerdown", (e) => { if (puz.state !== "play") return; const p = Kit.point(cv, e), s = GS / n, fx = (p.x - OX) / s, fy = (p.y - OY) / s; const cx = Math.round(fx), cy = Math.round(fy), dx = Math.abs(fx - cx), dy = Math.abs(fy - cy); if (dy < dx) { const r = cy, c = Math.floor(fx); if (r >= 0 && r <= n && c >= 0 && c < n && dy < 0.35) { eh[r][c] = (eh[r][c] + 1) % 3; beep(eh[r][c] === 1 ? 520 : 300, 0.03); check(); } } else { const r = Math.floor(fy), c = cx; if (r >= 0 && r < n && c >= 0 && c <= n && dx < 0.35) { ev[r][c] = (ev[r][c] + 1) % 3; beep(ev[r][c] === 1 ? 520 : 300, 0.03); check(); } } });
+        $("startBtn").onclick = puz.start; $("againBtn").onclick = puz.start;
+        Kit.loop((dt) => { t += dt; puz.tick(dt); draw(); }).start();
+        if (window.__test) window.__test.pz = { get s() { return { state: puz.state, lv: puz.lv, score: puz.score, n }; }, solve() { if (puz.state !== "play") return; const g = (r, c) => (r >= 0 && c >= 0 && r < n && c < n ? sol[r][c] : false); for (let r = 0; r <= n; r++) for (let c = 0; c < n; c++) eh[r][c] = g(r - 1, c) !== g(r, c) ? 1 : 0; for (let r = 0; r < n; r++) for (let c = 0; c <= n; c++) ev[r][c] = g(r, c - 1) !== g(r, c) ? 1 : 0; check(); }, wrong() { eh[0][0] = 1; check(); eh[0][0] = 0; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Slitherlink</h2><p>Slitherlink was published by Nikoli in Japan in 1989 and has become one of the world's best-loved pencil puzzles. Its rules fit in a sentence, but solving it teaches a powerful idea: every dot on the loop must have exactly two lines, never one and never three. Many deductions come from that simple fact.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap an edge</td><td>Line → ✕ → clear</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Every dot has 0 or 2 lines, never 1 or 3.</li><li>A 3 next to a 0 lets you draw three lines right away.</li><li>Use ✕ marks generously: they make the next step easier.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Slitherlink</h3><p>Start with 0s: cross out all four of their sides.</p><p>Look at corners. A 3 in a corner uses both outer edges; a 1 in a corner can't use them both.</p><p>Follow the loop: if a dot already has two lines, cross out every other edge at that dot.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Masyu/masyu">Masyu</a><a href="/Nurikabe/nurikabe">Nurikabe</a><a href="/Bridges/bridges">Bridges</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
