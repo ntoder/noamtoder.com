@@ -1,0 +1,163 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="חפרו דרך מערות תת-קרקעיות, אספו את אבני החן ומהרו ליציאה לפני שהזמן נגמר. זהירות: סלעים נופלים ברגע שחופרים את מה שמחזיק אותם!">
+    <title>חופר המנהרות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/TunnelDigger/tunneldigger"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TunnelDigger/tunneldigger"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TunnelDigger/tunneldigger"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TunnelDigger/tunneldigger">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">חופר המנהרות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="440"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>חופר המנהרות</h2>
+                <p id="startText">אתם כורים במערה מלאה באדמה, סלעים ואבני חן. לכו דרך האדמה כדי לחפור מנהרות. סלעים ואבני חן נופלים כשיש מתחתיהם מקום ריק, והם מתגלגלים מסלעים אחרים. סלע שכבר נופל ימעך אתכם, אבל סלע שנח על הראש שלכם בטוח כל עוד אתם לא עוצרים מתחתיו בזמן שהוא נופל. אפשר לדחוף סלע הצידה למקום ריק. אספו מספיק אבני חן כדי לפתוח את היציאה (למטה מימין) והגיעו אליה לפני שהזמן נגמר. כל מערה חדשה וקצת יותר קשה.</p>
+                <button class="btn" id="startBtn">⛏️ משחק</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">מקלדת: חיצים או WASD לתנועה (החזיקו כדי להמשיך), R להתחלת המערה מחדש (עולה חיים). מגע: לחצו והחזיקו בצד שאליו רוצים לזוז.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tunnel Digger: dig through the dirt, collect the gems, and reach the exit. Rocks fall when you dig out what's under them, so don't stand beneath one!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tunneldiggerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const C = 15, R = 12, CS = Math.floor(Math.min(W / C, (H - 40) / R)), OX = (W - C * CS) / 2, OY = 40;
+        // 0 empty, 1 dirt, 2 wall, 3 rock, 4 gem, 5 exit
+        let state = "ready", g = [], fallingSet = new Set(), pl = { x: 1, y: 1, dead: false }, need = 0, got = 0, level = 1, lives = 3, score = 0, timeLeft = 0, t = 0, tick = 0, moveT = 0, dir = null, ptrDir = null, msg = null, exitOpen = false, fx = [];
+        Kit.stat("best", Kit.best(BEST));
+        function gen() {
+            g = Array.from({ length: R }, (_, y) => Array.from({ length: C }, (_, x) => (x === 0 || y === 0 || x === C - 1 || y === R - 1 ? 2 : 1)));
+            const rockP = Math.min(0.22, 0.1 + level * 0.015), gemP = 0.08;
+            for (let y = 1; y < R - 1; y++) for (let x = 1; x < C - 1; x++) { const r = Math.random(); if (r < rockP) g[y][x] = 3; else if (r < rockP + gemP) g[y][x] = 4; else if (r < rockP + gemP + 0.04) g[y][x] = 2; else if (r < rockP + gemP + 0.08) g[y][x] = 0; }
+            for (let k = 0; k < 2 + level; k++) { const y = 2 + ((Math.random() * (R - 4)) | 0), x0 = 2 + ((Math.random() * (C - 8)) | 0); if (Math.random() < 0.5) for (let x = x0; x < x0 + 4; x++) g[y][x] = 2; }
+            pl = { x: 1, y: 1, dead: false }; g[1][1] = 0; g[1][2] = 1; g[2][1] = 1; g[R - 2][C - 2] = 5; for (let y = R - 5; y < R - 2; y++) g[y][C - 2] = 1; for (let x = C - 5; x < C - 2; x++) g[R - 2][x] = 1;
+            const gems = g.flat().filter((v) => v === 4).length; need = Math.max(3, Math.min(gems - 2, 6 + level * 2)); got = 0; exitOpen = false; timeLeft = 100 + level * 5; fallingSet = new Set(); fx = [];
+        }
+        function start() { level = 1; lives = 3; score = 0; gen(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; beep(110, 0.7, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Reached cave", "הגעתם למערה")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 600); }
+        function die(why) { if (pl.dead) return; pl.dead = true; lives--; msg = { s: why, t: 1.6 }; beep(140, 0.5, "sawtooth", 0.06); fx.push({ x: pl.x, y: pl.y, t: 0.8 }); setTimeout(() => { if (lives <= 0) return end(); gen(); }, 1300); }
+        function step(dx, dy) {
+            if (state !== "play" || pl.dead) return; const nx = pl.x + dx, ny = pl.y + dy, v = g[ny][nx];
+            if (v === 2) return; if (v === 5 && !exitOpen) return;
+            if (v === 3) { if (dy || g[ny][nx + dx] !== 0 || Math.random() < 0.25) return; g[ny][nx + dx] = 3; g[ny][nx] = 0; beep(120, 0.04, "square", 0.04); }
+            if (v === 4) { got++; score += 10; Kit.stat("score", score); tune([988, 1319], 0.04, "triangle", 0.04); if (got >= need && !exitOpen) { exitOpen = true; tune([523, 659, 784, 1047], 0.06, "square", 0.04); msg = { s: TT("The exit is open!", "היציאה פתוחה!"), t: 1.6 }; } }
+            else if (v === 1) beep(220 + Math.random() * 40, 0.02, "triangle", 0.02);
+            if (v === 5) { score += 100 + Math.floor(timeLeft) * 2; Kit.stat("score", score); level++; tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.06); msg = { s: `${TT("Cave", "מערה")} ${level}!`, t: 1.4 }; gen(); return; }
+            g[ny][nx] = 0; g[pl.y][pl.x] = 0; pl.x = nx; pl.y = ny;
+        }
+        function physics() {
+            const nf = new Set();
+            for (let y = R - 2; y >= 1; y--) for (let x = 1; x < C - 1; x++) {
+                const v = g[y][x]; if (v !== 3 && v !== 4) continue; const k = y * C + x, wasF = fallingSet.has(k);
+                const below = g[y + 1][x], plBelow = pl.x === x && pl.y === y + 1;
+                if (plBelow) { if (wasF && !pl.dead) { die(TT("Squashed by a rock!", "נמעכתם מסלע!")); } continue; }
+                if (below === 0) { g[y + 1][x] = v; g[y][x] = 0; nf.add((y + 1) * C + x); continue; }
+                if (below === 3 || below === 4 || below === 2) { for (const s of Math.random() < 0.5 ? [-1, 1] : [1, -1]) { if (g[y][x + s] === 0 && g[y + 1][x + s] === 0 && !(pl.x === x + s && (pl.y === y || pl.y === y + 1))) { g[y][x + s] = v; g[y][x] = 0; nf.add(y * C + x + s); break; } } }
+                if (wasF && !nf.has((y + 1) * C + x)) beep(80, 0.05, "square", 0.03);
+            }
+            fallingSet = nf;
+        }
+        function update(dt) {
+            fx.forEach((f) => (f.t -= dt)); fx = fx.filter((f) => f.t > 0); if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+            if (state !== "play") return; if (!pl.dead) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; die(TT("Out of time!", "נגמר הזמן!")); } }
+            tick += dt; if (tick >= 0.14) { tick = 0; physics(); }
+            moveT -= dt; const d = dir || ptrDir; if (d && moveT <= 0) { step(d[0], d[1]); moveT = 0.13; }
+        }
+        function draw() {
+            ctx.fillStyle = "#120c08"; ctx.fillRect(0, 0, W, H);
+            if (!g.length) { level = 1; gen(); }
+            for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
+                const v = g[y][x], X = OX + x * CS, Y = OY + y * CS;
+                if (v === 1) { ctx.fillStyle = "#7a5230"; ctx.fillRect(X, Y, CS, CS); ctx.fillStyle = "#6a4426"; for (let k = 0; k < 4; k++) ctx.fillRect(X + ((x * 7 + k * 11) % (CS - 4)), Y + ((y * 5 + k * 13) % (CS - 4)), 3, 3); }
+                else if (v === 2) { ctx.fillStyle = "#56596a"; ctx.fillRect(X, Y, CS, CS); ctx.strokeStyle = "#3d3f4c"; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, CS / 2 - 1, CS / 2 - 1); ctx.strokeRect(X + CS / 2, Y + CS / 2, CS / 2 - 1, CS / 2 - 1); }
+                else if (v === 3) { ctx.fillStyle = "#9a8f84"; ctx.beginPath(); ctx.ellipse(X + CS / 2, Y + CS / 2 + 1, CS * 0.45, CS * 0.42, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#b8ada2"; ctx.beginPath(); ctx.arc(X + CS * 0.38, Y + CS * 0.38, CS * 0.14, 0, 7); ctx.fill(); }
+                else if (v === 4) { const s = CS * 0.34, cx = X + CS / 2, cy = Y + CS / 2; ctx.fillStyle = `hsl(${(x * 40 + y * 70) % 360},85%,62%)`; ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s, cy); ctx.lineTo(cx, cy + s); ctx.lineTo(cx - s, cy); ctx.fill(); ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.3 * Math.sin(t * 5 + x + y)})`; ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s * 0.4, cy - s * 0.2); ctx.lineTo(cx - s * 0.2, cy - s * 0.2); ctx.fill(); }
+                else if (v === 5) { ctx.fillStyle = exitOpen ? `hsl(140,70%,${45 + Math.sin(t * 6) * 12}%)` : "#3a2e24"; Kit.rr(ctx, X + 3, Y + 3, CS - 6, CS - 6, 6); ctx.fill(); Kit.text(ctx, exitOpen ? "🚪" : "🔒", X + CS / 2, Y + CS / 2 + 1, CS * 0.5); }
+            }
+            if (!pl.dead) { const X = OX + pl.x * CS + CS / 2, Y = OY + pl.y * CS + CS / 2; ctx.fillStyle = "#ffcf5a"; ctx.beginPath(); ctx.arc(X, Y - 3, CS * 0.28, 0, 7); ctx.fill(); ctx.fillStyle = "#e0453a"; ctx.fillRect(X - CS * 0.3, Y - CS * 0.38, CS * 0.6, CS * 0.14); ctx.fillStyle = "#2b6cb0"; Kit.rr(ctx, X - CS * 0.24, Y + CS * 0.12, CS * 0.48, CS * 0.3, 4); ctx.fill(); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(X - 4, Y - 4, 2, 0, 7); ctx.arc(X + 4, Y - 4, 2, 0, 7); ctx.fill(); }
+            fx.forEach((f) => { ctx.strokeStyle = `rgba(255,200,120,${f.t})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(OX + f.x * CS + CS / 2, OY + f.y * CS + CS / 2, (0.8 - f.t) * 60, 0, 7); ctx.stroke(); });
+            Kit.text(ctx, `💎 ${got}/${need}`, 12, 20, 16, got >= need ? "#7cff9a" : "#fff", "left"); Kit.text(ctx, `${TT("Cave", "מערה")} ${level}`, W / 2, 20, 15, "#ffd166"); Kit.text(ctx, `⏱ ${Math.ceil(timeLeft)}  ${"❤️".repeat(Math.max(0, lives))}`, W - 12, 20, 14, timeLeft < 15 ? "#ff7a8a" : "#fff", "right");
+            if (msg) { ctx.fillStyle = "rgba(0,0,0,.7)"; Kit.rr(ctx, W / 2 - 130, H / 2 - 24, 260, 48, 12); ctx.fill(); Kit.text(ctx, msg.s, W / 2, H / 2, 20, "#ffd166"); }
+        }
+        const DIRS = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] };
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d", KeyA: "l", KeyD: "r", KeyW: "u", KeyS: "d", KeyR: "x" }, (a) => { if (a === "x") { if (state === "play" && !pl.dead) die(TT("Cave restarted", "המערה התחילה מחדש")); return; } dir = DIRS[a]; moveT = 0; }, (a) => { if (dir === DIRS[a]) dir = null; });
+        const ptrToDir = (e) => { const p = Kit.point(cv, e), dx = p.x - (OX + pl.x * CS + CS / 2), dy = p.y - (OY + pl.y * CS + CS / 2); if (Math.hypot(dx, dy) < CS * 0.4) return null; return Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]; };
+        cv.addEventListener("pointerdown", (e) => { ptrDir = ptrToDir(e); moveT = 0; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (ptrDir) ptrDir = ptrToDir(e) || ptrDir; });
+        addEventListener("pointerup", () => (ptrDir = null));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.td = { get s() { return { state, score, level, got, need, lives }; }, ai() {
+            if (state !== "play" || pl.dead) return; // BFS to nearest gem (or the open exit), avoiding cells directly under rocks
+            const goal = (x, y) => (exitOpen ? g[y][x] === 5 : g[y][x] === 4); const seen = new Map([[pl.y * C + pl.x, null]]), q = [[pl.x, pl.y]];
+            while (q.length) { const [x, y] = q.shift(); if (goal(x, y)) { let k = y * C + x, prev = seen.get(k); while (prev !== null && seen.get(prev) !== null) { k = prev; prev = seen.get(k); } const tx = k % C, ty = (k / C) | 0; step(tx - pl.x, ty - pl.y); return; } for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, v = g[ny][nx], k = ny * C + nx; if (seen.has(k) || v === 2 || v === 3 || (v === 5 && !exitOpen)) continue; if (!exitOpen && g[ny - 1][nx] === 3 && v !== 0 && !goal(nx, ny)) continue; seen.set(k, y * C + x); q.push([nx, ny]); } }
+            const d = [[1, 0], [0, 1], [-1, 0], [0, -1]][(Math.random() * 4) | 0]; step(d[0], d[1]); }, open() { got = need; exitOpen = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על חופר המנהרות</h2><p>משחקי חפירת מערות עם סלעים נופלים היו קלאסיקה במחשבים הביתיים של שנות ה-80. הם בנויים על כמה כללי פיזיקה פשוטים (סלעים נופלים למקום ריק ומתגלגלים מדברים עגולים), אבל הכללים האלה הופכים כל מערה לחידה: חופרים בסדר הלא נכון וסלע חוסם את הדרך היחידה לאבן חן, או מתרסק עליכם.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חיצים / WASD</td><td>תנועה וחפירה</td></tr><tr><td>R</td><td>התחלת המערה מחדש</td></tr><tr><td>החזקה על המסך</td><td>שליטה במגע</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>אף פעם אל תחפרו ישר למעלה מתחת לסלע ואז תעצרו.</li><li>חפרו קודם מנהרה מהצד, ואז הסירו את האדמה שמתחת לסלע מהצד כדי שייפול בבטחה.</li><li>סלעים על סלעים מתגלגלים הצידה, אז שימו לב גם לאלכסונים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Tunnel Digger</h3><p>Plan your path from the bottom up. Gems high up in the cave are safer to collect after you've cleared space below them.</p><p>To get a gem that's under a rock, approach from the side. When you take the gem, the rock drops into the hole you came from, not on you.</p><p>If a rock blocks your way sideways and there's an empty space beyond it, walk into it to push it.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/DrillDown/drilldown">קדיחה למטה</a><a href="/he/BoxPusher/boxpusher">דוחף הארגזים</a><a href="/he/TreasureDig/treasuredig">חפירת אוצרות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

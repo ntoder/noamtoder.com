@@ -1,0 +1,157 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="שרשרת גולות מתגלגלת בספירלה לכיוון החור. ירו גולות לתוך השרשרת כדי ליצור קבוצות של שלוש או יותר ועצרו אותה לפני שהיא מגיעה!">
+    <title>יורה הגולות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/MarbleShooter/marbleshooter"><link rel="alternate" hreflang="en" href="https://noamtoder.com/MarbleShooter/marbleshooter"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/MarbleShooter/marbleshooter"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/MarbleShooter/marbleshooter">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">יורה הגולות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="480"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>יורה הגולות</h2>
+                <p id="startText">שרשרת ארוכה של גולות צבעוניות מתגלגלת במסלול הספירלה לכיוון החור השחור. אתם הצפרדע באמצע. כוונו וירו גולה לתוך השרשרת: אם היא נוחתת ליד שתיים או יותר באותו צבע, כולן מתפוצצות. כשרווח נסגר ושני צבעים תואמים נפגשים, גם הם מתפוצצים, לקומבו. נקו את כל הגולות כדי לסיים את השלב. אם השרשרת מגיעה לחור, המשחק נגמר. הגולה הקטנה מאחורי הצפרדע היא הבאה; הקישו על הצפרדע כדי להחליף ביניהן.</p>
+                <button class="btn" id="startBtn">🐸 משחק</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">כוונו עם העכבר או האצבע ולחצו כדי לירות. הקשה על הצפרדע, לחיצה ימנית או ↓ מחליפות גולות. מקלדת: ← → כיוון, רווח ירייה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Marble Shooter: a chain of marbles rolls along a spiral toward the hole. Shoot marbles into the chain to make groups of three and stop it reaching the end.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "marbleshooterBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const CX = W / 2, CY = H / 2 + 6, R = 11, D = 22, COL = ["#ff4d6d", "#ffd166", "#3ddc84", "#4cc9f0", "#c77dff"];
+        let state = "ready", path = [], plen = 0, chain = [], head = 0, toSpawn = 0, shot = null, gun = 0, nxt = 0, aim = -Math.PI / 2, score = 0, level = 1, t = 0, pops = [], combo = 0, speed = 0, back = 0;
+        Kit.stat("best", Kit.best(BEST));
+        (function build() { const pts = []; for (let a = 0; a <= Math.PI * 2 * 1.75; a += 0.02) { const r = 215 - a * 13.5; pts.push([CX + Math.cos(a + 2.2) * r, CY + Math.sin(a + 2.2) * r]); } let L = 0; path = pts.map((p, i) => { if (i) L += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); return { x: p[0], y: p[1], l: L }; }); plen = L; })();
+        function at(s) { if (s <= 0) return path[0]; if (s >= plen) return path[path.length - 1]; let lo = 0, hi = path.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (path[m].l < s) lo = m; else hi = m; } const a = path[lo], b = path[hi], f = (s - a.l) / (b.l - a.l || 1); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; }
+        const ncol = () => Math.min(COL.length, 3 + Math.floor((level + 1) / 2));
+        const present = () => { const s = new Set(chain); return s.size ? [...s] : [0]; };
+        const rnd = () => { const p = present(); return p[(Math.random() * p.length) | 0]; };
+        function setupLevel() { chain = []; head = 0; toSpawn = 30 + level * 10; speed = 26 + level * 4; back = 0; for (let i = 0; i < 12; i++) { chain.push((Math.random() * ncol()) | 0); toSpawn--; } head = 12 * D + 40; gun = rnd(); nxt = rnd(); }
+        function start() { score = 0; level = 1; setupLevel(); shot = null; pops = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; beep(110, 0.7, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Reached level", "הגעתם לשלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 600); }
+        const posOf = (i) => head - i * D; // chain[0] is the front (closest to the hole)
+        function popAt(i, mult) {
+            const c = chain[i]; let a = i, b = i; while (a > 0 && chain[a - 1] === c) a--; while (b < chain.length - 1 && chain[b + 1] === c) b++;
+            if (b - a + 1 < 3) return false;
+            for (let k = a; k <= b; k++) { const p = at(posOf(k)); pops.push({ x: p.x, y: p.y, c: COL[chain[k]], t: 0.4 }); }
+            const n = b - a + 1; chain.splice(a, n); score += n * 10 * mult + (n > 3 ? (n - 3) * 20 : 0); Kit.stat("score", score);
+            tune([523 + mult * 60, 659 + mult * 60, 784 + mult * 60], 0.05, "triangle", 0.05);
+            // the front part slides back to meet the rest; check for a follow-up match where they join
+            head -= n * D; if (a > 0) { back = Math.max(back, 0.4); if (a < chain.length && chain[a - 1] === chain[a]) popAt(a, mult + 1); }
+            return true;
+        }
+        function fire() { if (state !== "play" || shot) return; shot = { x: CX, y: CY, vx: Math.cos(aim) * 620, vy: Math.sin(aim) * 620, c: gun }; gun = nxt; nxt = rnd(); beep(700, 0.03, "square", 0.03); }
+        function swap() { if (state !== "play") return; [gun, nxt] = [nxt, gun]; beep(450, 0.03, "triangle", 0.03); }
+        function update(dt) {
+            pops.forEach((p) => (p.t -= dt)); pops = pops.filter((p) => p.t > 0);
+            if (state !== "play") return;
+            back = Math.max(0, back - dt); const danger = posOf(0) / plen;
+            if (!back) head += dt * (danger > 0.85 ? speed * 0.5 : speed);
+            while (toSpawn > 0 && posOf(chain.length - 1) > D) { chain.push((Math.random() * ncol()) | 0); toSpawn--; }
+            if (chain.length && posOf(0) >= plen) return end();
+            if (!chain.length && toSpawn <= 0) { score += 300 * level; Kit.stat("score", score); level++; tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.06); setupLevel(); shot = null; return; }
+            if (!chain.length && toSpawn > 0) { chain.push((Math.random() * ncol()) | 0); toSpawn--; head = D; }
+            if (!present().includes(gun)) gun = rnd(); if (!present().includes(nxt)) nxt = rnd();
+            if (shot) {
+                for (let k = 0; k < 3 && shot; k++) {
+                    shot.x += (shot.vx * dt) / 3; shot.y += (shot.vy * dt) / 3;
+                    if (shot.x < -20 || shot.y < -20 || shot.x > W + 20 || shot.y > H + 20) { shot = null; break; }
+                    for (let i = 0; i < chain.length; i++) { const s = posOf(i); if (s < 0) continue; const p = at(s); if (Math.hypot(p.x - shot.x, p.y - shot.y) < D) { const ahead = at(s + 4), along = (shot.x - p.x) * (ahead.x - p.x) + (shot.y - p.y) * (ahead.y - p.y); const idx = along > 0 ? i : i + 1; chain.splice(idx, 0, shot.c); if (idx === 0) head += D; shot = null; beep(300, 0.03, "square", 0.03); if (!popAt(idx, 1)) {} break; } }
+                }
+            }
+        }
+        function marble(x, y, c, r = R) { const gr = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r); gr.addColorStop(0, "#fff"); gr.addColorStop(0.25, COL[c]); gr.addColorStop(1, "rgba(0,0,0,.6)"); ctx.fillStyle = COL[c]; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.fillStyle = gr; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1; }
+        function draw() {
+            ctx.fillStyle = "#1a1410"; ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = "#3a2c1e"; ctx.lineWidth = D + 6; ctx.lineJoin = ctx.lineCap = "round"; ctx.beginPath(); path.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke();
+            ctx.strokeStyle = "#2a1f15"; ctx.lineWidth = D - 4; ctx.stroke();
+            const endp = path[path.length - 1]; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(endp.x, endp.y, 16, 0, 7); ctx.fill(); ctx.strokeStyle = chain.length && posOf(0) / plen > 0.8 ? `rgba(255,60,60,${0.5 + Math.sin(t * 10) * 0.5})` : "#5a4630"; ctx.lineWidth = 3; ctx.stroke();
+            chain.forEach((c, i) => { const s = posOf(i); if (s < 0) return; const p = at(s); marble(p.x, p.y, c); });
+            pops.forEach((p) => { ctx.globalAlpha = p.t / 0.4; ctx.strokeStyle = p.c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, R + (0.4 - p.t) * 40, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
+            // shooter (frog-like turret)
+            ctx.save(); ctx.translate(CX, CY); ctx.rotate(aim + Math.PI / 2); ctx.fillStyle = "#3e8e5a"; ctx.beginPath(); ctx.ellipse(0, 0, 26, 30, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#56b07a"; ctx.beginPath(); ctx.ellipse(0, 4, 18, 20, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-10, -20, 7, 0, 7); ctx.arc(10, -20, 7, 0, 7); ctx.fill(); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(-10, -21, 3, 0, 7); ctx.arc(10, -21, 3, 0, 7); ctx.fill(); ctx.restore();
+            if (state === "play" || state === "ready") { marble(CX + Math.cos(aim) * 22, CY + Math.sin(aim) * 22, gun); marble(CX - Math.cos(aim) * 10, CY - Math.sin(aim) * 10, nxt, 6); ctx.setLineDash([3, 6]); ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(CX + Math.cos(aim) * 36, CY + Math.sin(aim) * 36); ctx.lineTo(CX + Math.cos(aim) * 240, CY + Math.sin(aim) * 240); ctx.stroke(); ctx.setLineDash([]); }
+            if (shot) marble(shot.x, shot.y, shot.c);
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 12, 16, 14, "#ffd166", "left"); Kit.text(ctx, `${TT("Left", "נשארו")}: ${chain.length + Math.max(0, toSpawn)}`, W - 12, 16, 13, "#cba", "right");
+        }
+        cv.addEventListener("pointermove", (e) => { const p = Kit.point(cv, e); aim = Math.atan2(p.y - CY, p.x - CX); });
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (Math.hypot(p.x - CX, p.y - CY) < 30) return swap(); aim = Math.atan2(p.y - CY, p.x - CX); fire(); });
+        cv.addEventListener("contextmenu", (e) => { e.preventDefault(); swap(); });
+        Kit.onKeys({ ArrowLeft: "+l", ArrowRight: "+r", Space: "f", ArrowUp: "f", ArrowDown: "s", KeyS: "s", KeyX: "s" }, (a) => { if (a === "f") fire(); else if (a === "s") swap(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; if (Kit.keys.has("l")) aim -= dt * 3; if (Kit.keys.has("r")) aim += dt * 3; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.ms = { get s() { return { state, score, level, left: chain.length + toSpawn }; }, ai() {
+            if (state !== "play" || shot) return; let best = null; chain.forEach((c, i) => { const s = posOf(i); if (s < 0) return; let n = 1; if (chain[i + 1] === c) n++; if (chain[i - 1] === c) n++; for (const g of [gun, nxt]) if (g === c) { const sc = n * 10 + s / plen * 5; if (!best || sc > best.sc) best = { sc, i, g }; } });
+            if (!best) { const s = posOf(0); const p = at(s); aim = Math.atan2(p.y - CY, p.x - CX); fire(); return; } if (best.g !== gun) swap(); const p = at(posOf(best.i)); aim = Math.atan2(p.y - CY, p.x - CX); fire(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על יורה הגולות</h2><p>משחקי יריית שרשרת גולות נעשו פופולריים מאוד כמשחקי מחשב בשנות ה-2000, אבל הרעיון של התאמת שלוש באותו צבע ותיק הרבה יותר במשחקי חידות. מה שמיוחד כאן הוא המטרה הזזה: צריך לכוון קצת לפני, והשחקנים הטובים בונים קומבו שבו סגירת רווח אחד גורמת לפיצוץ נוסף בהמשך השרשרת.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>עכבר / אצבע</td><td>כיוון</td></tr><tr><td>לחיצה / הקשה</td><td>ירייה</td></tr><tr><td>הקשה על הצפרדע / ↓ / לחיצה ימנית</td><td>החלפת גולות</td></tr><tr><td>← → + רווח</td><td>כיוון וירייה במקלדת</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>ירו ליד ראש השרשרת כשהיא מתקרבת לחור: פיצוץ שם קונה הכי הרבה זמן.</li><li>חפשו שתי גולות באותו צבע עם גולה שונה ביניהן. פוצצו את האמצעית והן ייפגשו לקומבו.</li><li>החליפו כשהגולה שלכם לא מתאימה לשום דבר קרוב.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Marble Shooter</h3><p>Always deal with the front of the chain first. Every marble you pop there is one fewer marble between the chain and the hole.</p><p>Combos score more: when a group pops and the two sides of the gap are the same colour, they slide together and pop as well.</p><p>Only colours that are still in the chain are loaded into the frog, so as the chain gets shorter it becomes easier to match.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/BubblePop/bubbles">פיצוץ בועות</a><a href="/he/BlobDrop/blobdrop">טיפות ג׳לי</a><a href="/he/ColorLines/colorlines">קווי צבע</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

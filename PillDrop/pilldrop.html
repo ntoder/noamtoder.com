@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pill Drop: a free falling-capsule puzzle game. Drop two-colour pills and line up four of a colour to wipe out germs. More germs every level.">
+    <title>Pill Drop · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/PillDrop/pilldrop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PillDrop/pilldrop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PillDrop/pilldrop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PillDrop/pilldrop"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Pill <span>Drop</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="380" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Pill Drop</h2>
+                <p id="startText">The bottle is full of red, yellow and blue germs. Capsules made of two coloured halves fall in from the top. Move and turn them so that four or more of the same colour (capsule halves and germs together) line up in a row or a column. They disappear, and any loose capsule halves fall down. Wipe out every germ to clean the bottle and go to the next level, which has more germs. If the capsules pile up to the top, the game is over.</p>
+                <button class="btn" id="startBtn">💊 Play</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Keyboard: ← → move, ↑ turn, ↓ faster, Space drop. Touch: drag to move, tap to turn, flick down to drop.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pill Drop: drop two-colour capsules into the bottle. Line up four of the same colour, in a row or column, to wipe out the germs.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pilldropBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // touch gestures for falling-block games: drag sideways to move one column per step, drag down to soft-drop, flick down to drop, tap to rotate
+        function dragPad(el, h, step = 30) {
+            let s = null;
+            el.addEventListener("pointerdown", (e) => { s = { x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, t: performance.now(), moved: false }; el.setPointerCapture && el.setPointerCapture(e.pointerId); });
+            el.addEventListener("pointermove", (e) => {
+                if (!s) return; const k = (el.getBoundingClientRect().width / el.width) * step;
+                while (e.clientX - s.ax > k) { s.ax += k; s.moved = true; h.right && h.right(); }
+                while (s.ax - e.clientX > k) { s.ax -= k; s.moved = true; h.left && h.left(); }
+                while (e.clientY - s.ay > k) { s.ay += k; s.moved = true; h.down && h.down(); }
+            });
+            el.addEventListener("pointerup", (e) => {
+                if (!s) return; const dt = performance.now() - s.t, dy = e.clientY - s.y, dx = e.clientX - s.x;
+                if (!s.moved && Math.hypot(dx, dy) < 12) h.tap && h.tap(e);
+                else if (dy > 60 && dt < 260 && Math.abs(dy) > Math.abs(dx) * 1.5) h.drop && h.drop();
+                else if (dy < -50 && Math.abs(dy) > Math.abs(dx)) h.up && h.up();
+                s = null;
+            });
+        }
+        const COLS = 8, ROWS = 16, CS = 28, OX = 22, OY = 40, COL = ["#ff4d6d", "#ffd166", "#4cc9f0"], ROT = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+        let state = "ready", g = [], cur = null, next = null, score = 0, level = 1, fall = 0, t = 0, phase = null, chain = 0, flashC = [], nid = 1;
+        Kit.stat("best", Kit.best(BEST));
+        const mk = () => [(Math.random() * 3) | 0, (Math.random() * 3) | 0];
+        const at = (x, y) => (x >= 0 && x < COLS && y >= 0 && y < ROWS ? g[y][x] : undefined);
+        const free = (x, y) => x >= 0 && x < COLS && y < ROWS && (y < 0 || !g[y][x]);
+        const sat = (p = cur) => [p.x + ROT[p.r][0], p.y + ROT[p.r][1]];
+        const ok = (p) => free(p.x, p.y) && free(...sat(p));
+        const germs = () => g.flat().filter((c) => c && c.germ).length;
+        function setup() {
+            g = Array.from({ length: ROWS }, () => Array(COLS).fill(null)); let n = Math.min(4 + level * 4, 60), tries = 0;
+            while (n > 0 && tries++ < 5000) { const x = (Math.random() * COLS) | 0, y = 6 + ((Math.random() * (ROWS - 6)) | 0); if (g[y][x]) continue; const c = (Math.random() * 3) | 0; const line = (dx, dy) => { let k = 0; for (let s = 1; s < 3; s++) { const q = at(x + dx * s, y + dy * s); if (q && q.c === c) k++; else break; } for (let s = 1; s < 3; s++) { const q = at(x - dx * s, y - dy * s); if (q && q.c === c) k++; else break; } return k; }; if (line(1, 0) >= 2 || line(0, 1) >= 2) continue; g[y][x] = { c, germ: true }; n--; }
+        }
+        function spawn() { cur = { x: 3, y: 0, r: 0, c: next || mk() }; next = mk(); if (!ok(cur)) end(); }
+        function start() { score = 0; level = 1; next = null; phase = null; fall = 0; setup(); spawn(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; cur = null; beep(130, 0.5, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Reached level", "הגעתם לשלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 500); }
+        function lock() { const id = nid++, [sx, sy] = sat(); if (cur.y >= 0) g[cur.y][cur.x] = { c: cur.c[0], id }; if (sy >= 0) g[sy][sx] = { c: cur.c[1], id }; cur = null; chain = 0; beep(200, 0.04, "square", 0.03); phase = { k: "match", t: 0.05 }; }
+        function partner(x, y) { const me = g[y][x]; if (!me || !me.id) return null; for (const [dx, dy] of ROT) { const q = at(x + dx, y + dy); if (q && q.id === me.id) return [x + dx, y + dy]; } return null; }
+        function gravStep() {
+            let moved = false;
+            for (let y = ROWS - 2; y >= 0; y--) for (let x = 0; x < COLS; x++) {
+                const c = g[y][x]; if (!c || c.germ || c.done) continue; const p = partner(x, y);
+                if (p && p[1] === y) { const [px] = p; if (!g[y + 1][x] && !g[y + 1][px]) { g[y + 1][x] = c; g[y + 1][px] = g[y][px]; g[y][x] = null; g[y][px] = null; c.done = g[y + 1][px].done = true; moved = true; } else c.done = g[y][px].done = true; }
+                else if (p && p[1] === y - 1) { if (!g[y + 1][x]) { g[y + 1][x] = c; g[y][x] = g[y - 1][x]; g[y - 1][x] = null; c.done = g[y][x].done = true; moved = true; } }
+                else if (p && p[1] === y + 1) { /* handled by bottom half */ }
+                else if (!g[y + 1][x]) { g[y + 1][x] = c; g[y][x] = null; c.done = true; moved = true; }
+            }
+            g.flat().forEach((c) => c && delete c.done); return moved;
+        }
+        function matches() { const m = new Set(); for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const c = g[y][x]; if (!c) continue; for (const [dx, dy] of [[1, 0], [0, 1]]) { let n = 1; while (at(x + dx * n, y + dy * n) && at(x + dx * n, y + dy * n).c === c.c) n++; if (n >= 4) for (let k = 0; k < n; k++) m.add((y + dy * k) * COLS + x + dx * k); } } return [...m]; }
+        function step(dt) {
+            if (!phase) return; phase.t -= dt; if (phase.t > 0) return;
+            if (phase.k === "match") { const m = matches(); if (!m.length) { if (germs() === 0) { score += 500 * level; Kit.stat("score", score); tune([523, 659, 784, 1047, 1319], 0.08, "triangle", 0.06); level++; phase = { k: "level", t: 1.4 }; return; } phase = null; spawn(); return; } chain++; flashC = m; const gk = m.filter((i) => g[(i / COLS) | 0][i % COLS].germ).length; score += (gk * 100 + m.length * 5) * chain * level; Kit.stat("score", score); tune([440 + chain * 70, 660 + chain * 70], 0.06, "square", 0.04); phase = { k: "clear", t: 0.3 }; }
+            else if (phase.k === "clear") { flashC.forEach((i) => (g[(i / COLS) | 0][i % COLS] = null)); flashC = []; phase = { k: "grav", t: 0.08 }; }
+            else if (phase.k === "grav") { phase = gravStep() ? { k: "grav", t: 0.07 } : { k: "match", t: 0.05 }; }
+            else if (phase.k === "level") { setup(); phase = null; spawn(); }
+        }
+        function move(dx) { if (state !== "play" || !cur) return; const p = { ...cur, x: cur.x + dx }; if (ok(p)) { cur = p; beep(300, 0.015, "square", 0.02); } }
+        function turn() { if (state !== "play" || !cur) return; const r = (cur.r + 1) % 4; let p = { ...cur, r }; if (r === 1 || r === 3) { /* vertical: stay put */ } else p = { ...p, x: r === 2 ? cur.x + 1 : cur.x - 1 }; if (ok(p)) { cur = p; beep(560, 0.02, "triangle", 0.03); return; } p = { ...cur, r }; if (ok(p)) { cur = p; return; } p = { ...p, x: p.x - 1 }; if (ok(p)) cur = p; }
+        function soft() { if (state !== "play" || !cur) return; const p = { ...cur, y: cur.y + 1 }; if (ok(p)) cur = p; else lock(); }
+        function drop() { if (state !== "play" || !cur) return; while (ok({ ...cur, y: cur.y + 1 })) cur.y++; lock(); }
+        function update(dt) { if (state !== "play") return; if (phase) return step(dt); if (!cur) return; fall += dt; if (fall >= Math.max(0.15, 0.8 - level * 0.04)) { fall = 0; soft(); } }
+        function half(x, y, c, dir, a = 1) { ctx.globalAlpha = a; ctx.fillStyle = COL[c]; const r = CS * 0.42, cx = x + CS / 2, cy = y + CS / 2; ctx.beginPath(); if (dir === null) ctx.arc(cx, cy, r, 0, 7); else { const [dx, dy] = dir; const rr = [dx < 0 || dy < 0 ? 2 : r, dx > 0 || dy < 0 ? 2 : r, dx > 0 || dy > 0 ? 2 : r, dx < 0 || dy > 0 ? 2 : r]; ctx.roundRect(x + 2 - (dx < 0 ? 2 : 0), y + 2 - (dy < 0 ? 2 : 0), CS - 4 + (dx ? 2 : 0), CS - 4 + (dy ? 2 : 0), rr.map((v) => (v === 2 ? 2 : r))); } ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.3)"; ctx.fillRect(cx - r * 0.5, cy - r * 0.6, r * 0.5, r * 0.25); ctx.globalAlpha = 1; }
+        function germ(x, y, c, a = 1) { ctx.globalAlpha = a; const cx = x + CS / 2, cy = y + CS / 2 + Math.sin(t * 5 + x) * 1.5; ctx.fillStyle = COL[c]; ctx.beginPath(); for (let k = 0; k < 10; k++) { const an = (k / 10) * Math.PI * 2, rr = CS * (k % 2 ? 0.3 : 0.43); ctx.lineTo(cx + Math.cos(an + t) * rr, cy + Math.sin(an + t) * rr); } ctx.fill(); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx - 4, cy - 2, 2.5, 0, 7); ctx.arc(cx + 4, cy - 2, 2.5, 0, 7); ctx.fill(); ctx.fillRect(cx - 4, cy + 4, 8, 2); ctx.globalAlpha = 1; }
+        function draw() {
+            ctx.fillStyle = "#0e1220"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#1a2138"; Kit.rr(ctx, OX - 8, OY - 8, COLS * CS + 16, ROWS * CS + 16, 18); ctx.fill(); ctx.fillStyle = "#0b0f1c"; ctx.fillRect(OX, OY, COLS * CS, ROWS * CS); ctx.fillStyle = "#1a2138"; ctx.fillRect(OX + 2.5 * CS, OY - 30, 3 * CS, 24);
+            if (g.length) for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const c = g[y][x]; if (!c) continue; const a = flashC.includes(y * COLS + x) ? 0.3 + 0.7 * Math.abs(Math.sin(t * 22)) : 1; if (c.germ) germ(OX + x * CS, OY + y * CS, c.c, a); else { const p = partner(x, y); half(OX + x * CS, OY + y * CS, c.c, p ? [p[0] - x, p[1] - y] : null, a); } }
+            if (cur) { const [sx, sy] = sat(); const d = ROT[cur.r]; if (cur.y >= 0) half(OX + cur.x * CS, OY + cur.y * CS, cur.c[0], d); if (sy >= 0) half(OX + sx * CS, OY + sy * CS, cur.c[1], [-d[0], -d[1]]); }
+            const mid = (OX + COLS * CS + W) / 2 + 4; Kit.text(ctx, TT("NEXT", "הבא"), mid, OY + 4, 13, "#9ab"); if (next) { half(mid - CS, OY + 20, next[0], [1, 0]); half(mid, OY + 20, next[1], [-1, 0]); }
+            Kit.text(ctx, TT("LEVEL", "שלב"), mid, OY + 90, 13, "#9ab"); Kit.text(ctx, String(level), mid, OY + 114, 24, "#ffd166");
+            Kit.text(ctx, TT("GERMS", "חיידקים"), mid, OY + 154, 13, "#9ab"); Kit.text(ctx, String(g.length ? germs() : 0), mid, OY + 178, 24, "#ff8fa3");
+            if (phase && phase.k === "level") Kit.text(ctx, TT("Bottle clean!", "הבקבוק נקי!"), OX + (COLS * CS) / 2, OY + 160, 24, "#7cff9a");
+            Kit.text(ctx, TT("tap: turn", "הקשה: סיבוב"), mid, OY + 260, 11, "#778"); Kit.text(ctx, TT("drag: move", "גרירה: הזזה"), mid, OY + 278, 11, "#778"); Kit.text(ctx, TT("flick ↓: drop", "החלקה ↓: הפלה"), mid, OY + 296, 11, "#778");
+        }
+        dragPad(cv, { left: () => move(-1), right: () => move(1), down: soft, drop, tap: turn, up: turn }, CS);
+        Kit.onKeys({ ArrowLeft: "+l", ArrowRight: "+r", ArrowDown: "+d", ArrowUp: "u", KeyX: "u", KeyZ: "u", Space: "sp", KeyA: "+l", KeyD: "+r", KeyS: "+d", KeyW: "u" }, (a) => { if (a === "l") move(-1); else if (a === "r") move(1); else if (a === "d") soft(); else if (a === "u") turn(); else if (a === "sp") drop(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.pl = { get s() { return { state, score, level, germs: g.length ? germs() : 0 }; }, ai() {
+            if (state !== "play" || !cur || phase) return; let best = null; const save = g.map((r) => r.slice());
+            for (let x = 0; x < COLS; x++) for (let r = 0; r < 4; r++) { const p = { ...cur, x, r, y: 0 }; if (!ok(p)) continue; while (ok({ ...p, y: p.y + 1 })) p.y++; const [sx, sy] = sat(p); let sc = 0; [[p.x, p.y, p.c[0]], [sx, sy, p.c[1]]].forEach(([a, b, c]) => { for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0]]) { let n = 0; for (let s = 1; s < 4; s++) { const q = at(a + dx * s, b + dy * s); if (q && q.c === c) n += q.germ ? 3 : 1; else break; } sc += n; } const below = at(a, b + 1); if (below && below.c !== c) sc -= 2; sc -= (ROWS - b) * 0.1; }); if (p.y < 2) sc -= 50; if (!best || sc > best.sc) best = { sc, x, r }; }
+            g = save; if (best) { cur.x = best.x; cur.r = best.r; cur.y = 0; } drop(); }, clear() { if (state === "play" && !phase) { g = g.map((row) => row.map((c) => (c && c.germ ? null : c))); phase = { k: "match", t: 0 }; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Pill Drop</h2><p>Capsule-and-germ puzzles were a big hit on handheld and home game machines around 1990. They're different from most falling-block games because the germs never move, so you're solving a puzzle as well as racing the clock. Every capsule you drop is a choice about which germ to attack next.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← →</td><td>Move</td></tr><tr><td>↑ / X</td><td>Turn</td></tr><tr><td>↓</td><td>Faster</td></tr><tr><td>Space</td><td>Drop</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Stack capsule halves on top of a germ of the same colour: three of them plus the germ makes four.</li><li>Clear the germs near the top first, so the bottle doesn't fill up.</li><li>When a line clears, broken capsule halves fall, which can set off chain reactions.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Pill Drop</h3><p>Aim vertically. Dropping same-coloured halves straight down onto a germ is the simplest way to make four in a column.</p><p>Try not to put a capsule half of the wrong colour on top of a germ. It buries the germ and makes it harder to reach.</p><p>Leave the middle of the bottle neck clear. New capsules come in there, and if it's blocked the game ends.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BlobDrop/blobdrop">Blob Drop</a><a href="/JewelFall/jewelfall">Jewel Fall</a><a href="/PentaDrop/pentadrop">Penta Drop</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

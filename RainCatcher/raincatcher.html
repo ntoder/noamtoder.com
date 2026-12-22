@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Rain Catcher: a free casual garden game. Catch raindrops in a watering can, water five plants until they bloom, and dodge hailstones.">
+    <title>Rain Catcher · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/RainCatcher/raincatcher"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RainCatcher/raincatcher"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RainCatcher/raincatcher"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RainCatcher/raincatcher"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Rain <span>Catcher</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Flowers</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Rain Catcher</h2>
+                <p id="startText">Rain is falling over your garden, but the plants can't reach it in time on their own. Slide your watering can under the drops to catch them; the can holds 12 drops. Then tap a plant (or press Space) to pour water on the nearest one. Each plant grows through three stages and blooms when it gets enough water, which earns you a flower. Watch the blue meters under the plants: if one runs dry the plant wilts and you lose a heart. White hailstones knock water out of your can.</p>
+                <button class="btn" id="startBtn">🌧️ Play</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>The garden dried up</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Drag the can left and right; tap near the plants to pour. Keyboard: ← → move, Space or ↓ pour.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Rain Catcher: catch raindrops in your watering can, then pour them on the thirsty plants before they wilt. Dodge the hailstones!
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "raincatcherBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const GROUND = H - 70, NP = 5, CAP = 12, CANY = GROUND - 150;
+        let state = "ready", can = { x: W / 2, tx: W / 2, w: 0 }, drops = [], plants = [], score = 0, lives = 3, t = 0, spawnT = 0, pour = null, splash = [], keys = {}, level = 1, clouds = [];
+        Kit.stat("best", Kit.best(BEST));
+        for (let i = 0; i < 5; i++) clouds.push({ x: Math.random() * W, y: 30 + Math.random() * 40, s: 0.6 + Math.random() * 0.6 });
+        const px = (i) => (W / NP) * (i + 0.5);
+        function start() { can = { x: W / 2, tx: W / 2, w: 3 }; drops = []; splash = []; plants = Array.from({ length: NP }, (_, i) => ({ water: 60 + Math.random() * 30, stage: 0, hue: [0, 40, 280, 200, 320][i], dead: 0 })); score = 0; lives = 3; level = 1; pour = null; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; beep(120, 0.6, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Flowers grown", "פרחים שגדלו")}: ${score}`; setTimeout(() => Kit.show("over"), 600); }
+        function doPour() { if (state !== "play" || pour || can.w <= 0) return; let best = 0; for (let i = 1; i < NP; i++) if (Math.abs(px(i) - can.x) < Math.abs(px(best) - can.x)) best = i; pour = { i: best, t: 0 }; can.tx = px(best) - 30; beep(300, 0.2, "sine", 0.03); }
+        function update(dt) {
+            splash.forEach((s) => (s.t -= dt)); splash = splash.filter((s) => s.t > 0); clouds.forEach((c) => (c.x = (c.x + dt * 12 * c.s) % (W + 120)));
+            if (state !== "play") return; level = 1 + Math.floor(score / 4);
+            const kv = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0); if (kv) can.tx = Math.max(30, Math.min(W - 30, can.tx + kv * 420 * dt));
+            if (!pour) can.x += (can.tx - can.x) * Math.min(1, dt * 14); else { can.x += (can.tx - can.x) * Math.min(1, dt * 10); pour.t += dt; if (pour.t > 0.15 && can.w > 0 && Math.abs(can.x - can.tx) < 6) { const p = plants[pour.i]; p.water = Math.min(100, p.water + dt * 160); can.w = Math.max(0, can.w - dt * 8); if (Math.random() < 0.5) splash.push({ x: px(pour.i) + (Math.random() - 0.5) * 20, y: GROUND - 20, t: 0.3 }); } if (can.w <= 0 || pour.t > 2.2) pour = null; }
+            spawnT -= dt; if (spawnT <= 0) { spawnT = Math.max(0.16, 0.32 - level * 0.015); const hail = Math.random() < Math.min(0.28, 0.08 + level * 0.025); drops.push({ x: 20 + Math.random() * (W - 40), y: 70, v: 160 + Math.random() * 80 + level * 12, hail }); }
+            for (const d of drops) { d.y += d.v * dt; if (!d.done && d.y > CANY - 18 && d.y < CANY + 6 && Math.abs(d.x - can.x) < 28) { d.done = true; if (d.hail) { can.w = Math.max(0, can.w - 3); beep(160, 0.1, "square", 0.05); splash.push({ x: d.x, y: CANY - 10, t: 0.4, hail: true }); } else if (can.w < CAP) { can.w++; beep(900 + can.w * 30, 0.025, "sine", 0.03); } } if (!d.done && d.y > GROUND) { d.done = true; splash.push({ x: d.x, y: GROUND, t: 0.25 }); } }
+            drops = drops.filter((d) => !d.done);
+            plants.forEach((p, i) => { if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) { p.water = 70; p.stage = 0; } return; } p.water -= dt * (1.6 + level * 0.35) * (pour && pour.i === i ? 0 : 1); if (p.water >= 100 && p.stage < 3) { p.stage++; p.water = 55; if (p.stage === 3) { score++; Kit.stat("score", score); tune([523, 659, 784, 1047], 0.07, "triangle", 0.05); setTimeout(() => { p.stage = 0; }, 1200); } else beep(600 + p.stage * 120, 0.08, "triangle", 0.04); } if (p.water <= 0) { lives--; p.dead = 3; beep(140, 0.5, "sawtooth", 0.05); if (lives <= 0) end(); } });
+        }
+        function plant(i, p) {
+            const x = px(i), y = GROUND, h = p.dead > 0 ? 10 : 22 + p.stage * 16, droop = p.water < 25 ? 0.6 : 0;
+            ctx.strokeStyle = p.dead > 0 ? "#7a5a3a" : "#3c9a4a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + droop * 20, y - h * 0.6, x + droop * 18, y - h); ctx.stroke();
+            if (p.dead > 0) return; ctx.fillStyle = "#4cbb5a"; ctx.beginPath(); ctx.ellipse(x - 9, y - h * 0.45, 9, 4, -0.5, 0, 7); ctx.ellipse(x + 9, y - h * 0.6, 9, 4, 0.5, 0, 7); ctx.fill();
+            const tx = x + droop * 18, ty = y - h; if (p.stage >= 2) { ctx.fillStyle = `hsl(${p.hue},80%,65%)`; for (let k = 0; k < 6; k++) { const a = (k / 6) * 7 + t * 0.3; ctx.beginPath(); ctx.arc(tx + Math.cos(a) * (p.stage === 3 ? 10 : 6), ty + Math.sin(a) * (p.stage === 3 ? 10 : 6), p.stage === 3 ? 7 : 4, 0, 7); ctx.fill(); } ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(tx, ty, 5, 0, 7); ctx.fill(); } else { ctx.fillStyle = "#6cd47a"; ctx.beginPath(); ctx.arc(tx, ty, 4 + p.stage * 2, 0, 7); ctx.fill(); }
+            // water meter
+            ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, x - 22, y + 20, 44, 8, 4); ctx.fill(); ctx.fillStyle = p.water < 25 ? `hsl(0,90%,${55 + Math.sin(t * 12) * 12}%)` : "#4cc9f0"; Kit.rr(ctx, x - 22, y + 20, 0.44 * Math.max(0, p.water), 8, 4); ctx.fill();
+            for (let k = 0; k < 3; k++) { ctx.fillStyle = k < p.stage ? "#ffd166" : "rgba(255,255,255,.2)"; ctx.beginPath(); ctx.arc(x - 8 + k * 8, y + 40, 3, 0, 7); ctx.fill(); }
+        }
+        function draw() {
+            const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#5a6f8c"); sky.addColorStop(1, "#9fb5c9"); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+            clouds.forEach((c) => { ctx.fillStyle = "rgba(240,244,250,.9)"; ctx.beginPath(); ctx.arc(c.x - 60, c.y, 26 * c.s, 0, 7); ctx.arc(c.x - 30, c.y - 12, 32 * c.s, 0, 7); ctx.arc(c.x, c.y, 26 * c.s, 0, 7); ctx.fill(); });
+            ctx.fillStyle = "#6b4a2e"; ctx.fillRect(0, GROUND, W, H - GROUND); ctx.fillStyle = "#4f8f3e"; ctx.fillRect(0, GROUND - 4, W, 8);
+            if (plants.length) plants.forEach((p, i) => plant(i, p)); else for (let i = 0; i < NP; i++) plant(i, { water: 70, stage: 1, hue: i * 60, dead: 0 });
+            for (const d of drops) { if (d.hail) { ctx.fillStyle = "#f4f8ff"; ctx.beginPath(); ctx.arc(d.x, d.y, 7, 0, 7); ctx.fill(); ctx.strokeStyle = "#a9b8cc"; ctx.lineWidth = 1.5; ctx.stroke(); } else { ctx.fillStyle = "#3aa0ff"; ctx.beginPath(); ctx.moveTo(d.x, d.y - 9); ctx.quadraticCurveTo(d.x + 6, d.y, d.x, d.y + 4); ctx.quadraticCurveTo(d.x - 6, d.y, d.x, d.y - 9); ctx.fill(); } }
+            splash.forEach((s) => { ctx.strokeStyle = s.hail ? "rgba(255,255,255,.8)" : "rgba(120,190,255,.8)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, (0.4 - s.t) * 30, Math.PI, 0); ctx.stroke(); });
+            // watering can
+            ctx.save(); ctx.translate(can.x, CANY); if (pour && Math.abs(can.x - can.tx) < 6) ctx.rotate(0.6);
+            ctx.fillStyle = "#e0773a"; Kit.rr(ctx, -26, -18, 52, 34, 6); ctx.fill(); ctx.fillStyle = "#3aa0ff"; const fh = (can.w / CAP) * 30; ctx.fillRect(-23, 14 - fh, 46, fh); ctx.strokeStyle = "#e0773a"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(24, 4); ctx.lineTo(46, -12); ctx.stroke(); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-26, -2, 10, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke(); ctx.restore();
+            if (pour && can.w > 0 && Math.abs(can.x - can.tx) < 6) { ctx.strokeStyle = "rgba(90,170,255,.8)"; ctx.lineWidth = 3; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(can.x + 36 + k * 2, CANY + 14); ctx.lineTo(can.x + 30 + k * 4, GROUND - 20); ctx.stroke(); } }
+            Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 10, 18, 15, "#fff", "right"); Kit.text(ctx, `🌸 ${score}`, 10, 18, 16, "#fff", "left");
+            if (state === "play" && score === 0 && t % 8 < 4) Kit.text(ctx, TT("Drag to move · tap a plant to pour", "גררו כדי לזוז · הקישו על צמח כדי להשקות"), W / 2, H - 14, 13, "#fff");
+        }
+        let drag = false;
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y > GROUND - 120) { can.tx = Math.max(30, Math.min(W - 30, p.x - 30)); doPour(); } else { drag = true; can.tx = p.x; } });
+        cv.addEventListener("pointermove", (e) => { if (!drag || pour) return; can.tx = Math.max(30, Math.min(W - 30, Kit.point(cv, e).x)); });
+        addEventListener("pointerup", () => (drag = false));
+        addEventListener("keydown", (e) => { keys[e.key] = true; if (e.key === " " || e.key === "ArrowDown") { e.preventDefault(); doPour(); } if (e.key.startsWith("Arrow")) e.preventDefault(); }); addEventListener("keyup", (e) => (keys[e.key] = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.rc = { get s() { return { state, score, lives, w: can.w }; }, ai() { if (state !== "play" || pour) return; const thirsty = plants.map((p, i) => [p.dead > 0 ? 999 : p.water, i]).sort((a, b) => a[0] - b[0])[0]; if (can.w >= 6 && thirsty[0] < 70) { can.tx = px(thirsty[1]) - 30; doPour(); return; } const d = drops.filter((d) => !d.hail && d.y < CANY).sort((a, b) => b.y - a.y)[0]; if (d) can.tx = d.x; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Rain Catcher</h2><p>Plants need water to move nutrients from the soil up into their leaves and flowers, and when they don't get enough, their cells lose pressure and the plant droops, which is why a thirsty plant looks wilted. Gardeners collect rainwater because it's free and naturally soft, and plants often grow better with it than with tap water.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag / ← →</td><td>Move the can</td></tr><tr><td>Tap near plants / Space</td><td>Pour water</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Pour on the plant with the lowest meter first.</li><li>Fill the can before pouring, but don't wait too long: plants dry out faster as the game goes on.</li><li>Steer around the white hailstones.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Rain Catcher</h3><p>Keep a rhythm: catch, pour, catch, pour. A half-full can is plenty for a plant that's almost dry.</p><p>Red flashing meters mean a plant is about to wilt. Drop everything and water it.</p><p>Every bloomed flower makes the rain fall faster and the plants thirstier, so the game gets harder as you score.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/FruitCatcher/fruitcatch">Fruit Catcher</a><a href="/WeatherWizard/weatherwizard">Weather Wizard</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Penta Drop: a free falling-block puzzle game with all 12 five-square pieces (pentominoes). Rotate, drop and clear lines on a 12-wide board.">
+    <title>Penta Drop · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/PentaDrop/pentadrop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PentaDrop/pentadrop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PentaDrop/pentadrop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PentaDrop/pentadrop"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Penta <span>Drop</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="420" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Penta Drop</h2>
+                <p id="startText">Pieces made of five squares fall from the top. Move and rotate them so they fit together. When a row is completely full it disappears and you score points; clear more rows at once for a much bigger bonus. Every 10 rows the pieces fall faster. The game ends when the pile reaches the top. The outline at the bottom shows where the piece will land.</p>
+                <button class="btn" id="startBtn">▶ Play</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Keyboard: ← → move, ↑ rotate, ↓ soft drop, Space hard drop. Touch: drag to move, tap to rotate, flick down to drop.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Penta Drop: falling blocks made of five squares. Fill whole rows to clear them.
+        const { $, beep, tune } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pentadropBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        // touch gestures for falling-block games: drag sideways to move one column per step, drag down to soft-drop, flick down to drop, tap to rotate
+        function dragPad(el, h, step = 30) {
+            let s = null;
+            el.addEventListener("pointerdown", (e) => { s = { x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, t: performance.now(), moved: false }; el.setPointerCapture && el.setPointerCapture(e.pointerId); });
+            el.addEventListener("pointermove", (e) => {
+                if (!s) return; const k = (el.getBoundingClientRect().width / el.width) * step;
+                while (e.clientX - s.ax > k) { s.ax += k; s.moved = true; h.right && h.right(); }
+                while (s.ax - e.clientX > k) { s.ax -= k; s.moved = true; h.left && h.left(); }
+                while (e.clientY - s.ay > k) { s.ay += k; s.moved = true; h.down && h.down(); }
+            });
+            el.addEventListener("pointerup", (e) => {
+                if (!s) return; const dt = performance.now() - s.t, dy = e.clientY - s.y, dx = e.clientX - s.x;
+                if (!s.moved && Math.hypot(dx, dy) < 12) h.tap && h.tap(e);
+                else if (dy > 60 && dt < 260 && Math.abs(dy) > Math.abs(dx) * 1.5) h.drop && h.drop();
+                else if (dy < -50 && Math.abs(dy) > Math.abs(dx)) h.up && h.up();
+                s = null;
+            });
+        }
+        const COLS = 12, ROWS = 22, CS = 22, OX = 16, OY = 28;
+        const SHAPES = { F: [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]], I: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]], L: [[0, 0], [0, 1], [0, 2], [0, 3], [1, 3]], N: [[1, 0], [1, 1], [0, 2], [1, 2], [0, 3]], P: [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]], T: [[0, 0], [1, 0], [2, 0], [1, 1], [1, 2]], U: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]], V: [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]], W: [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2]], X: [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]], Y: [[1, 0], [0, 1], [1, 1], [1, 2], [1, 3]], Z: [[0, 0], [1, 0], [1, 1], [1, 2], [2, 2]] };
+        const NAMES = Object.keys(SHAPES), HUES = { F: 0, I: 190, L: 30, N: 280, P: 330, T: 260, U: 50, V: 140, W: 100, X: 0, Y: 210, Z: 170 };
+        let state = "ready", grid = [], cur = null, next = null, score = 0, lines = 0, level = 1, fall = 0, t = 0, clearing = null, ps = Kit.particles ? Kit.particles() : null, bag = [];
+        Kit.stat("best", Kit.best(BEST));
+        const norm = (cells) => { const mx = Math.min(...cells.map((c) => c[0])), my = Math.min(...cells.map((c) => c[1])); return cells.map(([x, y]) => [x - mx, y - my]); };
+        const rot = (cells) => norm(cells.map(([x, y]) => [-y, x]));
+        function pick() { if (!bag.length) bag = NAMES.slice().sort(() => Math.random() - 0.5); const k = bag.pop(); return { k, cells: SHAPES[k].map((c) => c.slice()), x: 4, y: -2 }; }
+        const fits = (p, cells = p.cells, x = p.x, y = p.y) => cells.every(([cx, cy]) => { const gx = x + cx, gy = y + cy; return gx >= 0 && gx < COLS && gy < ROWS && (gy < 0 || !grid[gy][gx]); });
+        function spawn() { cur = next || pick(); next = pick(); cur.x = Math.floor((COLS - 3) / 2); cur.y = -Math.max(...cur.cells.map((c) => c[1])) - 1 + 2; if (!fits(cur)) end(); }
+        function start() { grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null)); score = 0; lines = 0; level = 1; fall = 0; next = null; bag = []; clearing = null; spawn(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function end() { state = "over"; beep(130, 0.5, "sawtooth", 0.05); Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Lines", "שורות")}: ${lines}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 500); }
+        function lock() {
+            for (const [cx, cy] of cur.cells) { const gy = cur.y + cy; if (gy < 0) return end(); grid[gy][cur.x + cx] = cur.k; }
+            const full = []; for (let r = 0; r < ROWS; r++) if (grid[r].every(Boolean)) full.push(r);
+            if (full.length) { clearing = { rows: full, t: 0.25 }; const pts = [0, 100, 300, 600, 1000, 1500][full.length] * level; score += pts; lines += full.length; level = 1 + Math.floor(lines / 10); Kit.stat("score", score); tune(full.length >= 3 ? [523, 659, 784, 1047] : [523, 784], 0.07, "triangle", 0.05); }
+            else beep(160, 0.04, "square", 0.03);
+            cur = null; if (!clearing) spawn();
+        }
+        function move(dx) { if (state !== "play" || !cur) return; if (fits(cur, cur.cells, cur.x + dx)) { cur.x += dx; beep(300, 0.015, "square", 0.02); } }
+        function turn() { if (state !== "play" || !cur) return; const r = rot(cur.cells); for (const k of [0, -1, 1, -2, 2]) if (fits(cur, r, cur.x + k)) { cur.cells = r; cur.x += k; beep(500, 0.02, "square", 0.02); return; } }
+        function soft() { if (state !== "play" || !cur) return; if (fits(cur, cur.cells, cur.x, cur.y + 1)) { cur.y++; score++; Kit.stat("score", score); } else lock(); }
+        function drop() { if (state !== "play" || !cur) return; let d = 0; while (fits(cur, cur.cells, cur.x, cur.y + 1)) { cur.y++; d++; } score += d * 2; Kit.stat("score", score); lock(); }
+        function update(dt) {
+            if (state !== "play") return;
+            if (clearing) { clearing.t -= dt; if (clearing.t <= 0) { for (const r of clearing.rows) { grid.splice(r, 1); grid.unshift(Array(COLS).fill(null)); } clearing = null; spawn(); } return; }
+            fall += dt; const iv = Math.max(0.08, 0.75 * Math.pow(0.85, level - 1)); if (fall >= iv) { fall = 0; if (fits(cur, cur.cells, cur.x, cur.y + 1)) cur.y++; else lock(); }
+        }
+        function cell(x, y, k, a = 1, s = CS) { ctx.globalAlpha = a; ctx.fillStyle = k === "X" ? "#e8e8f0" : `hsl(${HUES[k]},75%,58%)`; Kit.rr(ctx, x + 1, y + 1, s - 2, s - 2, 4); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(x + 3, y + 3, s - 6, 3); ctx.globalAlpha = 1; }
+        function draw() {
+            ctx.fillStyle = "#0d0f1e"; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = "#151933"; ctx.fillRect(OX, OY, COLS * CS, ROWS * CS);
+            ctx.strokeStyle = "rgba(255,255,255,.04)"; for (let c = 1; c < COLS; c++) { ctx.beginPath(); ctx.moveTo(OX + c * CS, OY); ctx.lineTo(OX + c * CS, OY + ROWS * CS); ctx.stroke(); }
+            if (grid.length) for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (grid[r][c]) cell(OX + c * CS, OY + r * CS, grid[r][c], clearing && clearing.rows.includes(r) ? 0.3 + Math.sin(t * 40) * 0.3 : 1);
+            if (cur && state === "play") { let gy = cur.y; while (fits(cur, cur.cells, cur.x, gy + 1)) gy++; for (const [cx, cy] of cur.cells) { if (gy + cy >= 0) { ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.strokeRect(OX + (cur.x + cx) * CS + 2, OY + (gy + cy) * CS + 2, CS - 4, CS - 4); } } for (const [cx, cy] of cur.cells) if (cur.y + cy >= 0) cell(OX + (cur.x + cx) * CS, OY + (cur.y + cy) * CS, cur.k); }
+            ctx.strokeStyle = "#3a3f6e"; ctx.lineWidth = 2; ctx.strokeRect(OX, OY, COLS * CS, ROWS * CS);
+            const px = OX + COLS * CS + 18; Kit.text(ctx, TT("NEXT", "הבא"), px + 50, OY + 10, 13, "#9ab");
+            if (next) { const s = 16; next.cells.forEach(([cx, cy]) => cell(px + 10 + cx * s, OY + 26 + cy * s, next.k, 1, s)); }
+            Kit.text(ctx, TT("LINES", "שורות"), px + 50, OY + 140, 13, "#9ab"); Kit.text(ctx, String(lines), px + 50, OY + 164, 24, "#fff");
+            Kit.text(ctx, TT("LEVEL", "שלב"), px + 50, OY + 204, 13, "#9ab"); Kit.text(ctx, String(level), px + 50, OY + 228, 24, "#ffd166");
+            Kit.text(ctx, TT("tap: rotate", "הקשה: סיבוב"), px + 50, OY + 300, 11, "#778"); Kit.text(ctx, TT("drag: move", "גרירה: הזזה"), px + 50, OY + 318, 11, "#778"); Kit.text(ctx, TT("flick ↓: drop", "החלקה ↓: הפלה"), px + 50, OY + 336, 11, "#778");
+        }
+        dragPad(cv, { left: () => move(-1), right: () => move(1), down: soft, drop, tap: turn, up: turn }, 26);
+        Kit.onKeys({ ArrowLeft: "+l", ArrowRight: "+r", ArrowDown: "+d", ArrowUp: "u", KeyX: "u", KeyZ: "u", Space: "sp", KeyA: "+l", KeyD: "+r", KeyS: "+d", KeyW: "u" }, (a) => { if (a === "l") move(-1); else if (a === "r") move(1); else if (a === "d") soft(); else if (a === "u") turn(); else if (a === "sp") drop(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.pd = { get s() { return { state, score, lines, level }; }, ai() {
+            if (state !== "play" || !cur || clearing) return; let best = null;
+            for (let r = 0, cells = cur.cells; r < 4; r++, cells = rot(cells)) for (let x = -2; x < COLS; x++) { if (!fits(cur, cells, x, cur.y)) continue; let y = cur.y; while (fits(cur, cells, x, y + 1)) y++; const g = grid.map((row) => row.slice()); let ok = true; cells.forEach(([cx, cy]) => { if (y + cy < 0) ok = false; else g[y + cy][x + cx] = 1; }); if (!ok) continue; let cl = 0, holes = 0, hgt = 0, bump = 0, prev = -1; const full = g.filter((row) => row.every(Boolean)).length; cl = full; for (let c = 0; c < COLS; c++) { let top = ROWS; for (let rr = 0; rr < ROWS; rr++) if (g[rr][c]) { top = rr; break; } for (let rr = top; rr < ROWS; rr++) if (!g[rr][c]) holes++; const h = ROWS - top; hgt += h; if (prev >= 0) bump += Math.abs(h - prev); prev = h; } const sc = cl * 8 - holes * 7 - hgt * 0.5 - bump * 0.4; if (!best || sc > best.sc) best = { sc, cells, x }; }
+            if (best) { cur.cells = best.cells; cur.x = best.x; drop(); } else drop(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Penta Drop</h2><p>There are exactly twelve different shapes you can make by joining five squares edge to edge. They're called pentominoes, and mathematicians and puzzle fans have loved them for over a century. The name was given by the mathematician Solomon Golomb in the 1950s. Because pentominoes are bigger and stranger than four-square pieces, this game asks you to plan further ahead, and the big plus-shaped X piece can be a real headache.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← →</td><td>Move</td></tr><tr><td>↑ / Z / X</td><td>Rotate</td></tr><tr><td>↓</td><td>Soft drop</td></tr><tr><td>Space</td><td>Hard drop</td></tr><tr><td>Drag / tap / flick</td><td>Touch controls</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Keep the pile flat. Deep one-square wells are hard to fill with five-square pieces.</li><li>The long I piece clears up to five rows at once if you save a gap for it.</li><li>Use the NEXT box to plan where the following piece will go.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Penta Drop</h3><p>Leave a single empty column at one side and build the rest flat. When the long I piece comes, drop it in for a multi-row clear.</p><p>Avoid covering holes. A hole under a block can't be filled until the rows above it are cleared.</p><p>Watch the U and X pieces: they fit best on bumpy surfaces, so it's fine to leave a small notch for them.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BlockDrop/blockdrop">Block Drop</a><a href="/BlockFit/blockfit">Block Fit</a><a href="/Tangram/tangram">Tangram</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
