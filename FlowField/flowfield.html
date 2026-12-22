@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Flow Field: a free generative art toy. Release particles that follow invisible currents and build up flowing patterns. New fields, palettes and saving.">
+    <title>Flow Field · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/FlowField/flowfield"><link rel="alternate" hreflang="en" href="https://noamtoder.com/FlowField/flowfield"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/FlowField/flowfield"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/FlowField/flowfield"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Flow <span>Field</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Flow Field</h2>
+                <p id="startText">Particles drift along an invisible 'flow field' and leave faint trails behind them. Tap anywhere to release a burst of particles there. Use 🎲 for a new field, 🎨 to change the colour palette for new particles, ✨ for more particles everywhere, 🌙/☀️ to switch between a dark and a light background, and 🧹 to start again. Press 💾 to save a picture of your artwork; each one you save counts towards your score.</p>
+                <button class="btn" id="startBtn">🌀 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Lovely!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Mix palettes: change 🎨, then tap to add new colours on top.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Flow Field: release thousands of particles that drift along invisible currents, leaving trails that build up into flowing art.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "flowfieldBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", t = 0;
+        const toy = (() => { let rects = [], saved = 0; return {
+            get saved() { return saved; },
+            bar(y, items, h = 48) { const n = items.length, gap = 6, bw = (W - 24 - gap * (n - 1)) / n; rects = items.map((it, i) => ({ ...it, x: 12 + i * (bw + gap), y, w: bw, h })); for (const r of rects) { ctx.fillStyle = r.on ? "#7c5cff" : "rgba(255,255,255,.12)"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); Kit.text(ctx, r.label, r.x + r.w / 2, r.y + r.h / 2 + 1, r.size || (r.label.length > 3 ? 12 : 20), "#fff", "center", undefined, 800); } },
+            hit(p) { for (const r of rects) if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return r.k; return null; },
+            save(x, y, w, h, name, src) { saved++; Kit.stat("score", saved); Kit.save(saved); Kit.setBest(BEST, saved); Kit.stat("best", Kit.best(BEST)); Kit.tune([660, 880, 1100], 0.07, "triangle", 0.04); try { if (window.__test) return; const k = src ? src.width / w : ctx.getTransform().a, c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; c.getContext("2d").drawImage(src || cv, x * k, y * k, w * k, h * k, 0, 0, w * 2, h * 2); const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = name + ".png"; a.click(); } catch (e) {} } }; })();
+
+        const AW = W, AH = H - 80, PALS = [["#ff595e", "#ffca3a", "#8ac926", "#1982c4", "#6a4c93"], ["#03045e", "#0077b6", "#00b4d8", "#90e0ef", "#caf0f8"], ["#f72585", "#b5179e", "#7209b7", "#3a0ca3", "#4cc9f0"], ["#283618", "#606c38", "#dda15e", "#bc6c25", "#fefae0"]];
+        let art = document.createElement("canvas"), ac = null, ps = [], seeds = [], pal = 0, bg = "#0d0d14";
+        art.width = AW * 2; art.height = AH * 2; ac = art.getContext("2d"); ac.scale(2, 2);
+        function field(x, y) { let a = 0; for (const s of seeds) a += Math.sin(x * s[0] + s[2]) * s[3] + Math.cos(y * s[1] + s[2]) * s[3]; return a; }
+        function reseed() { seeds = []; for (let i = 0; i < 4; i++) seeds.push([0.003 + Math.random() * 0.012, 0.003 + Math.random() * 0.012, Math.random() * 6, 0.6 + Math.random()]); clear(); }
+        function clear() { ac.fillStyle = bg; ac.fillRect(0, 0, AW, AH); ps = []; spawn(700); }
+        function spawn(k, x0, y0) { for (let i = 0; i < k; i++) ps.push({ x: x0 !== undefined ? x0 + (Math.random() - 0.5) * 40 : Math.random() * AW, y: y0 !== undefined ? y0 + (Math.random() - 0.5) * 40 : Math.random() * AH, c: PALS[pal][(Math.random() * 5) | 0], life: 120 + Math.random() * 260 }); }
+        reseed();
+        function update(dt) { if (state !== "play") return; ac.globalAlpha = 0.18; ac.lineWidth = 1.1; for (const p of ps) { const a = field(p.x, p.y), nx = p.x + Math.cos(a) * 1.6, ny = p.y + Math.sin(a) * 1.6; ac.strokeStyle = p.c; ac.beginPath(); ac.moveTo(p.x, p.y); ac.lineTo(nx, ny); ac.stroke(); p.x = nx; p.y = ny; p.life--; } ac.globalAlpha = 1; ps = ps.filter((p) => p.life > 0 && p.x > -5 && p.y > -5 && p.x < AW + 5 && p.y < AH + 5); }
+        function draw() { ctx.drawImage(art, 0, 0, AW, AH); ctx.fillStyle = "#151826"; ctx.fillRect(0, AH, W, 80); if (state === "play" && ps.length === 0) Kit.text(ctx, TT("Tap to release more particles", "הקישו כדי לשחרר עוד חלקיקים"), W / 2, AH - 20, 13, "#aab");
+            toy.bar(H - 68, [{ k: "new", label: "🎲" }, { k: "pal", label: "🎨" }, { k: "more", label: "✨" }, { k: "bg", label: bg === "#0d0d14" ? "🌙" : "☀️" }, { k: "clear", label: "🧹" }, { k: "save", label: "💾" }]); }
+        function act(k) { if (k === "new") reseed(); if (k === "pal") { pal = (pal + 1) % PALS.length; } if (k === "more") spawn(600); if (k === "bg") { bg = bg === "#0d0d14" ? "#f6f1e7" : "#0d0d14"; clear(); } if (k === "clear") clear(); if (k === "save") toy.save(0, 0, AW, AH, "flow-field", art); beep(520, 0.03, "triangle", 0.03); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), k = toy.hit(p); if (k) return act(k); if (p.y < AH) spawn(250, p.x, p.y); });
+        Kit.stat("best", Kit.best(BEST)); $("startBtn").onclick = () => { state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", toy.saved); }; $("againBtn").onclick = $("startBtn").onclick;
+        Kit.loop((dt) => { t += dt; if (typeof update === "function") update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.toy = { get s() { return { state, saved: toy.saved }; }, fast() { state = "play"; Kit.hide("start"); for (let i = 0; i < 60; i++) update(0.016); act("save"); act("new"); act("save"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Flow Field</h2><p>Generative art is made by writing rules and letting a computer follow them. Flow fields are a favourite technique of generative artists: each point on the canvas has a direction, often made from mathematical noise, and particles follow those directions like leaves on a stream.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap</td><td>Release particles</td></tr><tr><td>Buttons</td><td>New field, palette, more, background, clear, save</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Let it run for a while: the trails get richer.</li><li>The light background looks like ink on paper.</li><li>Tap in empty areas to fill them.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Flow Field</h3><p>Try several fields with 🎲 until you find one you like.</p><p>Build up colour in layers.</p><p>Save the finished piece with 💾.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Kaleidoscope/kaleidoscope">Kaleidoscope</a><a href="/Spirograph/spirograph">Spirograph</a><a href="/TimesCircle/timescircle">Times Circle</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="ציירו אריח קטן וצפו בו חוזר לדפוס. עברו בין חזרה, מראה, סיבוב וסידור לבנים, בדיוק כמו אריחים וטפטים אמיתיים.">
+    <title>יוצר האריחים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/TileMaker/tilemaker"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TileMaker/tilemaker"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TileMaker/tilemaker"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TileMaker/tilemaker">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">יוצר האריחים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>יוצר האריחים</h2>
+                <p id="startText">ציירו על האריח הקטן 8×8 משמאל: בחרו צבע מהפלטה, ואז הקישו או גררו על האריח (הקשה על משבצת באותו צבע מנקה אותה). הדפוס הגדול מימין חוזר על האריח שוב ושוב. 🔁 משנה את סידור האריחים: חזרה רגילה, מראה, סיבוב או הזזה כמו לבנים. 🔍 מגדיל את הדפוס, 🎲 יוצר אריח אקראי ו-🧹 מנקה. לחצו 💾 כדי לשמור תמונה של היצירה; כל אחת שנשמרת נספרת בניקוד.</p>
+                <button class="btn" id="startBtn">🔷 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>יפה מאוד!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">ציירו קו מפינה אחת של האריח ונסו מצב מראה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tile Maker: draw a little tile and watch it repeat into a pattern, with mirror and turning options, like floor tiles and wallpaper.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tilemakerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", t = 0;
+        const toy = (() => { let rects = [], saved = 0; return {
+            get saved() { return saved; },
+            bar(y, items, h = 48) { const n = items.length, gap = 6, bw = (W - 24 - gap * (n - 1)) / n; rects = items.map((it, i) => ({ ...it, x: 12 + i * (bw + gap), y, w: bw, h })); for (const r of rects) { ctx.fillStyle = r.on ? "#7c5cff" : "rgba(255,255,255,.12)"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); Kit.text(ctx, r.label, r.x + r.w / 2, r.y + r.h / 2 + 1, r.size || (r.label.length > 3 ? 12 : 20), "#fff", "center", undefined, 800); } },
+            hit(p) { for (const r of rects) if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return r.k; return null; },
+            save(x, y, w, h, name, src) { saved++; Kit.stat("score", saved); Kit.save(saved); Kit.setBest(BEST, saved); Kit.stat("best", Kit.best(BEST)); Kit.tune([660, 880, 1100], 0.07, "triangle", 0.04); try { if (window.__test) return; const k = src ? src.width / w : ctx.getTransform().a, c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; c.getContext("2d").drawImage(src || cv, x * k, y * k, w * k, h * k, 0, 0, w * 2, h * 2); const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = name + ".png"; a.click(); } catch (e) {} } }; })();
+
+        const N = 8, CS = 22, TX = 14, TY = 50, PX = 210, PY = 50, PW = 256, PH = 400, PALS = ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51", "#ffffff", "#000000", "#ff70a6", "#70d6ff", "#ffd670"], MODES = ["repeat", "mirror", "turn", "brick"];
+        let tile = Array.from({ length: N }, () => Array(N).fill(5)), ci = 0, mode = 1, paint = null, zoom = 1;
+        function rand() { tile = Array.from({ length: N }, () => Array(N).fill(5)); const a = (Math.random() * 5) | 0, b = (a + 1 + ((Math.random() * 4) | 0)) % 10; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.random(); tile[y][x] = (x + y) % N < 3 + ((Math.random() * 2) | 0) ? a : r < 0.25 ? b : r < 0.3 ? 6 : 5; } }
+        rand();
+        function cellOf(c, r) { const m = MODES[mode], ti = Math.floor(c / N), tj = Math.floor(r / N); let x = c % N, y = r % N; if (m === "mirror") { if (ti % 2) x = N - 1 - x; if (tj % 2) y = N - 1 - y; } if (m === "turn") { const k = (ti % 2) + (tj % 2) * 2, rot = [0, 1, 3, 2][k]; for (let i = 0; i < rot; i++) [x, y] = [y, N - 1 - x]; } if (m === "brick") { x = (c + (tj % 2) * (N / 2)) % N; } return tile[y][x]; }
+        function draw() { ctx.fillStyle = "#16181f"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, TT("Your tile", "האריח שלכם"), TX + (N * CS) / 2, 32, 13, "#ccd", "center", undefined, 800); Kit.text(ctx, TT("Pattern", "הדפוס"), PX + PW / 2, 32, 13, "#ccd", "center", undefined, 800);
+            for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = PALS[tile[y][x]]; ctx.fillRect(TX + x * CS, TY + y * CS, CS - 1, CS - 1); }
+            const ps = 4 * zoom; ctx.save(); ctx.beginPath(); ctx.rect(PX, PY, PW, PH); ctx.clip(); for (let r = 0; r < PH / ps + 1; r++) for (let c = 0; c < PW / ps + 1; c++) { ctx.fillStyle = PALS[cellOf(c, r)]; ctx.fillRect(PX + c * ps, PY + r * ps, ps + 0.5, ps + 0.5); } ctx.restore();
+            PALS.forEach((c, i) => { const x = TX + (i % 5) * 36, y = TY + N * CS + 20 + Math.floor(i / 5) * 40; ctx.fillStyle = c; Kit.rr(ctx, x, y, 30, 32, 8); ctx.fill(); if (i === ci) { ctx.strokeStyle = "#7c5cff"; ctx.lineWidth = 4; ctx.stroke(); } });
+            Kit.text(ctx, `${TT("Mode", "מצב")}: ${[TT("repeat", "חזרה"), TT("mirror", "מראה"), TT("turn", "סיבוב"), TT("brick", "לבנים")][mode]}`, TX + (N * CS) / 2, TY + N * CS + 120, 14, "#fff", "center", undefined, 800);
+            toy.bar(H - 68, [{ k: "mode", label: "🔁" }, { k: "zoom", label: "🔍" }, { k: "rand", label: "🎲" }, { k: "clear", label: "🧹" }, { k: "save", label: "💾" }]); }
+        function act(k) { if (k === "mode") mode = (mode + 1) % MODES.length; if (k === "zoom") zoom = zoom === 1 ? 2 : zoom === 2 ? 0.5 : 1; if (k === "rand") rand(); if (k === "clear") tile = tile.map((r) => r.map(() => 5)); if (k === "save") toy.save(PX, PY, PW, PH, "tile-pattern"); beep(520, 0.03, "triangle", 0.03); }
+        const tcell = (p) => { const x = Math.floor((p.x - TX) / CS), y = Math.floor((p.y - TY) / CS); return x >= 0 && y >= 0 && x < N && y < N ? [x, y] : null; };
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), k = toy.hit(p); if (k) return act(k); PALS.forEach((c, i) => { const x = TX + (i % 5) * 36, y = TY + N * CS + 20 + Math.floor(i / 5) * 40; if (p.x >= x && p.x <= x + 30 && p.y >= y && p.y <= y + 32) ci = i; }); const q = tcell(p); if (q) { paint = tile[q[1]][q[0]] === ci ? 5 : ci; tile[q[1]][q[0]] = paint; cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (paint === null) return; const q = tcell(Kit.point(cv, e)); if (q) tile[q[1]][q[0]] = paint; }); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, () => (paint = null)));
+        Kit.stat("best", Kit.best(BEST)); $("startBtn").onclick = () => { state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", toy.saved); }; $("againBtn").onclick = $("startBtn").onclick;
+        Kit.loop((dt) => { t += dt; if (typeof update === "function") update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.toy = { get s() { return { state, saved: toy.saved }; }, fast() { state = "play"; Kit.hide("start"); act("save"); act("mode"); act("rand"); act("save"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על יוצר האריחים</h2><p>דפוסים חוזרים נמצאים בכל מקום, מפסיפסים עתיקים ועד הקירות המרוצפים של האלהמברה בספרד. מתמטיקאים הוכיחו שיש בדיוק 17 דרכים שונות (שנקראות קבוצות טפטים) לחזור על דפוס על פני משטח שטוח בעזרת הזזות, סיבובים ומראות.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / גרירה על האריח</td><td>ציור</td></tr><tr><td>פלטה</td><td>בחירת צבע</td></tr><tr><td>🔁</td><td>שינוי הסידור</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>צורות שנוגעות בקצוות האריח מתחברות לאריח הבא.</li><li>מצב מראה הופך קווים אלכסוניים ליהלומים.</li><li>מצב סיבוב יוצר שבשבות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Tile Maker</h3><p>Start with 🎲 and change a few squares.</p><p>Try every layout for the same tile.</p><p>Save your favourite pattern.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PixelPaint/pixelpaint">ציור פיקסלים</a><a href="/he/SymmetryPaint/symmetrypaint">ציור סימטרי</a><a href="/he/StainedGlass/stainedglass">ויטראז׳ צבעוני</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

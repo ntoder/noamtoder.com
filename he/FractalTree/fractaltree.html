@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="גדלו עץ מחוק פשוט אחד: כל ענף מתפצל לענפים קטנים יותר. גררו כדי לעצב אותו, החליפו עונה ותנו לו להתנועע ברוח.">
+    <title>עץ פרקטלי · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/FractalTree/fractaltree"><link rel="alternate" hreflang="en" href="https://noamtoder.com/FractalTree/fractaltree"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/FractalTree/fractaltree"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/FractalTree/fractaltree">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">עץ פרקטלי</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>עץ פרקטלי</h2>
+                <p id="startText">גררו ימינה ושמאלה כדי לשנות את הזווית בין הענפים, ולמעלה ולמטה כדי לשנות בכמה כל ענף חדש קצר יותר. השתמשו בכפתורים כדי לעבור בין שני ענפים לשלושה בכל התפצלות (Y / Ψ), להחליף עונה, להפעיל או לכבות רוח, או ליצור עץ אקראי. לחצו 💾 כדי לשמור תמונה של היצירה; כל אחת שנשמרת נספרת בניקוד.</p>
+                <button class="btn" id="startBtn">🌳 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>יפה מאוד!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">זוויות קטנות יוצרות עצים גבוהים ודקים; זוויות רחבות יוצרות עצים עגולים ושופעים.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Fractal Tree: grow a tree from one simple rule (every branch splits into smaller branches) and shape it by dragging.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "fractaltreeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", t = 0;
+        const toy = (() => { let rects = [], saved = 0; return {
+            get saved() { return saved; },
+            bar(y, items, h = 48) { const n = items.length, gap = 6, bw = (W - 24 - gap * (n - 1)) / n; rects = items.map((it, i) => ({ ...it, x: 12 + i * (bw + gap), y, w: bw, h })); for (const r of rects) { ctx.fillStyle = r.on ? "#7c5cff" : "rgba(255,255,255,.12)"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); Kit.text(ctx, r.label, r.x + r.w / 2, r.y + r.h / 2 + 1, r.size || (r.label.length > 3 ? 12 : 20), "#fff", "center", undefined, 800); } },
+            hit(p) { for (const r of rects) if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return r.k; return null; },
+            save(x, y, w, h, name, src) { saved++; Kit.stat("score", saved); Kit.save(saved); Kit.setBest(BEST, saved); Kit.stat("best", Kit.best(BEST)); Kit.tune([660, 880, 1100], 0.07, "triangle", 0.04); try { if (window.__test) return; const k = src ? src.width / w : ctx.getTransform().a, c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; c.getContext("2d").drawImage(src || cv, x * k, y * k, w * k, h * k, 0, 0, w * 2, h * 2); const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = name + ".png"; a.click(); } catch (e) {} } }; })();
+
+        const SEASONS = [["#6b4226", ["#7bc950", "#4caf50", "#a5d65a"], "#cfe8ff"], ["#5b3a1e", ["#ff9f1c", "#e63946", "#ffbf69"], "#ffe8cc"], ["#4a3728", ["#ffc8dd", "#ffafcc", "#fff0f6"], "#e7f5ff"], ["#3d3d3d", ["#ffffff", "#e0f2ff", "#cfe0ff"], "#a9bcd0"]];
+        let ang = 0.45, ratio = 0.72, br = 2, season = 0, wind = true, drag = null, seed = 1;
+        const rnd = (i) => { const x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453; return x - Math.floor(x); };
+        function branch(x, y, len, a, d, idx) { if (d === 0 || len < 2) { const s = SEASONS[season]; ctx.fillStyle = s[1][idx % 3]; ctx.beginPath(); ctx.arc(x, y, 3.5 + rnd(idx) * 3, 0, 7); ctx.fill(); return; }
+            const sway = wind ? Math.sin(t * 1.4 + d * 0.7) * 0.025 * (11 - d) : 0, x2 = x + Math.sin(a + sway) * len, y2 = y - Math.cos(a + sway) * len; ctx.strokeStyle = SEASONS[season][0]; ctx.lineWidth = Math.max(1, d * 1.3); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
+            for (let k = 0; k < br; k++) { const spread = br === 2 ? (k ? 1 : -1) * ang : (k - 1) * ang; branch(x2, y2, len * ratio * (0.92 + rnd(idx * 3 + k) * 0.16), a + spread + (rnd(idx * 7 + k) - 0.5) * 0.25, d - 1, idx * 3 + k + 1); } }
+        function draw() { const s = SEASONS[season]; ctx.fillStyle = s[2]; ctx.fillRect(0, 0, W, H - 80); ctx.fillStyle = "#1d2433"; ctx.fillRect(0, H - 80, W, 80); ctx.fillStyle = "#8fbf73"; ctx.beginPath(); ctx.ellipse(W / 2, H - 92, 200, 24, 0, 0, 7); ctx.fill(); ctx.lineCap = "round";
+            branch(W / 2, H - 96, 108, 0, br === 2 ? 10 : 7, 1); Kit.text(ctx, `${Math.round((ang * 180) / Math.PI)}° · ×${ratio.toFixed(2)}`, 14, 22, 13, "#334", "left", undefined, 800); Kit.text(ctx, TT("Drag: ↔ angle, ↕ length", "גררו: ↔ זווית, ↕ אורך"), W - 14, 22, 12, "#334", "right");
+            toy.bar(H - 68, [{ k: "br", label: br === 2 ? "Y" : "Ψ" }, { k: "season", label: ["🌿", "🍂", "🌸", "❄️"][season] }, { k: "wind", label: "🌬️", on: wind }, { k: "rand", label: "🎲" }, { k: "save", label: "💾" }]); }
+        function act(k) { if (k === "br") br = br === 2 ? 3 : 2; if (k === "season") season = (season + 1) % SEASONS.length; if (k === "wind") wind = !wind; if (k === "rand") { ang = 0.2 + Math.random() * 0.7; ratio = 0.62 + Math.random() * 0.14; seed = Math.random() * 100; br = Math.random() < 0.7 ? 2 : 3; } if (k === "save") toy.save(0, 0, W, H - 80, "fractal-tree"); beep(520, 0.03, "triangle", 0.03); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), k = toy.hit(p); if (k) return act(k); drag = { x: p.x, y: p.y, a: ang, r: ratio }; cv.setPointerCapture(e.pointerId); });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; const p = Kit.point(cv, e); ang = Math.max(0.05, Math.min(1.5, drag.a + (p.x - drag.x) / 200)); ratio = Math.max(0.5, Math.min(0.8, drag.r - (p.y - drag.y) / 900)); }); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, () => (drag = null)));
+        Kit.stat("best", Kit.best(BEST)); $("startBtn").onclick = () => { state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", toy.saved); }; $("againBtn").onclick = $("startBtn").onclick;
+        Kit.loop((dt) => { t += dt; if (typeof update === "function") update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.toy = { get s() { return { state, saved: toy.saved }; }, fast() { state = "play"; Kit.hide("start"); act("rand"); act("season"); act("save"); act("rand"); act("save"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על עץ פרקטלי</h2><p>פרקטל הוא צורה שעשויה מעותקים קטנים של עצמה. עצים אמיתיים, שרכים, נהרות, ברקים ואפילו הריאות שלנו גדלים בצורה דמוית-פרקטל, כי חזרה על חוק פשוט אחד היא דרך יעילה לטבע למלא מרחב. לעץ הזה יש יותר מאלף ענפים, וכולם מצוירים מחוק אחד.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גרירה ↔ / ↕</td><td>זווית / אורך ענף</td></tr><tr><td>כפתורים</td><td>ענפים, עונה, רוח, אקראי, שמירה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>נסו שלושה ענפים עם זווית קטנה למראה של שרך.</li><li>כבו את הרוח כדי לראות את הצורה המדויקת.</li><li>עונת הפריחה נראית מעולה עם זוויות רחבות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Fractal Tree</h3><p>Press 🎲 a few times for ideas.</p><p>Then drag slowly to fine-tune.</p><p>Save your favourites with 💾.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Spirograph/spirograph">ספירוגרף</a><a href="/he/Snowflake/snowflake">יוצרים פתיתי שלג</a><a href="/he/TimesCircle/timescircle">מעגל הכפל</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

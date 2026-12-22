@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Tiny Town: a free city-building toy. Place houses, towers, trees, roads and water on an isometric map, switch to night and save your town.">
+    <title>Tiny Town · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/TinyTown/tinytown"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TinyTown/tinytown"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TinyTown/tinytown"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TinyTown/tinytown"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Tiny <span>Town</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Tiny Town</h2>
+                <p id="startText">Choose an item from the row at the bottom (grass, road, water, tree, house, tower, flowers or shop), then tap a square on the map to place it. Tap the same item again to change its colour or size. ☀️/🌙 switches between day and night, 🎲 builds a random town and 🧹 clears the map. Press 💾 to save a picture of your artwork; each one you save counts towards your score.</p>
+                <button class="btn" id="startBtn">🏘️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Lovely!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Put roads in first, then line them with houses and shops.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tiny Town: build a little isometric town, tile by tile, with houses, towers, trees, roads, water and gardens.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tinytownBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        let state = "ready", t = 0;
+        const toy = (() => { let rects = [], saved = 0; return {
+            get saved() { return saved; },
+            bar(y, items, h = 48) { const n = items.length, gap = 6, bw = (W - 24 - gap * (n - 1)) / n; rects = items.map((it, i) => ({ ...it, x: 12 + i * (bw + gap), y, w: bw, h })); for (const r of rects) { ctx.fillStyle = r.on ? "#7c5cff" : "rgba(255,255,255,.12)"; Kit.rr(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill(); Kit.text(ctx, r.label, r.x + r.w / 2, r.y + r.h / 2 + 1, r.size || (r.label.length > 3 ? 12 : 20), "#fff", "center", undefined, 800); } },
+            hit(p) { for (const r of rects) if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return r.k; return null; },
+            save(x, y, w, h, name, src) { saved++; Kit.stat("score", saved); Kit.save(saved); Kit.setBest(BEST, saved); Kit.stat("best", Kit.best(BEST)); Kit.tune([660, 880, 1100], 0.07, "triangle", 0.04); try { if (window.__test) return; const k = src ? src.width / w : ctx.getTransform().a, c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; c.getContext("2d").drawImage(src || cv, x * k, y * k, w * k, h * k, 0, 0, w * 2, h * 2); const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = name + ".png"; a.click(); } catch (e) {} } }; })();
+
+        const N = 9, TW = 52, TH = 26, OX = W / 2, OY = 80, ITEMS = [["grass", "🟩"], ["road", "⬛"], ["water", "🟦"], ["tree", "🌳"], ["house", "🏠"], ["tower", "🏢"], ["flower", "🌷"], ["shop", "🏪"]], HC = ["#e76f51", "#f4a261", "#e9c46a", "#2a9d8f", "#8ecae6", "#cdb4db"];
+        let map = [], sel = 4, night = false;
+        function blank() { map = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ k: "grass", v: 0 }))); }
+        function rand() { blank(); const ry = 2 + ((Math.random() * 5) | 0), rx = 2 + ((Math.random() * 5) | 0); for (let i = 0; i < N; i++) { map[ry][i] = { k: "road", v: 0 }; map[i][rx] = { k: "road", v: 0 }; } for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (map[y][x].k === "road") continue; const r = Math.random(), near = Math.abs(y - ry) <= 1 || Math.abs(x - rx) <= 1; map[y][x] = { k: near ? (r < 0.45 ? "house" : r < 0.6 ? "shop" : r < 0.7 ? "tower" : r < 0.85 ? "tree" : "flower") : r < 0.4 ? "tree" : r < 0.5 ? "flower" : r < 0.58 ? "water" : "grass", v: (Math.random() * 6) | 0 }; } }
+        rand();
+        const iso = (x, y) => [OX + (x - y) * (TW / 2), OY + (x + y) * (TH / 2)];
+        function face(pts, c) { ctx.fillStyle = c; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); }
+        function box(x, y, h, top, l, r, inset = 0.18) { const [cx, cy] = iso(x + 0.5, y + 0.5), w = (TW / 2) * (1 - inset * 2), d = (TH / 2) * (1 - inset * 2); face([[cx - w, cy], [cx, cy + d], [cx, cy + d - h], [cx - w, cy - h]], l); face([[cx + w, cy], [cx, cy + d], [cx, cy + d - h], [cx + w, cy - h]], r); face([[cx, cy - d - h], [cx + w, cy - h], [cx, cy + d - h], [cx - w, cy - h]], top); return [cx, cy - h]; }
+        const shade = (c, f) => { const n = parseInt(c.slice(1), 16), R = Math.round(((n >> 16) & 255) * f), G = Math.round(((n >> 8) & 255) * f), B = Math.round((n & 255) * f); return `rgb(${R},${G},${B})`; };
+        function draw() { ctx.fillStyle = night ? "#141a33" : "#bde0fe"; ctx.fillRect(0, 0, W, H); const dim = night ? 0.55 : 1;
+            for (let s = 0; s < N * 2 - 1; s++) for (let y = 0; y < N; y++) { const x = s - y; if (x < 0 || x >= N) continue; const c = map[y][x], [a0, b0] = iso(x, y), [a1, b1] = iso(x + 1, y), [a2, b2] = iso(x + 1, y + 1), [a3, b3] = iso(x, y + 1);
+                const ground = c.k === "water" ? "#4ea8de" : c.k === "road" ? "#5c5f6b" : "#7cc36b"; face([[a0, b0], [a1, b1], [a2, b2], [a3, b3]], shade(ground, dim)); ctx.strokeStyle = "rgba(0,0,0,.12)"; ctx.lineWidth = 1; ctx.stroke();
+                if (c.k === "road") { ctx.strokeStyle = night ? "#ffd16688" : "#ffffffaa"; ctx.setLineDash([3, 4]); ctx.beginPath(); const [m0, n0] = iso(x + 0.5, y), [m1, n1] = iso(x + 0.5, y + 1); ctx.moveTo(m0, n0); ctx.lineTo(m1, n1); ctx.stroke(); ctx.setLineDash([]); }
+                if (c.k === "water") { ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); const [m, n] = iso(x + 0.5, y + 0.5); ctx.moveTo(m - 8, n + Math.sin(t * 2 + x + y) * 1.5); ctx.quadraticCurveTo(m, n - 3, m + 8, n); ctx.stroke(); }
+                if (c.k === "tree") { const [m, n] = iso(x + 0.5, y + 0.5); ctx.fillStyle = shade("#6b4226", dim); ctx.fillRect(m - 2, n - 12, 4, 12); ctx.fillStyle = shade(c.v % 2 ? "#2d6a4f" : "#40916c", dim); ctx.beginPath(); ctx.arc(m, n - 18, 10, 0, 7); ctx.fill(); }
+                if (c.k === "flower") { const [m, n] = iso(x + 0.5, y + 0.5); for (let i = 0; i < 6; i++) { ctx.fillStyle = shade(HC[(i + c.v) % HC.length], dim); ctx.beginPath(); ctx.arc(m + Math.cos(i * 1.1) * 9, n + Math.sin(i * 1.1) * 4, 2.5, 0, 7); ctx.fill(); } }
+                if (c.k === "house" || c.k === "shop") { const col = HC[c.v % HC.length], h = c.k === "shop" ? 16 : 20, [m, n] = box(x, y, h, shade("#f1f1f1", dim), shade(col, dim * 0.85), shade(col, dim)); if (c.k === "house") { face([[m - 15, n], [m, n - 14], [m + 15, n], [m, n + 6]], shade("#9d0208", dim)); } else { ctx.fillStyle = shade("#ffd166", dim); ctx.fillRect(m - 8, n + 4, 16, 4); } ctx.fillStyle = night ? "#ffd166" : "#cfe8ff"; ctx.fillRect(m + 4, n + 9, 4, 4); ctx.fillRect(m - 9, n + 9, 4, 4); }
+                if (c.k === "tower") { const col = ["#8d99ae", "#6c757d", "#adb5bd"][c.v % 3], h = 44 + (c.v % 3) * 10, [m, n] = box(x, y, h, shade("#dee2e6", dim), shade(col, dim * 0.8), shade(col, dim)); ctx.fillStyle = night ? "#ffd166" : "#cfe8ff"; for (let k = 0; k < h / 10 - 1; k++) { ctx.fillRect(m + 5, n + 8 + k * 10, 3, 4); ctx.fillRect(m + 11, n + 5 + k * 10, 3, 4); ctx.fillRect(m - 8, n + 8 + k * 10, 3, 4); } } }
+            ITEMS.forEach(([k, e], i) => { const x = 12 + i * ((W - 24) / ITEMS.length); ctx.fillStyle = i === sel ? "#7c5cff" : "rgba(0,0,0,.25)"; Kit.rr(ctx, x + 2, H - 128, (W - 24) / ITEMS.length - 4, 46, 10); ctx.fill(); Kit.text(ctx, e, x + (W - 24) / ITEMS.length / 2, H - 104, 22); });
+            toy.bar(H - 72, [{ k: "night", label: night ? "🌙" : "☀️" }, { k: "rand", label: "🎲" }, { k: "clear", label: "🧹" }, { k: "save", label: "💾" }], 52); Kit.text(ctx, TT("Pick an item, then tap the map · tap again to change colour", "בחרו פריט, ואז הקישו על המפה · הקישו שוב כדי לשנות צבע"), W / 2, 22, 12, night ? "#aab" : "#335"); }
+        function act(k) { if (k === "night") night = !night; if (k === "rand") rand(); if (k === "clear") blank(); if (k === "save") toy.save(0, 40, W, 370, "tiny-town"); beep(520, 0.03, "triangle", 0.03); }
+        function pick(p) { const dx = (p.x - OX) / (TW / 2), dy = (p.y - OY) / (TH / 2), x = Math.floor((dx + dy) / 2), y = Math.floor((dy - dx) / 2); return x >= 0 && y >= 0 && x < N && y < N ? [x, y] : null; }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), k = toy.hit(p); if (k) return act(k); if (p.y > H - 130 && p.y < H - 80) { sel = Math.max(0, Math.min(ITEMS.length - 1, Math.floor((p.x - 12) / ((W - 24) / ITEMS.length)))); return; } const q = pick(p); if (!q) return; const c = map[q[1]][q[0]], kk = ITEMS[sel][0]; if (c.k === kk) c.v = (c.v + 1) % 6; else map[q[1]][q[0]] = { k: kk, v: (Math.random() * 6) | 0 }; beep(400 + sel * 60, 0.04, "triangle", 0.03); });
+        Kit.stat("best", Kit.best(BEST)); $("startBtn").onclick = () => { state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("score", toy.saved); }; $("againBtn").onclick = $("startBtn").onclick;
+        Kit.loop((dt) => { t += dt; if (typeof update === "function") update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.toy = { get s() { return { state, saved: toy.saved }; }, fast() { state = "play"; Kit.hide("start"); act("save"); act("night"); act("rand"); act("save"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Tiny Town</h2><p>Isometric drawing shows three sides of a box at once without making distant things smaller, which is why architects, engineers and many classic video games use it. Each square of the map is drawn as a diamond, and buildings are drawn from the back to the front so nearer ones overlap those behind.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Item row</td><td>Choose what to build</td></tr><tr><td>Tap the map</td><td>Place it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Rivers of water tiles look great with trees beside them.</li><li>Tall towers look best near the back.</li><li>Night mode lights up every window.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Tiny Town</h3><p>Start with 🎲 and change things you don't like.</p><p>Build a park with grass, trees and flowers.</p><p>Save your town with 💾.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PixelPaint/pixelpaint">Pixel Paint</a><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/TileMaker/tilemaker">Tile Maker</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
