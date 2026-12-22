@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Rhythm Copy: a free music memory game. Listen to a rhythm pattern and tap it back in time. Eight rounds that get harder, with timing scored for every note.">
+    <title>Rhythm Copy · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/RhythmCopy/rhythmcopy"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RhythmCopy/rhythmcopy"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RhythmCopy/rhythmcopy"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RhythmCopy/rhythmcopy"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Rhythm <span>Copy</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Rhythm Copy</h2>
+                <p id="startText">Turn your sound on. After four count-in clicks, a rhythm plays on an eight-step grid, shown in yellow. Then there are four more clicks, and it's your turn: tap the same rhythm (tap the big button, or press any key). Each note scores up to 100 points depending on how close your tap is; missing notes or adding extra taps costs points, and a perfect copy earns a 50-point bonus. Eight rounds.</p>
+                <button class="btn" id="startBtn">👏 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All rounds done</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Say the rhythm in your head with syllables like 'ta' and 'ti-ti'.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Rhythm Copy: listen to a short rhythm, then tap it back in time. Rhythms get trickier as you go.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "rhythmcopyBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const syn = (() => { let ac = null; const A = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); return ac; };
+            return { now() { try { return A().currentTime; } catch (e) { return 0; } },
+                note(f, dur = 0.9, when = 0, vol = 0.16, type = "triangle") { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), g2 = a.createGain(); o.type = type; o2.type = "sine"; o.frequency.value = f; o2.frequency.value = f * 2; g2.gain.value = 0.22; o2.connect(g2).connect(g); o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05); } catch (e) {} },
+                click(when = 0, hi = false, vol = 0.2) { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), g = a.createGain(); o.type = "square"; o.frequency.setValueAtTime(hi ? 1800 : 1100, t0); o.frequency.exponentialRampToValueAtTime(hi ? 900 : 500, t0 + 0.05); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.08); } catch (e) {} },
+                voice(type = "sine") { if (Kit.muted) return { set() {}, stop() {} }; try { const a = A(), o = a.createOscillator(), g = a.createGain(); o.type = type; g.gain.value = 0.0001; o.connect(g).connect(a.destination); o.start(); return { set(f, v = 0.14) { o.frequency.setTargetAtTime(f, a.currentTime, 0.02); g.gain.setTargetAtTime(v, a.currentTime, 0.03); }, stop() { g.gain.setTargetAtTime(0.0001, a.currentTime, 0.05); setTimeout(() => { try { o.stop(); } catch (e) {} }, 300); } }; } catch (e) { return { set() {}, stop() {} }; } } }; })();
+        const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+        const ROUNDS = 8, STEPS = 8; let state = "ready", t = 0, r = 0, ph = "", pat = [], sp = 0.3, tPlay = 0, tRec = 0, taps = [], res = [], score = 0, flash = 0, autoTap = false, ai = 0, last = null;
+        const now = () => performance.now() / 1000;
+        function round() { const bpm = 90 + r * 5; sp = 60 / bpm / 2; const n = Math.min(6, 3 + Math.floor(r / 2)); pat = [0]; while (pat.length < n) { const s = 1 + ((Math.random() * (STEPS - 1)) | 0); if (!pat.includes(s)) pat.push(s); } pat.sort((a, b) => a - b);
+            const lead = 0.5, beat = sp * 2; tPlay = now() + lead + 4 * beat; for (let k = 0; k < 4; k++) syn.click(lead + k * beat, k === 0); pat.forEach((s) => syn.note(1046.5, 0.12, lead + 4 * beat + s * sp, 0.22, "square"));
+            tRec = tPlay + STEPS * sp + 4 * beat; for (let k = 0; k < 4; k++) syn.click(tRec - now() - (4 - k) * beat, k === 0); taps = []; ph = "listen"; ai = 0; last = null; }
+        function start() { r = 0; score = 0; res = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); round(); }
+        function judge() { const used = new Set(); let pts = 0, hits = 0; const marks = pat.map((s) => { const tt = tRec + s * sp; let bi = -1, be = 1e9; taps.forEach((tp, i) => { if (!used.has(i) && Math.abs(tp - tt) < be) { be = Math.abs(tp - tt); bi = i; } }); if (bi >= 0 && be < sp * 0.48) { used.add(bi); hits++; const p = Math.max(10, Math.round(100 - (be / sp) * 160)); pts += p; return { s, ok: true, e: taps[bi] - tt }; } return { s, ok: false }; });
+            const extra = taps.length - used.size; pts = Math.max(0, pts - extra * 25); if (hits === pat.length && extra === 0) pts += 50; last = { marks, extra, pts, taps: taps.map((tp) => (tp - tRec) / sp) }; res.push(pts); score += pts; Kit.stat("score", score); ph = "result"; Kit.tune(hits === pat.length && !extra ? [659, 880, 1175] : [392, 330], 0.08, "triangle", 0.04);
+            setTimeout(() => { if (state !== "play") return; r++; if (r >= ROUNDS) return end(); round(); }, 2400); }
+        function end() { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); const perfect = res.filter((p) => p >= 400).length; $("overText").innerHTML = `${TT("Great rounds", "סבבים מצוינים")}: ${perfect}/${ROUNDS}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 300); }
+        function tap() { if (state !== "play" || ph !== "rec" && ph !== "count") return; const tt = now(); if (tt < tRec - sp * 0.5) return; taps.push(tt); flash = 0.1; syn.note(784, 0.1, 0, 0.18, "square"); }
+        function update(dt) { flash = Math.max(0, flash - dt); if (state !== "play") return; const tt = now(); if (ph === "listen" && tt > tPlay + STEPS * sp) ph = "count"; if (ph === "count" && tt > tRec - sp * 0.5) ph = "rec";
+            if (autoTap && (ph === "rec") && ai < pat.length && tt >= tRec + pat[ai] * sp) { tap(); ai++; } if (ph === "rec" && tt > tRec + STEPS * sp + sp * 0.5) judge(); }
+        function grid(y, title, cells, cur, col) { Kit.text(ctx, title, W / 2, y - 18, 14, "#abc"); const cw = (W - 60) / STEPS; for (let s = 0; s < STEPS; s++) { const x = 30 + s * cw; ctx.fillStyle = cur === s ? "rgba(255,255,255,.3)" : s % 2 ? "rgba(255,255,255,.06)" : "rgba(255,255,255,.12)"; Kit.rr(ctx, x + 2, y, cw - 4, 46, 8); ctx.fill(); if (cells(s)) { ctx.fillStyle = col(s); ctx.beginPath(); ctx.arc(x + cw / 2, y + 23, 13, 0, 7); ctx.fill(); } } }
+        function draw() { ctx.fillStyle = "#2b193d"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, `${TT("Round", "סבב")} ${Math.min(r + 1, ROUNDS)}/${ROUNDS}`, 16, 24, 15, "#cab", "left"); const tt = now();
+            const step = (base) => { const s = Math.floor((tt - base) / sp); return s >= 0 && s < STEPS ? s : -1; };
+            if (state === "play") { const showPat = ph === "listen" || ph === "result"; grid(120, TT("The rhythm", "הקצב"), (s) => showPat && pat.includes(s) && (ph === "result" || tt >= tPlay + s * sp), ph === "listen" ? step(tPlay) : -1, () => "#ffd166");
+                if (ph === "result" && last) { grid(240, TT("Your taps", "ההקשות שלכם"), (s) => last.taps.some((v) => Math.round(v) === s), -1, (s) => (last.marks.some((m) => m.ok && m.s === s) ? "#7cff9a" : "#ff6b6b")); Kit.text(ctx, `+${last.pts}`, W / 2, 360, 30, "#7cff9a", "center", undefined, 900); }
+                else if (ph === "rec" || ph === "count") { grid(240, TT("Your turn!", "התור שלכם!"), (s) => taps.some((v) => Math.round((v - tRec) / sp) === s), ph === "rec" ? step(tRec) : -1, () => "#7cff9a"); }
+                const msg = ph === "listen" ? (tt < tPlay ? TT("Listen… 1 2 3 4", "הקשיבו… 1 2 3 4") : TT("Listen!", "הקשיבו!")) : ph === "count" ? TT("Get ready… 1 2 3 4", "היכונו… 1 2 3 4") : ph === "rec" ? TT("Tap the rhythm now!", "הקישו את הקצב עכשיו!") : ""; Kit.text(ctx, msg, W / 2, 70, 20, "#fff", "center", undefined, 800); }
+            ctx.fillStyle = flash > 0 ? "#ffd166" : "rgba(255,255,255,.1)"; Kit.rr(ctx, 40, H - 130, W - 80, 90, 20); ctx.fill(); Kit.text(ctx, TT("TAP", "הקשה"), W / 2, H - 85, 26, flash > 0 ? "#222" : "#fff", "center", undefined, 900); Kit.text(ctx, TT("or press any key", "או לחצו על מקש כלשהו"), W / 2, H - 18, 12, "#99a"); }
+        cv.addEventListener("pointerdown", (e) => { e.preventDefault(); tap(); }); addEventListener("keydown", (e) => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || state !== "play") return; if (e.code === "Space") e.preventDefault(); tap(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
+        if (window.__test) window.__test.rc = { get s() { return { state, r, score, res }; }, auto() { autoTap = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Rhythm Copy</h2><p>Copying rhythms, called 'call and response', is one of the oldest ways of teaching music, found in traditions all over the world. Musicians learn to hear rhythms as patterns of long and short sounds, which makes them much easier to remember than counting each note.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / any key</td><td>Tap a note</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Every rhythm starts on the first step.</li><li>Watch the yellow dots as the rhythm plays.</li><li>Feel the gaps as well as the notes.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Rhythm Copy</h3><p>Clap or tap along quietly while listening.</p><p>Wait for the count-in to finish before tapping.</p><p>Green dots in the results are good taps; red are missed notes.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TempoTap/tempotap">Tempo Tap</a><a href="/ColorEcho/colorecho">Color Echo</a><a href="/RhythmTap/rhythmtap">Rhythm Tap</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

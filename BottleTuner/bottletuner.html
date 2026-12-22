@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Bottle Tuner: a free ear-training music game. Tune water bottles to a target note by adding or pouring out water. Six bottles, three tries each.">
+    <title>Bottle Tuner · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/BottleTuner/bottletuner"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BottleTuner/bottletuner"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BottleTuner/bottletuner"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BottleTuner/bottletuner"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Bottle <span>Tuner</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="520"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Bottle Tuner</h2>
+                <p id="startText">Turn your sound on. Press 🔔 to hear the target note, then drag the water level in the bottle up or down. Tap the bottle (🥄) to hear its note: more water makes a lower note, less water a higher one. When you think they match, press ✓ Check. If you're within 20 cents (a fifth of a semitone) the bottle is in tune. Otherwise you're told if it's too high or too low and how far. You have three tries per bottle, and fewer tries scores more.</p>
+                <button class="btn" id="startBtn">🍾 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>All bottles done</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Play the target and the bottle one after the other, several times.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Bottle Tuner: add or pour out water to tune each bottle to the target note, then check it. Use your ears!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "bottletunerBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const syn = (() => { let ac = null; const A = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); return ac; };
+            return { now() { try { return A().currentTime; } catch (e) { return 0; } },
+                note(f, dur = 0.9, when = 0, vol = 0.16, type = "triangle") { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), g2 = a.createGain(); o.type = type; o2.type = "sine"; o.frequency.value = f; o2.frequency.value = f * 2; g2.gain.value = 0.22; o2.connect(g2).connect(g); o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05); } catch (e) {} },
+                click(when = 0, hi = false, vol = 0.2) { if (Kit.muted) return; try { const a = A(), t0 = a.currentTime + when, o = a.createOscillator(), g = a.createGain(); o.type = "square"; o.frequency.setValueAtTime(hi ? 1800 : 1100, t0); o.frequency.exponentialRampToValueAtTime(hi ? 900 : 500, t0 + 0.05); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.08); } catch (e) {} },
+                voice(type = "sine") { if (Kit.muted) return { set() {}, stop() {} }; try { const a = A(), o = a.createOscillator(), g = a.createGain(); o.type = type; g.gain.value = 0.0001; o.connect(g).connect(a.destination); o.start(); return { set(f, v = 0.14) { o.frequency.setTargetAtTime(f, a.currentTime, 0.02); g.gain.setTargetAtTime(v, a.currentTime, 0.03); }, stop() { g.gain.setTargetAtTime(0.0001, a.currentTime, 0.05); setTimeout(() => { try { o.stop(); } catch (e) {} }, 300); } }; } catch (e) { return { set() {}, stop() {} }; } } }; })();
+        const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+        const N = 6, TOP = 76, SPAN = 18, BX = W / 2 + 40, BW = 110, BT = 170, BB = 440;
+        let state = "ready", t = 0, targets = [], bi = 0, L = 0.5, tries = 3, res = [], score = 0, msg = null, drag = false, wob = 0, done = false;
+        const bm = () => TOP - L * SPAN, cents = () => Math.round((bm() - targets[bi]) * 100);
+        const B = { tgt: { x: 16, y: 180, w: 150, h: 60 }, tap: { x: 16, y: 260, w: 150, h: 60 }, chk: { x: 16, y: 380, w: 150, h: 64 } };
+        function start() { const pool = []; for (let m = 60; m <= 74; m++) pool.push(m); targets = pool.sort(() => Math.random() - 0.5).slice(0, N); bi = 0; L = 0.5; tries = 3; res = []; score = 0; msg = null; done = false; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); setTimeout(playT, 400); }
+        const playT = () => state === "play" && syn.note(hz(targets[bi]), 1.2, 0, 0.16, "sine"), playB = () => { if (state !== "play") return; syn.note(hz(bm()), 0.9, 0, 0.2, "triangle"); wob = 1; };
+        function next(pts) { res.push(pts); score += pts; Kit.stat("score", score); bi++; tries = 3; if (bi >= N) { state = "over"; Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${TT("Bottles tuned", "בקבוקים מכוונים")}: ${res.filter((p) => p >= 100).length}/${N}<br>${TT("Score", "ניקוד")}: ${score}`; setTimeout(() => Kit.show("over"), 900); return; } L = 0.2 + Math.random() * 0.6; setTimeout(playT, 900); }
+        function check() { if (state !== "play") return; const c = cents(), a = Math.abs(c); playB(); if (a <= 20) { const pts = 100 + (tries - 1) * 30 - a; msg = { s: TT(`In tune! +${pts}`, `מכוון! ‎+${pts}`), a: 1.8, c: "#7cff9a" }; Kit.tune([659, 880, 1175], 0.08, "triangle", 0.04); return next(pts); }
+            tries--; const how = a > 150 ? TT("a lot", "הרבה") : a > 60 ? "" : TT("a little", "קצת"); if (tries <= 0) { const pts = Math.max(0, Math.round(60 - a / 3)); msg = { s: TT(`Out of tries: ${c > 0 ? "+" : ""}${c} cents. +${pts}`, `נגמרו הניסיונות: ${c} סנט. ‎+${pts}`), a: 2.2, c: "#ffb36b" }; return next(pts); }
+            msg = { s: c > 0 ? TT(`Too high ${how} – add water`.replace("  ", " "), `גבוה מדי ${how} – הוסיפו מים`.replace("  ", " ")) : TT(`Too low ${how} – pour some out`.replace("  ", " "), `נמוך מדי ${how} – שפכו קצת`.replace("  ", " ")), a: 2.2, c: "#ffd166" }; beep(220, 0.15, "square", 0.03); }
+        function draw() { ctx.fillStyle = "#1d2d3a"; ctx.fillRect(0, 0, W, H); wob = Math.max(0, wob - 1 / 60);
+            for (let i = 0; i < N; i++) { const x = W / 2 - (N - 1) * 30 + i * 60, y = 30; ctx.fillStyle = i < bi ? (res[i] >= 100 ? "#7cff9a" : "#ffb36b") : i === bi ? "#ffd166" : "rgba(255,255,255,.2)"; Kit.rr(ctx, x - 9, y, 18, 34, 6); ctx.fill(); ctx.fillRect(x - 4, y - 8, 8, 10); }
+            if (state === "play" || state === "over") { const x = BX, h = BB - BT, wl = BB - L * h * 0.92, sh = Math.sin(t * 30) * wob * 4; ctx.save(); ctx.translate(sh, 0); ctx.fillStyle = "rgba(170,230,255,.12)"; ctx.strokeStyle = "rgba(220,245,255,.7)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - BW / 2, BB); ctx.lineTo(x - BW / 2, BT + 60); ctx.quadraticCurveTo(x - BW / 2, BT + 20, x - 18, BT); ctx.lineTo(x - 18, BT - 50); ctx.lineTo(x + 18, BT - 50); ctx.lineTo(x + 18, BT); ctx.quadraticCurveTo(x + BW / 2, BT + 20, x + BW / 2, BT + 60); ctx.lineTo(x + BW / 2, BB); ctx.closePath(); ctx.fill(); ctx.save(); ctx.clip(); ctx.fillStyle = "rgba(60,160,255,.75)"; ctx.fillRect(x - BW, wl, BW * 2, BB - wl); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(x - BW, wl, BW * 2, 3); ctx.restore(); ctx.stroke(); ctx.restore();
+                Kit.text(ctx, TT("drag the water ↕", "גררו את המים ↕"), x, BB + 24, 12, "#9bc"); }
+            const btn = (b, l, c) => { ctx.fillStyle = c; Kit.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); Kit.text(ctx, l, b.x + b.w / 2, b.y + b.h / 2 + 1, 16, "#fff", "center", undefined, 900); }; btn(B.tgt, TT("🔔 Target note", "🔔 צליל מטרה"), "#7c5cff"); btn(B.tap, TT("🥄 Tap bottle", "🥄 הקשה על הבקבוק"), "#2a9d8f"); btn(B.chk, TT("✓ Check", "✓ בדיקה"), "#e76f51");
+            if (state === "play") Kit.text(ctx, `${TT("Tries left", "ניסיונות שנשארו")}: ${"●".repeat(tries)}${"○".repeat(3 - tries)}`, 91, 470, 13, "#ddd"); if (msg && msg.a > 0) { msg.a -= 1 / 60; Kit.text(ctx, msg.s, W / 2, 100, 17, msg.c, "center", undefined, 900); }
+            Kit.text(ctx, TT("More water = lower note", "יותר מים = צליל נמוך יותר"), W / 2, H - 16, 12, "#89a"); }
+        const inB = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h, setL = (y) => { L = Math.max(0.02, Math.min(1, (BB - y) / ((BB - BT) * 0.92))); };
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (inB(p, B.tgt)) return playT(); if (inB(p, B.tap)) return playB(); if (inB(p, B.chk)) return check(); if (Math.abs(p.x - BX) < BW && p.y > BT - 60 && p.y < BB + 30) { drag = true; setL(p.y); cv.setPointerCapture(e.pointerId); } });
+        cv.addEventListener("pointermove", (e) => { if (drag) setL(Kit.point(cv, e).y); }); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, () => { if (drag) playB(); drag = false; }));
+        addEventListener("keydown", (e) => { if (state !== "play") return; if (e.code === "ArrowUp") { e.preventDefault(); L = Math.min(1, L + 0.01); } else if (e.code === "ArrowDown") { e.preventDefault(); L = Math.max(0.02, L - 0.01); } else if (e.key === "t" || e.key === "T") playT(); else if (e.code === "Space") { e.preventDefault(); playB(); } else if (e.code === "Enter") check(); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; draw(); }).start();
+        if (window.__test) window.__test.bt = { get s() { return { state, bi, score, res }; }, solve() { if (state !== "play") return; L = (TOP - targets[bi]) / SPAN; check(); }, wrong() { if (state === "play") { L = Math.min(1, L + 0.3); check(); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Bottle Tuner</h2><p>When you tap a glass bottle, the glass and the water inside vibrate together. More water makes the vibrating mass heavier, so the note goes down. (If you blow across the top instead, it works the other way round: more water leaves less air to vibrate, so the note goes up!) Musicians measure tiny differences in pitch in 'cents': 100 cents make one semitone.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag the water / ↑ ↓</td><td>Change the water level</td></tr><tr><td>🔔 / T</td><td>Hear the target</td></tr><tr><td>🥄 / Space</td><td>Hear the bottle</td></tr><tr><td>✓ / Enter</td><td>Check</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>When two notes are close, you may hear a slow 'wobble'.</li><li>Small changes in water make small changes in pitch.</li><li>Use the 'too high/low' hint after each check.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Bottle Tuner</h3><p>Listen to the target first, then hum it.</p><p>Move the water, tap the bottle, compare, repeat.</p><p>Only press Check when you're sure: first-try matches score most.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PitchEar/pitchear">Pitch Ear</a><a href="/WaterJugs/waterjugs">Water Jugs</a><a href="/Xylophone/xylophone">Xylophone</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
