@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Slope Glide: a free one-touch hill-sliding game. Hold to dive down the hills, release to fly off the tops, and get as far as you can before the sun sets.">
+    <title>Slope Glide · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/SlopeGlide/slopeglide"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SlopeGlide/slopeglide"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SlopeGlide/slopeglide"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SlopeGlide/slopeglide"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Slope <span>Glide</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Slope Glide</h2>
+                <p id="startText">Hold the screen, click, or press Space to make the bird heavy so it dives down the hills. Let go when it reaches the bottom so it flies up the next hill and launches into the air. A smooth landing on a downhill is a Perfect slide: it speeds you up and gives you a little extra daylight. Crashing into an uphill slows you down. Reach each flag for 12 more seconds of daylight. The game ends at sunset.</p>
+                <button class="btn" id="startBtn">🐤 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Let go just as you pass the bottom of a valley.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Slope Glide: a little bird slides down the hills. Hold to dive into the downhills and let go on the uphills to soar into the sky. Get as far as you can before sunset!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "slopeglideBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const BASE = H - 170; let state = "ready", t = 0, x = 0, y = 0, vx = 0, vy = 0, gnd = true, time = 45, next = 3000, best = 0, msg = null, hold = false, bot = null, perfect = 0, fever = 0, sc = 1, cy = 0, parts = [];
+        const amp = (X) => 50 + Math.min(110, X / 120), hy = (X) => BASE + Math.sin(X / 260) * amp(X) * 0.75 + Math.sin(X / 113 + 1.3) * amp(X) * 0.35, dhy = (X) => (hy(X + 1) - hy(X - 1)) / 2;
+        function start() { x = 120; y = hy(x); vx = 260; vy = 0; gnd = true; time = 45; next = 3000; perfect = 0; fever = 0; parts = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Hold on the downhills!", "החזיקו בירידות!"), a: 2 }; }
+        function update(dt) { if (msg) msg.a -= dt; parts.forEach((p) => { p.a -= dt; p.x += p.vx * dt; p.y += p.vy * dt; }); parts = parts.filter((p) => p.a > 0); if (state !== "play") return; const h = bot !== null ? bot : hold || Kit.keys.has("f"); time -= dt; fever = Math.max(0, fever - dt);
+            if (time <= 0) { state = "over"; const d = Math.floor(x / 10); over(`${TT("The sun has set!", "השמש שקעה!")}<br>${TT("Distance", "מרחק")}: ${d} m<br>${TT("Perfect landings", "נחיתות מושלמות")}: ${perfect}`, d); return; }
+            const g = h ? 1500 : 520; for (let k = 0; k < 4; k++) { const d = dt / 4; if (gnd) { const s = dhy(x), n = Math.hypot(1, s), tx = 1 / n, ty = s / n; let v = vx * tx + vy * ty; v += g * ty * d; v = Math.max(140, Math.min(1400, v)); vx = v * tx; vy = v * ty; x += vx * d; const ny = y + vy * d; if (!h && ny < hy(x) - 0.5 && s < 0.05) { gnd = false; y = ny; } else y = hy(x); }
+                else { vy += g * d; x += vx * d; y += vy * d; vx = Math.max(140, vx); if (y >= hy(x)) { const s = dhy(x), n = Math.hypot(1, s), tx = 1 / n, ty = s / n, sp = Math.hypot(vx, vy), al = (vx * tx + vy * ty) / sp; let v = vx * tx + vy * ty; if (al > 0.93 && s > 0.02) { v *= 1.12; perfect++; fever = 1.5; time += 0.6; msg = { s: TT("Perfect slide!", "החלקה מושלמת!"), a: 0.9 }; beep(900, 0.06, "triangle", 0.03); for (let i = 0; i < 8; i++) parts.push({ x, y, vx: (Math.random() - 0.5) * 120, vy: -Math.random() * 120, a: 0.6 }); } else if (al < 0.85) { v *= 0.7; msg = { s: TT("Bump!", "בום!"), a: 0.6 }; beep(160, 0.08, "square", 0.03); } vx = Math.max(140, v) * tx; vy = Math.max(140, v) * ty; y = hy(x); gnd = true; } } }
+            if (x > next) { time += 12; next += 3000 + Math.floor(next / 3000) * 400; msg = { s: TT("+12 s daylight!", "+12 שניות אור!"), a: 1.4 }; Kit.tune([660, 880, 1046], 0.07, "triangle", 0.05); } Kit.stat("score", Math.floor(x / 10));
+            const top = Math.min(y, hy(x)) - 90, want = Math.min(1, (H - 140) / Math.max(1, BASE + 170 - top)); sc += (want - sc) * Math.min(1, dt * 3); }
+        function draw() { const dusk = Math.max(0, Math.min(1, 1 - time / 45)), g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `hsl(${205 - dusk * 175},${60 + dusk * 20}%,${65 - dusk * 35}%)`); g.addColorStop(1, `hsl(${40 - dusk * 20},80%,${85 - dusk * 30}%)`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = `hsl(${50 - dusk * 30},100%,${70 - dusk * 10}%)`; ctx.beginPath(); ctx.arc(W - 70, 80 + dusk * 380, 34, 0, 7); ctx.fill();
+            ctx.save(); const camX = x - 130; ctx.translate(0, H); ctx.scale(sc, sc); ctx.translate(0, -H);
+            ctx.fillStyle = "rgba(255,255,255,.25)"; for (let i = 0; i < 6; i++) { const cx = ((i * 230 - camX * 0.2) % (W / sc + 300) + W / sc + 300) % (W / sc + 300) - 100; ctx.beginPath(); ctx.arc(cx, 90 + (i % 3) * 40, 24, 0, 7); ctx.arc(cx + 26, 82 + (i % 3) * 40, 30, 0, 7); ctx.fill(); }
+            const vw = W / sc + 20; ctx.fillStyle = "#80b918"; ctx.beginPath(); ctx.moveTo(0, H + 400); for (let sx = 0; sx <= vw; sx += 6) ctx.lineTo(sx, hy(camX + sx)); ctx.lineTo(vw, H + 400); ctx.fill(); ctx.strokeStyle = "#55a630"; ctx.lineWidth = 5; ctx.beginPath(); for (let sx = 0; sx <= vw; sx += 6) ctx[sx ? "lineTo" : "moveTo"](sx, hy(camX + sx)); ctx.stroke();
+            const nx = next - camX; if (nx < vw) { ctx.fillStyle = "#fff"; ctx.fillRect(nx - 2, hy(next) - 70, 4, 70); ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.moveTo(nx + 2, hy(next) - 70); ctx.lineTo(nx + 34, hy(next) - 60); ctx.lineTo(nx + 2, hy(next) - 50); ctx.fill(); }
+            for (const p of parts) { ctx.fillStyle = `rgba(255,255,255,${p.a * 1.5})`; ctx.beginPath(); ctx.arc(p.x - camX, p.y, 3, 0, 7); ctx.fill(); }
+            const bx = x - camX, a = Math.atan2(vy, vx), h = bot !== null ? bot : hold || Kit.keys.has("f"); ctx.save(); ctx.translate(bx, y - 12); ctx.rotate(a); ctx.fillStyle = fever > 0 ? "#ff006e" : "#ffbe0b"; ctx.beginPath(); ctx.ellipse(0, 0, h ? 15 : 13, h ? 10 : 12, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(6, -3, 4, 0, 7); ctx.fill(); ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(7, -3, 2, 0, 7); ctx.fill(); ctx.fillStyle = "#fb5607"; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(19, 2); ctx.lineTo(12, 4); ctx.fill(); if (!gnd && !h) { ctx.fillStyle = "#e09f3e"; ctx.beginPath(); ctx.ellipse(-3, -10 + Math.sin(t * 30) * 3, 9, 4, -0.4, 0, 7); ctx.fill(); } ctx.restore(); ctx.restore();
+            Kit.text(ctx, `${Math.floor(x / 10)} m`, 14, 24, 18, "#1d3557", "left", undefined, 900); ctx.fillStyle = "rgba(0,0,0,.2)"; Kit.rr(ctx, W - 170, 14, 156, 16, 8); ctx.fill(); ctx.fillStyle = time < 10 ? "#e63946" : "#ffd166"; Kit.rr(ctx, W - 168, 16, 152 * Math.min(1, time / 45), 12, 6); ctx.fill(); Kit.text(ctx, `☀️ ${Math.ceil(time)}`, W - 92, 22, 11, "#1d3557", "center", undefined, 900);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 70, 22, "#fff", "center", undefined, 900); if (state === "play" && x < 1500) Kit.text(ctx, TT("Hold (or Space) to dive · let go to fly", "החזיקו (או רווח) כדי לצלול · שחררו כדי לעוף"), W / 2, H - 18, 13, "#1d3557"); }
+        Kit.onKeys({ Space: "f", ArrowDown: "f", KeyS: "f" }); cv.addEventListener("pointerdown", () => (hold = true)); addEventListener("pointerup", () => (hold = false)); addEventListener("pointercancel", () => (hold = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.sg = { get s() { return { state, dist: Math.floor(x / 10), perfect }; }, ai() { if (state !== "play") { bot = null; return; } const ahead = x + vx * 0.08; bot = gnd ? dhy(ahead) > 0.02 : vy > 0 && dhy(x + vx * 0.25) > 0 && hy(x) - y < 160; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Slope Glide</h2><p>This game is all about converting energy. Diving down a hill turns height into speed (potential energy into kinetic energy), and flying up the next hill turns it back. Timing your dives adds energy at just the right moments, like pumping your legs on a swing.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold / Space</td><td>Dive</td></tr><tr><td>Let go</td><td>Glide and fly</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Hold on every downhill, let go on every uphill.</li><li>Big hills later on give huge jumps.</li><li>Perfect slides in a row turn the bird pink with speed!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Slope Glide</h3><p>In the air, hold to come down faster onto the next downhill.</p><p>Watch the daylight bar at the top.</p><p>Smooth beats fast: a bad landing loses a lot of speed.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HillRider/hillrider">Hill Rider</a><a href="/FlappyBird/flappybird">Flappy Chicken</a><a href="/PaperPlane/paperplane">Paper Plane</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

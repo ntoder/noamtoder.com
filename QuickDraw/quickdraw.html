@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Quick Draw: a free reaction-time duel. Tap the moment GO appears, beat the computer or a friend, and don&#x27;t fall for the fake signals.">
+    <title>Quick Draw · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/QuickDraw/quickdraw"><link rel="alternate" hreflang="en" href="https://noamtoder.com/QuickDraw/quickdraw"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/QuickDraw/quickdraw"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/QuickDraw/quickdraw"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Quick <span>Draw</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Quick Draw</h2>
+                <p id="startText">Choose to play the computer or a friend. Both players wait for the green GO sign, then tap as fast as they can: the quickest wins the round. Tap before GO and you lose the round, and watch out for tricks like NO!, GOAT! or a bird flying past. First to 3 rounds wins. Against the computer, tap anywhere or press Space. With two players, the left player taps the left half of the screen (or presses A) and the right player taps the right half (or presses L).</p>
+                <button class="btn" id="startBtn">🤠 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Duel over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Watch the sign, not your opponent.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Quick Draw: wait for the signal, then tap faster than your opponent. Tap too early and you lose the round! Play the computer or a friend.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "quickdrawBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        let state = "ready", t = 0, round = 0, sc = [0, 0], phase = "idle", wait = 0, goT = 0, fake = null, res = null, times = [], next = 0, cue = null, botT = 0;
+        const CUES = () => [{ s: TT("GO!", "צא"), real: true, c: "#2fbf71" }, { s: TT("GO!", "צא"), real: true, c: "#2fbf71" }, { s: TT("NO!", "לא"), real: false, c: "#e63946" }, { s: TT("GOAT!", "גדי"), real: false, c: "#ff9f1c" }, { s: "🐦", real: false, c: "#4cc9f0" }];
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; round = 0; sc = [0, 0]; times = []; state = "play"; Kit.stat("score", 0); newRound(); }
+        function newRound() { round++; phase = "wait"; wait = 1.6 + Math.random() * 2.6; cue = null; res = null; const pool = CUES(); fake = round > 1 && Math.random() < 0.45 ? pool[2 + ((Math.random() * 3) | 0)] : null; fakeT = fake ? wait * (0.3 + Math.random() * 0.5) : 99; botT = 0.22 + Math.random() * 0.25 - Math.min(0.08, round * 0.01); }
+        let fakeT = 99;
+        function tap(pl) { if (state !== "play") return; if (phase === "wait") { if (cue && !cue.real && cue.s) {} res = { win: 1 - pl, why: TT("Too early!", "מוקדם מדי!"), who: pl }; end(); } else if (phase === "go") { const rt = t - goT; res = { win: pl, rt }; if (pl === 0 || mode === 2) times.push(rt); end(); } }
+        function end() { phase = "res"; sc[res.win]++; beep(res.why ? 160 : 880, 0.2, res.why ? "sawtooth" : "triangle", 0.05); const pts = mode === 1 ? sc[0] * 100 + times.filter(Boolean).reduce((s, x) => s + Math.max(0, Math.round((0.6 - x) * 300)), 0) : 0; Kit.stat("score", pts); next = 1.8;
+            if (sc[0] === 3 || sc[1] === 3) { const final = pts; setTimeout(() => { state = "over"; const best = times.length ? Math.min(...times) : 0; over(mode === 1 ? `${sc[0] === 3 ? TT("You beat the computer!", "ניצחתם את המחשב!") : TT("The computer won.", "המחשב ניצח.")} ${sc[0]}–${sc[1]}<br>${TT("Fastest", "הכי מהיר")}: ${best ? Math.round(best * 1000) + " ms" : "–"}<br>${TT("Score", "ניקוד")}: ${final}` : `${sc[0] === 3 ? TT("Left player wins!", "השחקן השמאלי ניצח!") : TT("Right player wins!", "השחקן הימני ניצח!")} ${sc[0]}–${sc[1]}`, final); }, 1500); phase = "done"; } }
+        function update(dt) { if (state !== "play") return; if (phase === "wait") { wait -= dt; fakeT -= dt; if (fakeT <= 0 && fake && !cue) { cue = fake; setTimeout(() => { if (cue === fake && phase === "wait") cue = null; }, 700); } if (wait <= 0) { phase = "go"; goT = t; cue = CUES()[0]; beep(1000, 0.08, "square", 0.05); } }
+            else if (phase === "go") { if (mode === 1 && t - goT > botT) tap(1); } else if (phase === "res") { next -= dt; if (next <= 0) newRound(); } }
+        function cowboy(x, flip, won, lost) { ctx.save(); ctx.translate(x, H - 150); ctx.scale(flip, 1); Kit.text(ctx, lost ? "😵" : "🤠", 0, -60, 64); ctx.fillStyle = flip > 0 ? "#3a86ff" : "#ff006e"; Kit.rr(ctx, -26, -24, 52, 70, 14); ctx.fill(); ctx.fillStyle = "#6d4c41"; ctx.fillRect(-22, 46, 16, 40); ctx.fillRect(6, 46, 16, 40); Kit.text(ctx, won ? "🫲" : "✋", 36, won ? -10 : 10, 30); ctx.restore(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ffb347"); g.addColorStop(0.6, "#ffcc80"); g.addColorStop(0.6, "#d7a86e"); g.addColorStop(1, "#a47148"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#fff3c4"; ctx.beginPath(); ctx.arc(W / 2, H * 0.58, 60, Math.PI, 0); ctx.fill(); Kit.text(ctx, "🌵", 40, H * 0.55, 46); Kit.text(ctx, "🌵", W - 50, H * 0.52, 36);
+            if (state === "mode") return drawModes(TT("Quick Draw", "שליפה מהירה")); if (state !== "play" && state !== "over") return;
+            const w0 = res && res.win === 0, w1 = res && res.win === 1; cowboy(90, 1, w0, w1); cowboy(W - 90, -1, w1, w0);
+            Kit.text(ctx, `${sc[0]}`, 90, 40, 34, "#3a86ff", "center", undefined, 900); Kit.text(ctx, `${sc[1]}`, W - 90, 40, 34, "#ff006e", "center", undefined, 900); Kit.text(ctx, TT("First to 3", "הראשון ל-3"), W / 2, 40, 14, "#5c3d1e", "center", undefined, 800);
+            Kit.text(ctx, mode === 1 ? TT("YOU", "אתם") : "P1 · A", 90, 72, 13, "#3a86ff", "center", undefined, 900); Kit.text(ctx, mode === 1 ? "🤖" : "P2 · L", W - 90, 72, 13, "#ff006e", "center", undefined, 900);
+            if (phase === "wait" && !cue) Kit.text(ctx, TT("Wait for it…", "חכו…"), W / 2, 170, 28, "#5c3d1e", "center", undefined, 900);
+            if (cue && (phase === "wait" || phase === "go")) { ctx.fillStyle = cue.c; Kit.rr(ctx, W / 2 - 110, 120, 220, 100, 24); ctx.fill(); Kit.text(ctx, cue.s, W / 2, 172, 54, "#fff", "center", undefined, 900); }
+            if (res && (phase === "res" || phase === "done")) { Kit.text(ctx, res.why ? `${res.why}` : `${Math.round(res.rt * 1000)} ms`, W / 2, 150, 34, res.why ? "#c1121f" : "#1b4332", "center", undefined, 900); Kit.text(ctx, res.win === 0 ? (mode === 1 ? TT("You win the round!", "ניצחתם בסיבוב!") : TT("Left wins the round!", "השמאלי ניצח בסיבוב!")) : mode === 1 ? TT("Computer wins the round", "המחשב ניצח בסיבוב") : TT("Right wins the round!", "הימני ניצח בסיבוב!"), W / 2, 196, 18, "#5c3d1e", "center", undefined, 900); }
+            if (state === "play" && round === 1 && phase === "wait") Kit.text(ctx, mode === 1 ? TT("Tap anywhere (or Space) as soon as you see GO!", "הקישו בכל מקום (או רווח) ברגע שמופיע צא!") : TT("Left: tap left half or A. Right: tap right half or L.", "שמאל: חצי שמאלי או A. ימין: חצי ימני או L."), W / 2, H - 24, 13, "#3d2a14"); }
+        addEventListener("keydown", (e) => { if (state !== "play" || e.repeat) return; if (mode === 1 && (e.code === "Space" || e.code === "Enter" || e.code === "KeyA")) { e.preventDefault(); tap(0); } else if (mode === 2) { if (e.code === "KeyA") tap(0); if (e.code === "KeyL") tap(1); } });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); tap(mode === 1 ? 0 : p.x < W / 2 ? 0 : 1); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.qd = { get s() { return { state, sc: sc.join("-"), phase }; }, ai() { if (state === "mode") begin(1); else if (state === "play" && phase === "go" && t - goT > 0.18) tap(0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Quick Draw</h2><p>Most people react to something they see in about a quarter of a second (250 milliseconds). Sounds are a little faster. Practice helps, but the real trick in this game is staying calm enough not to jump at the fake signals.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Draw (vs computer)</td></tr><tr><td>A / L</td><td>Left / right player</td></tr><tr><td>1 / 2</td><td>Choose mode</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Only GO in green counts.</li><li>Rest your finger right on the screen.</li><li>Don't guess the timing: it's random.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Quick Draw</h3><p>Relax and keep your eyes on the middle.</p><p>Under 250 ms is very fast.</p><p>Play a friend for the best fun.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/ReactionTest/reaction">Reaction Test</a><a href="/Snap/snap">Snap</a><a href="/TugOfWar/tugofwar">Tug of War</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

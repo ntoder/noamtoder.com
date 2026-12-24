@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="שני טנקים במבוך, וכל פגז קופץ מהקירות. כוונו ירייה מתוחכמת מעבר לפינה, התחמקו מהפגזים שחוזרים אליכם, ואל תפגעו בעצמכם! שחקו נגד המחשב או נגד חבר.">
+    <title>טנקים מקפיצים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/RicochetTanks/ricochettanks"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RicochetTanks/ricochettanks"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RicochetTanks/ricochettanks"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RicochetTanks/ricochettanks">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">טנקים מקפיצים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>טנקים מקפיצים</h2>
+                <p id="startText">בחרו לשחק נגד המחשב או נגד חבר. נהגו עם החצים או WASD (למעלה נוסע קדימה, ימינה ושמאלה מסובבים) וירו עם רווח. בטלפון גררו כדי לנהוג והקישו כדי לירות. הפגזים קופצים מכל קיר במשך כמה שניות, כך שאפשר לפגוע בטנק מעבר לפינה, אבל גם הפגזים שלכם יכולים לפגוע בכם! פגיעה אחת משביתה טנק ונותנת נקודה לשחקן השני. בכל סיבוב מופיע מבוך חדש. הראשון ל-5 נקודות מנצח.</p>
+                <button class="btn" id="startBtn">💥 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">אחרי שיורים, זוזו מהדרך למקרה שהפגז יחזור.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ricochet Tanks: two tanks in a maze, and every shell bounces off the walls. Line up a trick shot round the corner, but don't hit yourself! Play the computer or a friend.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ricochettanksBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+        const NC = 6, NR = 7, CS = 70, OX = (W - NC * CS) / 2, OY = 52, TR = 13; let state = "ready", t = 0, walls = [], tanks = [], shells = [], sc = [0, 0], phase = "play", wait = 0, msg = null, booms = [], touch = new Map(), bot = null, round = 0, aiT = 0;
+        function maze() { const vis = new Set(), H2 = [], V2 = []; for (let r = 0; r <= NR; r++) { H2[r] = []; for (let c = 0; c < NC; c++) H2[r][c] = true; } for (let r = 0; r < NR; r++) { V2[r] = []; for (let c = 0; c <= NC; c++) V2[r][c] = true; }
+            const st = [[0, 0]]; vis.add("0,0"); while (st.length) { const [c, r] = st[st.length - 1], nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dc, dr]) => [c + dc, r + dr, dc, dr]).filter(([a, b]) => a >= 0 && b >= 0 && a < NC && b < NR && !vis.has(a + "," + b)); if (!nb.length) { st.pop(); continue; } const [a, b, dc, dr] = nb[(Math.random() * nb.length) | 0]; if (dc) V2[r][Math.max(c, a)] = false; else H2[Math.max(r, b)][c] = false; vis.add(a + "," + b); st.push([a, b]); }
+            for (let r = 1; r < NR; r++) for (let c = 0; c < NC; c++) if (Math.random() < 0.3) H2[r][c] = false; for (let r = 0; r < NR; r++) for (let c = 1; c < NC; c++) if (Math.random() < 0.3) V2[r][c] = false;
+            walls = []; for (let r = 0; r <= NR; r++) for (let c = 0; c < NC; c++) if (H2[r][c]) walls.push({ x1: OX + c * CS, y1: OY + r * CS, x2: OX + (c + 1) * CS, y2: OY + r * CS }); for (let r = 0; r < NR; r++) for (let c = 0; c <= NC; c++) if (V2[r][c]) walls.push({ x1: OX + c * CS, y1: OY + r * CS, x2: OX + c * CS, y2: OY + (r + 1) * CS }); maze.H = H2; maze.V = V2; }
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; sc = [0, 0]; round = 0; state = "play"; Kit.stat("score", 0); newRound(); }
+        function newRound() { round++; maze(); const cells = shuffle([...Array(NC * NR).keys()]); const a = cells[0]; let b = cells.find((q) => Math.abs((q % NC) - (a % NC)) + Math.abs(Math.floor(q / NC) - Math.floor(a / NC)) >= 6) ?? cells[1]; tanks = [a, b].map((q, i) => ({ x: OX + (q % NC) * CS + CS / 2, y: OY + Math.floor(q / NC) * CS + CS / 2, a: Math.random() * 6.28, c: i ? "#ff006e" : "#3a86ff", dead: false, cd: 0, i })); shells = []; phase = "play"; msg = { s: TT(`Round ${round}`, `סיבוב ${round}`), a: 1.2 }; }
+        function push(o, r) { for (const w of walls) { if (w.x1 === w.x2) { if (o.y > w.y1 - r && o.y < w.y2 + r) { const d = o.x - w.x1; if (Math.abs(d) < r + 2) { if (o.y >= w.y1 && o.y <= w.y2) o.x = w.x1 + Math.sign(d || 1) * (r + 2); else { const ey = o.y < w.y1 ? w.y1 : w.y2, dx = o.x - w.x1, dy = o.y - ey, dd = Math.hypot(dx, dy); if (dd < r + 2 && dd > 0) { o.x = w.x1 + (dx / dd) * (r + 2); o.y = ey + (dy / dd) * (r + 2); } } } } } else { if (o.x > w.x1 - r && o.x < w.x2 + r) { const d = o.y - w.y1; if (Math.abs(d) < r + 2) { if (o.x >= w.x1 && o.x <= w.x2) o.y = w.y1 + Math.sign(d || 1) * (r + 2); else { const ex = o.x < w.x1 ? w.x1 : w.x2, dx = o.x - ex, dy = o.y - w.y1, dd = Math.hypot(dx, dy); if (dd < r + 2 && dd > 0) { o.x = ex + (dx / dd) * (r + 2); o.y = w.y1 + (dy / dd) * (r + 2); } } } } } } }
+        function stepShell(s, d) { const ox = s.x, oy = s.y; s.x += s.vx * d; s.y += s.vy * d; for (const w of walls) { if (w.x1 === w.x2) { if ((ox - w.x1) * (s.x - w.x1) <= 0 && s.y >= w.y1 - 2 && s.y <= w.y2 + 2 && ox !== w.x1) { s.vx = -s.vx; s.x = ox; } } else if ((oy - w.y1) * (s.y - w.y1) <= 0 && s.x >= w.x1 - 2 && s.x <= w.x2 + 2 && oy !== w.y1) { s.vy = -s.vy; s.y = oy; } } }
+        function fire(tk) { if (tk.dead || tk.cd > 0 || shells.filter((s) => s.o === tk.i).length >= 5) return; shells.push({ x: tk.x + Math.cos(tk.a) * (TR + 6), y: tk.y + Math.sin(tk.a) * (TR + 6), vx: Math.cos(tk.a) * 210, vy: Math.sin(tk.a) * 210, life: 7, o: tk.i, age: 0 }); tk.cd = 0.35; beep(420, 0.05, "square", 0.03); }
+        function sim(tk) { const s = { x: tk.x + Math.cos(tk.a) * (TR + 6), y: tk.y + Math.sin(tk.a) * (TR + 6), vx: Math.cos(tk.a) * 210, vy: Math.sin(tk.a) * 210 }; for (let k = 0; k < 300; k++) { stepShell(s, 1 / 60); for (const o of tanks) if (Math.hypot(o.x - s.x, o.y - s.y) < TR + 3 && (o !== tk || k > 10)) return o; } return null; }
+        function ctrl(tk) { if (tk.i === 1 && mode === 1) return aiCtrl(tk); if (tk.i === 0 && bot) return bot; const K = (a) => Kit.keys.has(a); let tr, mv, f;
+            if (tk.i === 0) { tr = (K("r1") ? 1 : 0) - (K("l1") ? 1 : 0); mv = (K("u1") ? 1 : 0) - (K("d1") ? 1 : 0); f = K("f1"); if (mode === 1) { tr += (K("r2") ? 1 : 0) - (K("l2") ? 1 : 0); mv += (K("u2") ? 1 : 0) - (K("d2") ? 1 : 0); f = f || K("f2"); } } else { tr = (K("r2") ? 1 : 0) - (K("l2") ? 1 : 0); mv = (K("u2") ? 1 : 0) - (K("d2") ? 1 : 0); f = K("f2"); }
+            for (const [, p] of touch) { const side = mode === 1 ? 0 : p.sx < W / 2 ? 0 : 1; if (side !== tk.i) continue; if (p.tap) { f = true; p.tap = false; } const dx = p.x - p.sx, dy = p.y - p.sy; if (Math.hypot(dx, dy) > 14) { let df = Math.atan2(dy, dx) - tk.a; df = Math.atan2(Math.sin(df), Math.cos(df)); tr = Math.max(-1, Math.min(1, df * 3)); mv = Math.abs(df) < 1 ? 1 : 0; } } return [Math.max(-1, Math.min(1, tr)), Math.max(-1, Math.min(1, mv)), f]; }
+        const cellOf = (o) => [Math.max(0, Math.min(NC - 1, Math.floor((o.x - OX) / CS))), Math.max(0, Math.min(NR - 1, Math.floor((o.y - OY) / CS)))];
+        function aiCtrl(tk) { const foe = tanks[1 - tk.i]; if (foe.dead) return [0, 0, false]; aiT -= 1 / 60; if (tk.cd <= 0 && sim(tk) === foe) return [0, 0, true];
+            const [c0, r0] = cellOf(tk), [c1, r1] = cellOf(foe), prev = {}, q = [[c0, r0]]; prev[c0 + "," + r0] = null; while (q.length) { const [c, r] = q.shift(); if (c === c1 && r === r1) break; for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = c + dc, b = r + dr; if (a < 0 || b < 0 || a >= NC || b >= NR || (a + "," + b) in prev) continue; const blocked = dc ? maze.V[r][Math.max(c, a)] : maze.H[Math.max(r, b)][c]; if (blocked) continue; prev[a + "," + b] = [c, r]; q.push([a, b]); } }
+            let cur = [c1, r1], path = []; while (cur && prev[cur[0] + "," + cur[1]] !== undefined) { path.push(cur); cur = prev[cur[0] + "," + cur[1]]; } path.reverse(); const nxt = path.length > 2 ? path[1] : null;
+            const tx = nxt ? OX + nxt[0] * CS + CS / 2 : foe.x, ty = nxt ? OY + nxt[1] * CS + CS / 2 : foe.y; let df = Math.atan2(ty - tk.y, tx - tk.x) - tk.a; df = Math.atan2(Math.sin(df), Math.cos(df)); const danger = shells.some((s) => Math.hypot(s.x - tk.x, s.y - tk.y) < 60);
+            return [Math.max(-1, Math.min(1, df * 3 + (nxt ? 0 : 0.6))), nxt && Math.abs(df) < 0.6 && !danger ? 0.8 : danger ? -0.6 : 0, false]; }
+        function update(dt) { if (msg) msg.a -= dt; booms.forEach((b) => (b.a -= dt)); booms = booms.filter((b) => b.a > 0); if (state !== "play") return;
+            if (phase === "end") { wait -= dt; if (wait <= 0) { if (sc[0] >= 5 || sc[1] >= 5) { state = "over"; const s = mode === 1 ? sc[0] * 200 + (sc[0] >= 5 ? 500 : 0) : 0; Kit.stat("score", s); over(mode === 1 ? `${sc[0] >= 5 ? TT("You win!", "ניצחתם!") : TT("The computer wins.", "המחשב ניצח.")} ${sc[0]}–${sc[1]}<br>${TT("Score", "ניקוד")}: ${s}` : `${sc[0] >= 5 ? TT("Blue wins!", "הכחול ניצח!") : TT("Pink wins!", "הוורוד ניצח!")} ${sc[0]}–${sc[1]}`, s); } else newRound(); } }
+            for (const tk of tanks) { if (tk.dead) continue; tk.cd -= dt; const [tr, mv, f] = ctrl(tk); tk.a += tr * 3.4 * dt; tk.x += Math.cos(tk.a) * mv * 110 * dt; tk.y += Math.sin(tk.a) * mv * 110 * dt; push(tk, TR); push(tk, TR); if (f) fire(tk); }
+            for (const s of shells) { for (let k = 0; k < 3; k++) stepShell(s, dt / 3); s.life -= dt; s.age += dt; for (const tk of tanks) if (!tk.dead && phase === "play" && Math.hypot(tk.x - s.x, tk.y - s.y) < TR + 3 && (tk.i !== s.o || s.age > 0.15)) { tk.dead = true; s.life = 0; booms.push({ x: tk.x, y: tk.y, a: 0.8 }); beep(110, 0.5, "sawtooth", 0.06); const w = 1 - tk.i; sc[w]++; if (mode === 1) Kit.stat("score", sc[0] * 200); phase = "end"; wait = 2; msg = { s: tk.i === s.o ? TT("Oops, hit your own shell!", "אופס, נפגעתם מהפגז של עצמכם!") : mode === 1 ? (w === 0 ? TT("Direct hit!", "פגיעה ישירה!") : TT("You got hit!", "נפגעתם!")) : w === 0 ? TT("Blue scores!", "נקודה לכחול!") : TT("Pink scores!", "נקודה לוורוד!"), a: 2 }; } } shells = shells.filter((s) => s.life > 0); }
+        function draw() { ctx.fillStyle = "#e9edc9"; ctx.fillRect(0, 0, W, H); if (state === "mode") return drawModes(TT("Ricochet Tanks", "טנקים מקפיצים")); ctx.fillStyle = "#fefae0"; ctx.fillRect(OX, OY, NC * CS, NR * CS); ctx.strokeStyle = "#5e503f"; ctx.lineWidth = 5; ctx.lineCap = "round"; for (const w of walls) { ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke(); }
+            for (const tk of tanks) { if (tk.dead) continue; ctx.save(); ctx.translate(tk.x, tk.y); ctx.rotate(tk.a); ctx.fillStyle = "#333"; ctx.fillRect(-12, -13, 24, 5); ctx.fillRect(-12, 8, 24, 5); ctx.fillStyle = tk.c; Kit.rr(ctx, -11, -9, 22, 18, 4); ctx.fill(); ctx.fillStyle = "#222"; ctx.fillRect(0, -3, 18, 6); ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.restore(); }
+            ctx.fillStyle = "#222"; for (const s of shells) { ctx.beginPath(); ctx.arc(s.x, s.y, 3.5, 0, 7); ctx.fill(); } for (const b of booms) { ctx.fillStyle = `rgba(255,120,30,${b.a})`; ctx.beginPath(); ctx.arc(b.x, b.y, 34 * (1.1 - b.a), 0, 7); ctx.fill(); }
+            Kit.text(ctx, `${sc[0]}`, 40, 26, 26, "#3a86ff", "center", undefined, 900); Kit.text(ctx, `${sc[1]}`, W - 40, 26, 26, "#ff006e", "center", undefined, 900); Kit.text(ctx, TT("First to 5", "הראשון ל-5"), W / 2, 26, 13, "#5e503f", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 22, "#d00000", "center", undefined, 900);
+            if (state === "play" && round === 1) Kit.text(ctx, mode === 1 ? TT("Arrows/WASD to drive, Space to fire · or drag to drive, tap to fire", "חצים/WASD לנסיעה, רווח לירי · או גררו לנסיעה, הקישו לירי") : TT("Blue: WASD + Space · Pink: arrows + Enter", "כחול: WASD + רווח · ורוד: חצים + Enter"), W / 2, H - 14, 11, "#5e503f"); }
+        Kit.onKeys({ KeyW: "u1", KeyA: "l1", KeyS: "d1", KeyD: "r1", Space: "f1", ArrowUp: "u2", ArrowLeft: "l2", ArrowDown: "d2", ArrowRight: "r2", Enter: "f2" });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); touch.set(e.pointerId, { sx: p.x, sy: p.y, x: p.x, y: p.y, t0: t }); }); cv.addEventListener("pointermove", (e) => { const q = touch.get(e.pointerId); if (q) Object.assign(q, Kit.point(cv, e)); });
+        const up = (e) => { const q = touch.get(e.pointerId); if (q && t - q.t0 < 0.22 && Math.hypot(q.x - q.sx, q.y - q.sy) < 12) { q.tap = true; q.x = q.sx; q.y = q.sy; setTimeout(() => touch.delete(e.pointerId), 60); } else touch.delete(e.pointerId); }; addEventListener("pointerup", up); addEventListener("pointercancel", up);
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.rt = { get s() { return { state, sc: sc.join("-"), round }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || !tanks.length) return; bot = null; bot = aiCtrl(tanks[0]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על טנקים מקפיצים</h2><p>כשפגז פוגע בקיר הוא קופץ באותה זווית שבה הגיע, בדיוק כמו אור ממראה או כדור ביליארד מהדופן. שחקנים טובים משתמשים בזה כדי לתכנן יריות עם קפיצה אחת או שתיים.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>↑ ↓ / W S</td><td>נסיעה</td></tr><tr><td>← → / A D</td><td>סיבוב</td></tr><tr><td>רווח / Enter</td><td>ירי</td></tr><tr><td>גרירה / הקשה</td><td>נסיעה / ירי (מגע)</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>ירייה ישר לאורך מסדרון ארוך מסוכנת: היא יכולה לחזור ישר אליכם.</li><li>הסתתרו מאחורי פינות וחכו.</li><li>אפשר שיהיו עד 5 פגזים באוויר בבת אחת.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Ricochet Tanks</h3><p>Picture the bounce before you fire.</p><p>Keep moving when shells are flying.</p><p>With a friend, sit side by side and share the keyboard.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TankBattle/tankbattle">קרב טנקים</a><a href="/he/LaserMirrors/lasermirrors">מראות לייזר</a><a href="/he/LightBikes/lightbikes">אופנועי אור</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="ממתק תלוי על חבלים ומפלצת רעבה מחכה למטה. החליקו כדי לחתוך את החבלים ברגע הנכון כך שהממתק ינחת בפה של המפלצת. תצליחו לאסוף את כל שלושת הכוכבים?">
+    <title>חיתוך חבלים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/RopeCut/ropecut"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RopeCut/ropecut"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RopeCut/ropecut"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RopeCut/ropecut">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">חיתוך חבלים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>חיתוך חבלים</h2>
+                <p id="startText">החליקו על חבל עם האצבע או העכבר כדי לחתוך אותו. הממתק מתנדנד ונופל עם פיזיקה אמיתית, אז התזמון חשוב: חתכו בזמן שהוא מתנדנד והוא יעוף הצידה. הכניסו אותו לפה של המפלצת הירוקה כדי לסיים את השלב, ונסו לעבור דרך כל שלושת הכוכבים בדרך. היזהרו מהקוצים! אם הממתק מפספס או פוגע בקוצים, מאבדים לב ומנסים שוב. יש 10 שלבים.</p>
+                <button class="btn" id="startBtn">🍬 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">כשיש כמה חבלים, הסדר שבו חותכים אותם משנה את הנדנוד.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Rope Cut: a sweet is hanging on ropes. Swipe to cut them at just the right moment so it drops into the hungry monster's mouth, and grab the stars on the way!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ropecutBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LV = [{ a: [[240, 90]], c: [240, 230], m: [240, 480], s: [[240, 300], [240, 360], [240, 420]] }, { a: [[110, 80], [370, 80]], c: [240, 210], m: [370, 480], s: [[300, 290], [340, 360], [360, 420]] },
+            { a: [[70, 120]], c: [230, 150], m: [280, 470], s: [[150, 300], [230, 380], [270, 430]], k: [[360, 500, 120]] }, { a: [[100, 100], [380, 100], [240, 60]], c: [240, 220], m: [110, 480], s: [[200, 300], [160, 360], [120, 420]], k: [[260, 470, 160]] },
+            { a: [[410, 80]], c: [300, 110], m: [250, 470], s: [[330, 260], [290, 340], [260, 410]], k: [[20, 500, 150]] }, { a: [[60, 240], [420, 240]], c: [240, 300], m: [240, 500], s: [[240, 360], [200, 410], [280, 440]], k: [[20, 520, 120], [340, 520, 120]] },
+            { a: [[240, 60], [80, 210]], c: [170, 210], m: [400, 480], s: [[260, 300], [330, 380], [380, 430]] }, { a: [[60, 80], [420, 80], [240, 330]], c: [240, 190], m: [240, 480], s: [[240, 260], [180, 400], [300, 400]], k: [[60, 520, 100], [320, 520, 100]] },
+            { a: [[240, 60]], c: [60, 120], m: [420, 470], s: [[150, 250], [240, 290], [330, 250]], k: [[110, 500, 230]] }, { a: [[240, 70], [100, 150], [380, 150]], c: [240, 210], m: [420, 470], s: [[300, 280], [360, 350], [80, 450]], k: [[150, 500, 150]] }];
+        let state = "ready", t = 0, li = 0, P = [], ropes = [], stars = [], got = 0, total = 0, lives = 3, score = 0, trail = [], phase = "play", wait = 0, msg = null, lt = 0, eat = 0, bot = false;
+        function load() { const L = LV[li % LV.length]; P = []; ropes = []; const cand = { x: L.c[0], y: L.c[1], ox: L.c[0], oy: L.c[1], pin: false }; P.push(cand);
+            for (const [ax, ay] of L.a) { const d = Math.hypot(cand.x - ax, cand.y - ay), n = Math.max(6, Math.round(d / 14)), ids = []; for (let i = 0; i <= n; i++) { const x = ax + ((cand.x - ax) * i) / n, y = ay + ((cand.y - ay) * i) / n; if (i === n) ids.push(0); else { P.push({ x, y, ox: x, oy: y, pin: i === 0 }); ids.push(P.length - 1); } } ropes.push({ ids, len: (d * 1.04) / n, cut: -1 }); }
+            stars = L.s.map(([x, y]) => ({ x, y, got: false })); got = 0; phase = "play"; lt = 0; eat = 0; trail = []; msg = { s: TT(`Level ${li + 1}`, `שלב ${li + 1}`), a: 1.2 }; }
+        function start() { li = 0; lives = 3; score = 0; total = 0; load(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function phys(Ps, Rs, d) { for (const p of Ps) { if (p.pin) continue; const vx = (p.x - p.ox) * 0.995, vy = (p.y - p.oy) * 0.995; p.ox = p.x; p.oy = p.y; p.x += vx; p.y += vy + 900 * d * d; }
+            for (let it = 0; it < 12; it++) for (const r of Rs) for (let j = 0; j < r.ids.length - 1; j++) { if (r.cut === j) continue; const a = Ps[r.ids[j]], b = Ps[r.ids[j + 1]], dx = b.x - a.x, dy = b.y - a.y, dd = Math.hypot(dx, dy) || 1, df = (dd - r.len) / dd; if (dd < r.len) continue; const wa = a.pin ? 0 : b.pin ? 1 : 0.5, wb = b.pin ? 0 : a.pin ? 1 : 0.5; a.x += dx * df * wa; a.y += dy * df * wa; b.x -= dx * df * wb; b.y -= dy * df * wb; } }
+        const attached = (Rs) => Rs.some((r) => r.cut < 0);
+        function cutAt(x1, y1, x2, y2) { for (const r of ropes) { if (r.cut >= 0) continue; for (let j = 0; j < r.ids.length - 1; j++) { const a = P[r.ids[j]], b = P[r.ids[j + 1]]; if (segX(x1, y1, x2, y2, a.x, a.y, b.x, b.y)) { r.cut = j; beep(1200, 0.05, "triangle", 0.03); break; } } } }
+        function segX(a, b, c, d, e, f, g, h) { const s1 = (c - a) * (f - b) - (d - b) * (e - a), s2 = (c - a) * (h - b) - (d - b) * (g - a), s3 = (g - e) * (b - f) - (h - f) * (a - e), s4 = (g - e) * (d - f) - (h - f) * (c - e); return s1 * s2 < 0 && s3 * s4 < 0; }
+        function fail(why) { phase = "fail"; wait = 1.4; lives--; msg = { s: why, a: 1.4 }; beep(140, 0.4, "sawtooth", 0.05); }
+        function update(dt) { if (msg) msg.a -= dt; trail = trail.filter((q) => t - q.t < 0.18); if (state !== "play") return; lt += dt; const L = LV[li % LV.length];
+            if (phase === "play") { phys(P, ropes, 1 / 60); const c = P[0];
+                for (const s of stars) if (!s.got && Math.hypot(s.x - c.x, s.y - c.y) < 24) { s.got = true; got++; beep(900 + got * 150, 0.08, "triangle", 0.04); }
+                for (const [kx, ky, kw] of L.k || []) if (c.x > kx && c.x < kx + kw && c.y > ky - 14) return fail(TT("Spikes!", "קוצים!"));
+                if (Math.hypot(c.x - L.m[0], c.y - L.m[1]) < 34) { phase = "eat"; wait = 1.2; const pts = 100 + got * 100; score += pts; total += got; Kit.stat("score", score); Kit.tune([523, 659, 784], 0.07, "triangle", 0.05); msg = { s: "⭐".repeat(got) || TT("Yum!", "טעים!"), a: 1.2 }; }
+                else if (c.y > H + 30 || c.x < -40 || c.x > W + 40) fail(TT("Missed!", "פספוס!")); }
+            else { wait -= dt; eat += dt; if (wait <= 0) { if (phase === "eat") { li++; if (li >= LV.length) { state = "over"; over(`${TT("All levels done!", "כל השלבים הושלמו!")}<br>⭐ ${total} / ${LV.length * 3}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } load(); } else { if (lives <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${li + 1}<br>⭐ ${total}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } load(); } } } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#fde2e4"); g.addColorStop(1, "#cddafd"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); if (!P.length) return; const L = LV[li % LV.length];
+            for (const [kx, ky, kw] of L.k || []) { ctx.fillStyle = "#6c757d"; for (let x = kx; x < kx + kw; x += 14) { ctx.beginPath(); ctx.moveTo(x, ky + 20); ctx.lineTo(x + 7, ky - 6); ctx.lineTo(x + 14, ky + 20); ctx.fill(); } }
+            const [mx, my] = L.m, c = P[0], near = Math.hypot(c.x - mx, c.y - my) < 120; ctx.fillStyle = "#57cc99"; ctx.beginPath(); ctx.ellipse(mx, my + 10, 38, 34, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(mx - 13, my - 10, 9, 0, 7); ctx.arc(mx + 13, my - 10, 9, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; const ex = Math.max(-3, Math.min(3, (c.x - mx) / 40)), ey = Math.max(-3, Math.min(3, (c.y - my) / 40)); ctx.beginPath(); ctx.arc(mx - 13 + ex, my - 10 + ey, 4, 0, 7); ctx.arc(mx + 13 + ex, my - 10 + ey, 4, 0, 7); ctx.fill();
+            ctx.fillStyle = "#7a1f3d"; ctx.beginPath(); ctx.ellipse(mx, my + 16, near || phase === "eat" ? 18 : 12, near || phase === "eat" ? 13 : 4, 0, 0, 7); ctx.fill();
+            for (const s of stars) if (!s.got) Kit.text(ctx, "⭐", s.x, s.y + Math.sin(t * 3 + s.x) * 3, 26);
+            for (const r of ropes) { ctx.strokeStyle = "#8d6e63"; ctx.lineWidth = 4; ctx.lineCap = "round"; for (let j = 0; j < r.ids.length - 1; j++) { if (j === r.cut) continue; const a = P[r.ids[j]], b = P[r.ids[j + 1]]; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); } const a0 = P[r.ids[0]]; ctx.fillStyle = "#495057"; ctx.beginPath(); ctx.arc(a0.x, a0.y, 7, 0, 7); ctx.fill(); }
+            if (phase !== "eat" || eat < 0.15) { ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(t); ctx.fillStyle = "#ff595e"; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill(); ctx.fillStyle = "#ffca3a"; ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(-24, -9); ctx.lineTo(-24, 9); ctx.fill(); ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(24, -9); ctx.lineTo(24, 9); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 7, 0, 4); ctx.stroke(); ctx.restore(); }
+            if (trail.length > 1) { ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 4; ctx.beginPath(); trail.forEach((q, k) => ctx[k ? "lineTo" : "moveTo"](q.x, q.y)); ctx.stroke(); }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${li + 1}/${LV.length}`, 14, 22, 15, "#3d405b", "left", undefined, 900); Kit.text(ctx, `⭐ ${total + (phase === "play" ? got : 0)}`, W / 2, 22, 16, "#3d405b", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 22, 14, "#fff", "right");
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 52, 22, "#e63946", "center", undefined, 900); if (state === "play" && li === 0 && lt < 5) Kit.text(ctx, TT("Swipe across a rope to cut it", "החליקו על חבל כדי לחתוך אותו"), W / 2, H - 22, 14, "#3d405b"); }
+        let last = null; cv.addEventListener("pointerdown", (e) => { last = Kit.point(cv, e); trail.push({ ...last, t }); }); cv.addEventListener("pointermove", (e) => { if (!last || phase !== "play") return; const p = Kit.point(cv, e); cutAt(last.x, last.y, p.x, p.y); last = p; trail.push({ ...p, t }); }); addEventListener("pointerup", () => (last = null));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.rc = { land(n) { li = n; load(); const out = []; for (let a = 0; a < 240; a += 6) { const Ps = P.map((p) => ({ ...p })), Rs = ropes.map((r) => ({ ...r })); for (let s2 = 0; s2 < 600; s2++) { if (s2 === a) Rs.forEach((r) => (r.cut = 0)); phys(Ps, Rs, 1 / 60); if (Ps[0].y > 470 && s2 > a) { out.push(a + ':' + Math.round(Ps[0].x)); break; } } } return out.join(' '); }, solve(n) { li = n; load(); const L = LV[n], P0 = P.map((p) => ({ ...p })), R0 = ropes.map((r) => ({ ...r })), K = R0.length, res = [];
+            const run = (sched) => { const Ps = P0.map((p) => ({ ...p })), Rs = R0.map((r) => ({ ...r })); let st = 0; for (let s2 = 0; s2 < 900; s2++) { sched.forEach(([ti, ri]) => { if (ti === s2) Rs[ri].cut = 0; }); phys(Ps, Rs, 1 / 60); const c = Ps[0]; for (const q of L.s) if (Math.hypot(q.x - c.x, q.y - c.y) < 24) {} if ((L.k || []).some(([kx, ky, kw]) => c.x > kx && c.x < kx + kw && c.y > ky - 14)) return false; if (Math.hypot(c.x - L.m[0], c.y - L.m[1]) < 34) return true; if (c.y > H + 30) return false; } return false; };
+            for (let a = 0; a < 360; a += 3) { if (K === 1) { if (run([[a, 0]])) return "t" + a; continue; } for (let o = 0; o < K; o++) for (let b = a; b < a + 300; b += 6) { const sched = [[a, o]]; for (let r = 0; r < K; r++) if (r !== o) sched.push([b, r]); if (run(sched)) return `cut ${o}@${a} rest@${b}`; } } return "NONE"; }, get s() { return { state, score, level: li + 1, lives, stars: total }; }, ai() { if (state !== "play" || phase !== "play" || !attached(ropes)) return; const L = LV[li % LV.length], open = ropes.map((r, i) => (r.cut < 0 ? i : -1)).filter((i) => i >= 0), opts = [open, ...(open.length > 1 ? open.map((i) => [i]) : [])];
+            for (const o of opts) { const Ps = P.map((p) => ({ ...p })), Rs = ropes.map((r, i) => ({ ...r, cut: o.includes(i) ? 0 : r.cut })); if (o.length < open.length && Rs.some((r) => r.cut < 0) === false) continue; let ok = false; for (let s2 = 0; s2 < 200; s2++) { phys(Ps, Rs, 1 / 60); const c = Ps[0]; if ((L.k || []).some(([kx, ky, kw]) => c.x > kx && c.x < kx + kw && c.y > ky - 14)) break; if (Math.hypot(c.x - L.m[0], c.y - L.m[1]) < 30) { ok = true; break; } } if (ok) { o.forEach((i) => (ropes[i].cut = 0)); return; } }
+            if (open.length > 1 && lt > 2.5) { const far = open.sort((a, b) => Math.abs(P[ropes[b].ids[0]].x - L.m[0]) - Math.abs(P[ropes[a].ids[0]].x - L.m[0]))[0]; ropes[far].cut = 0; return; } if (lt > 14) ropes.forEach((r) => r.cut < 0 && (r.cut = 0)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על חיתוך חבלים</h2><p>החבלים במשחק הזה עשויים מהרבה נקודות קטנות שמחוברות יחד, והמחשב כל הזמן מזיז אותן כך שישמרו על המרחק הנכון. הטריק הזה, שנקרא אינטגרציית ורלה, הוא הדרך שבה משחקים רבים מדמים חבלים, בד וג׳לי.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החלקה</td><td>חיתוך חבל</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>צפו בנדנוד שלם לפני שחותכים.</li><li>חתכו בתחתית הנדנוד כדי לשלוח את הממתק הכי רחוק.</li><li>אפשר לחתוך יותר מחבל אחד בהחלקה אחת.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Rope Cut</h3><p>Think about where the sweet will be after you cut, not where it is now.</p><p>Stars often show the path the sweet should take.</p><p>If a level seems impossible, try cutting the ropes in a different order.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Catapult/catapult">קטפולטה</a><a href="/he/InkBridge/inkbridge">גשר דיו</a><a href="/he/Pendulum/pendulum">מעבדת מטוטלת</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

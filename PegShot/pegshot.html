@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Peg Shot: a free ball-bouncing aiming game. Shoot a ball through a field of pegs, bounce it around and clear every orange peg.">
+    <title>Peg Shot · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/PegShot/pegshot"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PegShot/pegshot"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PegShot/pegshot"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PegShot/pegshot"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Peg <span>Shot</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Peg Shot</h2>
+                <p id="startText">Move your mouse or finger to aim (the dotted line shows where the ball starts to go), then click or let go to shoot. You can also aim with ← → and shoot with Space. The ball bounces off every peg it hits and lights it up; lit pegs vanish when the ball drops out of the bottom. Orange pegs are worth 100 and the more you clear, the bigger the multiplier. Land the ball in the moving bucket for a free ball. Clear all the orange pegs to move on to the next level.</p>
+                <button class="btn" id="startBtn">🟠 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Aim for groups of orange pegs near the top so the ball bounces through more of them.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Peg Shot: aim the cannon and drop a ball through a field of pegs. Clear every orange peg before you run out of balls!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pegshotBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+        const LX = W / 2, LY = 70, PR = 8, BR = 7, GR = 520, SPD = 430; let state = "ready", t = 0, pegs = [], ball = null, balls = 10, score = 0, level = 1, ang = Math.PI / 2, bucket = { x: W / 2, v: 110 }, pops = [], stall = 0, msg = null, shotPts = 0;
+        function layout() { pegs = []; const L = level % 4; if (L === 1) { for (let r = 0; r < 7; r++) for (let c = 0; c < 9; c++) pegs.push({ x: 50 + c * 47.5 + (r % 2) * 23, y: 150 + r * 46 }); }
+            else if (L === 2) { for (let k = 0; k < 4; k++) for (let i = 0; i < 15; i++) { const a = Math.PI * (0.1 + (0.8 * i) / 14); pegs.push({ x: W / 2 + Math.cos(a) * (70 + k * 48), y: 150 + Math.sin(a) * (70 + k * 48) * 0.85 }); } }
+            else if (L === 3) { for (let r = 0; r < 8; r++) for (let c = 0; c < 10; c++) { const x = 40 + c * 44, y = 150 + r * 42 + Math.sin(c * 0.9 + r) * 10; if ((r + c) % 3) pegs.push({ x, y }); } }
+            else { for (let k = 0; k < 5; k++) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + k * 0.3; pegs.push({ x: W / 2 + Math.cos(a) * (30 + k * 36), y: 300 + Math.sin(a) * (30 + k * 30) }); } }
+            pegs = pegs.filter((p) => p.x > 20 && p.x < W - 20 && p.y < H - 100); const n = Math.min(22, Math.round(pegs.length * 0.3)); shuffle(pegs.slice()).slice(0, n).forEach((p) => (p.o = true)); pegs.forEach((p) => (p.lit = false)); }
+        function start() { balls = 10; score = 0; level = 1; layout(); ball = null; pops = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Clear the orange pegs!", "נקו את היתדות הכתומות!"), a: 1.6 }; }
+        function shoot() { if (state !== "play" || ball || balls <= 0) return; balls--; ball = { x: LX + Math.cos(ang) * 26, y: LY + Math.sin(ang) * 26, vx: Math.cos(ang) * SPD, vy: Math.sin(ang) * SPD }; stall = 0; shotPts = 0; beep(300, 0.08, "triangle", 0.04); }
+        function step(b, P, d, onHit) { b.vy += GR * d; b.x += b.vx * d; b.y += b.vy * d; if (b.x < BR) { b.x = BR; b.vx = Math.abs(b.vx) * 0.9; } if (b.x > W - BR) { b.x = W - BR; b.vx = -Math.abs(b.vx) * 0.9; }
+            for (const p of P) { if (p.gone) continue; const dx = b.x - p.x, dy = b.y - p.y, dd = Math.hypot(dx, dy); if (dd < PR + BR) { const nx = dx / dd, ny = dy / dd, vn = b.vx * nx + b.vy * ny; b.x = p.x + nx * (PR + BR + 0.1); b.y = p.y + ny * (PR + BR + 0.1); if (vn < 0) { b.vx -= 1.75 * vn * nx; b.vy -= 1.75 * vn * ny; } if (onHit) onHit(p); } } }
+        function clearLit() { const lit = pegs.filter((p) => p.lit); pegs = pegs.filter((p) => !p.lit); return lit.length; }
+        function update(dt) { pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; bucket.x += bucket.v * dt; if (bucket.x < 50 || bucket.x > W - 50) bucket.v *= -1;
+            if (Kit.keys.has("l")) ang = Math.min(Math.PI - 0.1, ang + 1.6 * dt); if (Kit.keys.has("r")) ang = Math.max(0.1, ang - 1.6 * dt);
+            if (ball) { for (let k = 0; k < 4; k++) step(ball, pegs, dt / 4, (p) => { if (!p.lit) { p.lit = true; const orangeLeft = pegs.filter((q) => q.o && !q.lit).length, mult = 1 + Math.floor((pegs.filter((q) => q.o).length - orangeLeft) / 6); const pts = (p.o ? 100 : 10) * mult; score += pts; shotPts += pts; Kit.stat("score", score); pops.push({ x: p.x, y: p.y, a: 0.6, t: `+${pts}` }); beep(p.o ? 700 + shotPts / 20 : 500 + shotPts / 40, 0.05, "triangle", 0.03); } });
+                if (Math.hypot(ball.vx, ball.vy) < 40) stall += dt; else stall = 0; if (stall > 1.2) { pegs.forEach((p) => { if (Math.hypot(p.x - ball.x, p.y - ball.y) < 30) p.lit = true; }); clearLit(); stall = 0; }
+                if (ball.y > H - 40 && ball.y < H - 20 && Math.abs(ball.x - bucket.x) < 40) { balls++; msg = { s: TT("Free ball!", "כדור חינם!"), a: 1 }; Kit.tune([660, 880], 0.07, "triangle", 0.05); ball.y = H + 50; }
+                if (ball.y > H + 20) { ball = null; clearLit(); if (shotPts >= 1000) msg = { s: TT(`Great shot! ${shotPts}`, `ירייה מעולה! ${shotPts}`), a: 1.3 };
+                    if (!pegs.some((p) => p.o)) { score += balls * 300; Kit.stat("score", score); level++; balls = Math.max(balls, 0) + 6; layout(); msg = { s: TT(`Level ${level}!`, `שלב ${level}!`), a: 1.5 }; Kit.tune([523, 659, 784, 1046], 0.08, "triangle", 0.05); }
+                    else if (balls <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${level}<br>${TT("Orange pegs left", "יתדות כתומות שנותרו")}: ${pegs.filter((p) => p.o).length}<br>${TT("Score", "ניקוד")}: ${score}`, score); } } } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1b1035"); g.addColorStop(1, "#2d1b4e"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            if (!ball && state === "play") { const b = { x: LX + Math.cos(ang) * 26, y: LY + Math.sin(ang) * 26, vx: Math.cos(ang) * SPD, vy: Math.sin(ang) * SPD }; ctx.fillStyle = "rgba(255,255,255,.5)"; for (let i = 0; i < 26; i++) { b.vy += GR / 60; b.x += b.vx / 60; b.y += b.vy / 60; if (i % 2) { ctx.beginPath(); ctx.arc(b.x, b.y, 2, 0, 7); ctx.fill(); } if (pegs.some((p) => Math.hypot(p.x - b.x, p.y - b.y) < PR + BR)) break; } }
+            for (const p of pegs) { ctx.fillStyle = p.o ? (p.lit ? "#ffd166" : "#ff7f11") : p.lit ? "#b8f2ff" : "#3a86ff"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = p.lit ? 14 : 0; ctx.beginPath(); ctx.arc(p.x, p.y, PR, 0, 7); ctx.fill(); } ctx.shadowBlur = 0;
+            ctx.save(); ctx.translate(LX, LY); ctx.rotate(ang - Math.PI / 2); ctx.fillStyle = "#adb5bd"; Kit.rr(ctx, -9, 0, 18, 34, 6); ctx.fill(); ctx.restore(); ctx.fillStyle = "#6c757d"; ctx.beginPath(); ctx.arc(LX, LY, 18, 0, 7); ctx.fill();
+            if (ball) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ball.x, ball.y, BR, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#2ec4b6"; Kit.rr(ctx, bucket.x - 40, H - 34, 80, 22, 8); ctx.fill(); Kit.text(ctx, TT("FREE BALL", "כדור חינם"), bucket.x, H - 23, 9, "#05392f", "center", undefined, 900);
+            for (const p of pops) Kit.text(ctx, p.t, p.x, p.y - 14 - (0.6 - p.a) * 30, 12, "#fff", "center", undefined, 900);
+            Kit.text(ctx, `⚪ ${balls}`, 16, 24, 17, "#fff", "left", undefined, 900); Kit.text(ctx, `🟠 ${pegs.filter((p) => p.o).length}`, W - 16, 24, 17, "#fff", "right", undefined, 900); Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, W / 2, 24, 14, "#cdb4db", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 118, 20, "#ffd166", "center", undefined, 900);
+            if (state === "play" && level === 1 && balls === 10 && !ball) Kit.text(ctx, TT("Move to aim, tap to shoot (or ← → and Space)", "הזיזו כדי לכוון, הקישו כדי לירות (או ← → ורווח)"), W / 2, H - 52, 13, "#fff"); }
+        const aim = (e) => { const p = Kit.point(cv, e); if (p.y > LY) ang = Math.atan2(p.y - LY, p.x - LX); };
+        cv.addEventListener("pointermove", aim); cv.addEventListener("pointerdown", (e) => { aim(e); }); cv.addEventListener("pointerup", (e) => { if (state === "play") { aim(e); shoot(); } });
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "f", Enter: "f" }, (a) => a === "f" && shoot());
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.ps = { get s() { return { state, score, level, balls }; }, ai() { if (state !== "play" || ball) return; let best = null; for (let k = 0; k < 24; k++) { const a = 0.15 + Math.random() * (Math.PI - 0.3), b = { x: LX + Math.cos(a) * 26, y: LY + Math.sin(a) * 26, vx: Math.cos(a) * SPD, vy: Math.sin(a) * SPD }, P = pegs.map((p) => ({ ...p })), hit = new Set(); for (let s = 0; s < 400 && b.y < H; s++) step(b, P, 1 / 120, (p) => hit.add(p)); const v = [...hit].reduce((s, p) => s + (p.o ? 10 : 1), 0); if (!best || v > best.v) best = { a, v }; } ang = best.a; shoot(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Peg Shot</h2><p>Peg-bouncing games come from pachinko and from bagatelle, a table game from the 1700s where balls rolled through a forest of pins. The fun is that you control the first shot, and physics and a bit of luck do the rest.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Move / drag</td><td>Aim</td></tr><tr><td>Click / let go</td><td>Shoot</td></tr><tr><td>← → + Space</td><td>Aim and shoot</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Use the side walls for bank shots.</li><li>Save hard-to-reach pegs for last, when the field is emptier.</li><li>Watch the bucket: time your shot for a free ball.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Peg Shot</h3><p>The first few bounces matter most, so aim carefully.</p><p>A shot that hits many pegs builds a big score.</p><p>Leftover balls give a bonus at the end of the level.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Plinko/plinko">Plinko</a><a href="/Pinball/pinball">Pinball</a><a href="/Breakout/breakout">Brick Smash</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
