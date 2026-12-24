@@ -228,7 +228,7 @@ const TEXT = {
     "Hit the falling notes right on the beat.": "פוגעים בתווים הנופלים בדיוק בקצב.", "Bake cupcakes, hire helpers, grow your bakery.": "אופים קאפקייקס, מגייסים עוזרים ומגדילים את המאפייה.",
     "Draw pixel art and save your picture.": "מציירים ציורי פיקסלים ושומרים את הציור.", "Defend your base from waves of enemy tanks.": "מגינים על הבסיס מגלים של טנקי אויב.",
     "Cast your line and catch the rarest fish.": "זורקים חכה ותופסים את הדגים הכי נדירים.", "Find the exit of a brand new maze every time.": "מוצאים את היציאה ממבוך חדש בכל פעם.",
-    "🔤 Word": "🔤 מילים", "🏰 Strategy": "🏰 אסטרטגיה", "🎨 Creative": "🎨 יצירה", "🎲 Board & Cards": "🎲 לוח וקלפים", "👥 2 Players": "👥 2 שחקנים",
+    "🔤 Word": "🔤 מילים", "🏰 Strategy": "🏰 אסטרטגיה", "🎨 Creative": "🎨 יצירה", "🎲 Board & Cards": "🎲 לוח וקלפים", "👥 2 Players": "👥 2 שחקנים", "🏎️ Racing": "🏎️ מרוצים", "📚 Learning": "📚 לימודי", "🧒 Kids": "🧒 ילדים", "🎵 Music": "🎵 מוזיקה", "Small": "קטנים", "Big": "גדולים", "Card size": "גודל כרטיסים", "Small cards": "כרטיסים קטנים", "Big cards": "כרטיסים גדולים",
     "No games match your search 😕": "לא נמצאו משחקים 😕", "About Noam's Game Hub": "על המשחקים של נועם", "💾 Save your scores": "💾 שומרים שיאים",
     "👨‍👩‍👧 Made for kids": "👨‍👩‍👧 מתאים לילדים", "Every game is safe for all ages, with no violence and nothing to buy inside the games. Ads are set to child-safe mode.": "כל המשחקים מתאימים לכל הגילים, בלי אלימות ובלי שום דבר לקנות בתוך המשחקים. הפרסומות מוגדרות למצב בטוח לילדים.",
     "Questions": "שאלות", "Is it really free?": "זה באמת בחינם?", "Yes. Almost every game is free to play without an account. Premium is optional.": "כן. כמעט כל המשחקים חינמיים גם בלי חשבון. פרימיום הוא רשות.",

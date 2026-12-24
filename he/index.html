@@ -495,6 +495,36 @@
             .about-card h2 { font-size: 22px; }
             .section-head h2 { font-size: 22px; }
         }
+
+        /* ---------- Compact game grid (default view) ---------- */
+        .vt { display: inline-flex; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
+        .vt button { background: none; border: 0; color: var(--muted); font: 700 13px 'Inter', sans-serif; padding: 8px 11px; border-radius: 9px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+        .vt button.on { background: var(--card-hover); color: var(--text); }
+        .vt svg { width: 16px; height: 16px; fill: currentColor; }
+        .grid.compact { grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 14px; }
+        .grid.compact .card { border-radius: 14px; }
+        .grid.compact .card:hover, .grid.compact .card:focus-visible { transform: translateY(-3px); }
+        .grid.compact .card-body { padding: 8px 10px 10px; gap: 2px; }
+        .grid.compact .card h3 { font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .grid.compact .card p { display: none; }
+        .grid.compact .card-meta { font-size: 11px; gap: 6px; padding-top: 1px; }
+        .grid.compact .tag { top: 6px; left: 6px; font-size: 9px; padding: 3px 7px; letter-spacing: .3px; }
+        .grid.compact .tag.prem { left: auto; right: 6px; }
+        .grid.compact .heart { width: 28px; height: 28px; font-size: 13px; bottom: 5px; right: 5px; }
+        .grid.compact .thumb::after { font-size: 10px; }
+        @media (max-width: 600px) {
+            .grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+            .grid.compact .card { border-radius: 11px; }
+            .grid.compact .card-body { padding: 6px 7px 8px; }
+            .grid.compact .card h3 { font-size: 12px; }
+            .grid.compact .tag:not(.new):not(.original) { display: none; }
+            .grid.compact .tag { font-size: 8px; padding: 2px 5px; top: 4px; left: 4px; }
+            .grid.compact .heart { width: 24px; height: 24px; font-size: 11px; bottom: 3px; right: 3px; }
+            .grid.compact .card-meta { display: none; }
+            .vt button span { display: none; }
+            .tools .search { flex: 1 1 100%; order: -1; }
+            .tools .sort { flex: 1; }
+        }
     </style>
 </head>
 <body>
@@ -610,6 +640,7 @@
         <div class="section-head" id="games">
             <h2>כל המשחקים <small id="count"></small></h2>
             <div class="tools">
+                <div class="vt" role="group" aria-label="גודל כרטיסים"><button type="button" data-view="compact" class="on" title="כרטיסים קטנים"><svg viewBox="0 0 16 16"><rect x="0" y="0" width="4" height="4" rx="1"></rect><rect x="6" y="0" width="4" height="4" rx="1"></rect><rect x="12" y="0" width="4" height="4" rx="1"></rect><rect x="0" y="6" width="4" height="4" rx="1"></rect><rect x="6" y="6" width="4" height="4" rx="1"></rect><rect x="12" y="6" width="4" height="4" rx="1"></rect><rect x="0" y="12" width="4" height="4" rx="1"></rect><rect x="6" y="12" width="4" height="4" rx="1"></rect><rect x="12" y="12" width="4" height="4" rx="1"></rect></svg><span>קטנים</span></button><button type="button" data-view="big" title="כרטיסים גדולים"><svg viewBox="0 0 16 16"><rect x="0" y="0" width="7" height="7" rx="1.5"></rect><rect x="9" y="0" width="7" height="7" rx="1.5"></rect><rect x="0" y="9" width="7" height="7" rx="1.5"></rect><rect x="9" y="9" width="7" height="7" rx="1.5"></rect></svg><span>הדג</span></button></div>
                 <select class="sort" id="sort" aria-label="מיון משחקים">
                     <option value="default">Sort: Featured</option>
                     <option value="rated">⭐ Top rated</option>
@@ -631,9 +662,13 @@
             <button class="chip" data-filter="runner">ריצה</button>
             <button class="chip" data-filter="platformer">פלטפורמה</button>
             <button class="chip" data-filter="sports">חידון</button>
+            <button class="chip" data-filter="racing">🏎️ מרוצים</button>
             <button class="chip" data-filter="brain">🧠 מוח</button>
             <button class="chip" data-filter="word">🔤 מילים</button>
             <button class="chip" data-filter="strategy">🏰 אסטרטגיה</button>
+            <button class="chip" data-filter="learn">📚 לימודי</button>
+            <button class="chip" data-filter="kids">🧒 ילדים</button>
+            <button class="chip" data-filter="music">🎵 מוזיקה</button>
             <button class="chip" data-filter="creative">🎨 יצירה</button>
             <button class="chip" data-filter="board">🎲 לוח וקלפים</button>
             <button class="chip" data-filter="2p">👥 2 שחקנים</button>
@@ -641,7 +676,7 @@
             <button class="chip" data-filter="fav">❤️ מועדפים</button>
         </div>
 
-        <div class="grid" id="grid"></div>
+        <div class="grid compact" id="grid"></div>
         <p class="empty" id="empty">לא נמצאו משחקים 😕</p>
 
         <!-- About -->
@@ -806,11 +841,15 @@
             try { localStorage.setItem("gh_sort", sortBy); } catch (e) {}
             renderGrid();
         });
+        const ALIAS = { learn: ["quiz", "math", "maths", "science", "geography", "english", "history", "coding", "jewish"], word: ["word", "words", "english"], board: ["board", "cards", "dice"], creative: ["creative", "art"], arcade: ["arcade", "shooter"] };
+        let view = "compact"; try { view = localStorage.getItem("gh_view") || "compact"; } catch (e) {}
+        function setView(v) { view = v === "big" ? "big" : "compact"; $("grid").classList.toggle("compact", view === "compact"); document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === view)); try { localStorage.setItem("gh_view", view); } catch (e) {} }
+        document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view))); setView(view);
         function apply() {
             const q = $("search").value.trim().toLowerCase();
             let shown = 0;
             $("grid").querySelectorAll(".card").forEach((c) => {
-                const ok = c.textContent.toLowerCase().includes(q) && (filter === "all" || c.dataset.tags.split(" ").includes(filter));
+                const tg = c.dataset.tags.split(" "), want = ALIAS[filter] || [filter], ok = c.textContent.toLowerCase().includes(q) && (filter === "all" || want.some((w) => tg.includes(w)));
                 c.style.display = ok ? "" : "none"; if (ok) shown++;
             });
             $("count").textContent = shown + (shown === 1 ? " game" : " games");
