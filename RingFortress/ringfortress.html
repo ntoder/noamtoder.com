@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ring Fortress: a free retro vector shooter. Shoot holes through three spinning rings to reach the cannon in the middle, and dodge its fireballs.">
+    <title>Ring Fortress · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/RingFortress/ringfortress"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RingFortress/ringfortress"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RingFortress/ringfortress"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RingFortress/ringfortress"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ring <span>Fortress</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ring Fortress</h2>
+                <p id="startText">Turn with ← →, thrust with ↑ and fire with Space. On a phone, hold your finger on the screen: the ship turns towards it, flies towards it if it's far away, and fires. Each shot knocks out one piece of a ring (the inner ring is tougher). The rings spin in different directions, so you need to line up a gap in all three to hit the cannon. The cannon turns to face you and fires fireballs straight through the rings. Touching a ring or a fireball costs a life. Destroy the cannon to rebuild the fortress at a higher level.</p>
+                <button class="btn" id="startBtn">💫 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Keep firing at the same spot: the rings bring new gaps round to you.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ring Fortress: a cannon hides behind three spinning energy rings. Blast holes in the rings and hit the cannon, but dodge its fireballs!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ringfortressBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const CX = W / 2, CY = H / 2 + 10, RR = [62, 88, 114], SEG = 12, TAU = Math.PI * 2; let state = "ready", t = 0, rings = [], rot = [0, 0, 0], sx = 0, sy = 0, sa = 0, vx = 0, vy = 0, shots = [], fire = [], booms = [], lives = 3, score = 0, level = 1, cool = 0, fcool = 3, inv = 0, cAng = 0, bot = null, msg = null;
+        function build() { rings = RR.map((r, i) => Array(SEG).fill(i === 0 ? 2 : 1)); }
+        function start() { lives = 3; score = 0; level = 1; build(); place(); shots = []; fire = []; booms = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Level 1", "שלב 1"), a: 1.5 }; }
+        function place() { sx = CX; sy = CY + 200; sa = -Math.PI / 2; vx = vy = 0; inv = 2; }
+        const segAt = (i, x, y) => { const a = (((Math.atan2(y - CY, x - CX) - rot[i]) % TAU) + TAU) % TAU; return Math.floor(a / (TAU / SEG)); };
+        function hurt() { if (inv > 0) return; lives--; booms.push({ x: sx, y: sy, a: 0.7, s: 1.5 }); beep(110, 0.5, "sawtooth", 0.06); if (lives <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } place(); }
+        function shoot() { if (cool > 0 || state !== "play") return; shots.push({ x: sx + Math.cos(sa) * 14, y: sy + Math.sin(sa) * 14, vx: Math.cos(sa) * 430, vy: Math.sin(sa) * 430, life: 1.1 }); cool = 0.2; beep(880, 0.03, "square", 0.02); }
+        function update(dt) { booms.forEach((b) => (b.a -= dt)); booms = booms.filter((b) => b.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; inv = Math.max(0, inv - dt); cool -= dt;
+            const spd = 0.5 + level * 0.15; rot[0] += spd * dt; rot[1] -= spd * 0.8 * dt; rot[2] += spd * 0.6 * dt;
+            let turn = 0, thrust = 0, f = false; if (bot) { turn = bot.turn; thrust = bot.thrust; f = bot.f; } else { turn = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); thrust = Kit.keys.has("u") ? 1 : 0; f = Kit.keys.has("f"); const p = [...ptrs.values()][0]; if (p) { f = true; const ta = Math.atan2(p.y - sy, p.x - sx); let d = ((ta - sa + Math.PI * 3) % TAU) - Math.PI; turn = Math.max(-1, Math.min(1, d * 3)); thrust = Math.hypot(p.x - sx, p.y - sy) > 110 ? 1 : 0; } }
+            sa += turn * 4.2 * dt; vx += Math.cos(sa) * thrust * 260 * dt; vy += Math.sin(sa) * thrust * 260 * dt; vx *= 1 - 0.7 * dt; vy *= 1 - 0.7 * dt; sx = (sx + vx * dt + W) % W; sy = 50 + ((sy - 50 + vy * dt + (H - 50)) % (H - 50)); if (f) shoot();
+            const sr = Math.hypot(sx - CX, sy - CY); if (sr < RR[2] + 10 && inv <= 0) { for (let i = 2; i >= 0; i--) if (Math.abs(sr - RR[i]) < 10 && rings[i][segAt(i, sx, sy)] > 0) { hurt(); if (state !== "play") return; break; } if (sr < 26) { hurt(); if (state !== "play") return; } }
+            for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; if (s.life <= 0 || s.x < 0 || s.x > W || s.y < 40 || s.y > H) { s.dead = true; continue; } const r = Math.hypot(s.x - CX, s.y - CY);
+                for (let i = 2; i >= 0; i--) if (Math.abs(r - RR[i]) < 7) { const k = segAt(i, s.x, s.y); if (rings[i][k] > 0) { rings[i][k]--; s.dead = true; score += 10 * (3 - i); Kit.stat("score", score); beep(500 + i * 120, 0.04, "square", 0.025); if (rings[i].every((v) => v <= 0) && i === 2) { rings[2] = Array(SEG).fill(1); } break; } }
+                if (!s.dead && r < 17) { s.dead = true; score += 500 * level; level++; Kit.stat("score", score); booms.push({ x: CX, y: CY, a: 1.2, s: 3 }); Kit.tune([392, 523, 659, 784], 0.08, "triangle", 0.05); build(); fire = []; msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.5 }; inv = 1.5; } }
+            shots = shots.filter((s) => !s.dead); cAng = Math.atan2(sy - CY, sx - CX); fcool -= dt; if (fcool <= 0) { fire.push({ x: CX, y: CY, vx: Math.cos(cAng) * (150 + level * 15), vy: Math.sin(cAng) * (150 + level * 15) }); fcool = Math.max(1.4, 3.2 - level * 0.25); beep(160, 0.2, "sawtooth", 0.04); }
+            for (const b of fire) { b.x += b.vx * dt; b.y += b.vy * dt; const r = Math.hypot(b.x - CX, b.y - CY); if (b.x < -20 || b.x > W + 20 || b.y < 0 || b.y > H + 20) b.dead = true; if (Math.hypot(b.x - sx, b.y - sy) < 14) { b.dead = true; hurt(); if (state !== "play") return; } } fire = fire.filter((b) => !b.dead); }
+        function draw() { ctx.fillStyle = "#03040c"; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 70; i++) { ctx.fillStyle = `rgba(255,255,255,${0.2 + (i % 5) * 0.12})`; ctx.fillRect((i * 151) % W, 40 + ((i * 89) % (H - 40)), 2, 2); }
+            const cols = ["#ff006e", "#fb5607", "#ffbe0b"]; for (let i = 0; i < 3; i++) for (let k = 0; k < SEG; k++) { const v = rings[i][k]; if (v <= 0) continue; const a0 = rot[i] + (k * TAU) / SEG + 0.03, a1 = a0 + TAU / SEG - 0.06; ctx.strokeStyle = cols[i]; ctx.globalAlpha = v > 1 ? 1 : 0.75; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(CX, CY, RR[i], a0, a1); ctx.stroke(); } ctx.globalAlpha = 1;
+            ctx.fillStyle = "#3a0ca3"; ctx.beginPath(); ctx.arc(CX, CY, 22, 0, 7); ctx.fill(); ctx.strokeStyle = "#f72585"; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(CX + Math.cos(cAng) * 30, CY + Math.sin(cAng) * 30); ctx.stroke();
+            ctx.fillStyle = "#ff9e00"; for (const b of fire) { ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, 7); ctx.fill(); } ctx.fillStyle = "#80ffdb"; for (const s of shots) { ctx.beginPath(); ctx.arc(s.x, s.y, 2.5, 0, 7); ctx.fill(); }
+            if (state === "play" && !(inv > 0 && Math.floor(t * 12) % 2)) { ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa); ctx.strokeStyle = "#4cc9f0"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-10, -9); ctx.lineTo(-5, 0); ctx.lineTo(-10, 9); ctx.closePath(); ctx.stroke(); ctx.restore(); }
+            for (const b of booms) { ctx.fillStyle = `rgba(255,150,60,${b.a})`; ctx.beginPath(); ctx.arc(b.x, b.y, 22 * b.s * (1 - b.a / 1.3), 0, 7); ctx.fill(); }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 22, 15, "#fff", "left", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 22, 14, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, CX, 70, 22, "#ffd166", "center", undefined, 900);
+            if (state === "play" && level === 1 && t < 8) Kit.text(ctx, TT("← → turn, ↑ thrust, Space fire. Or hold a finger to steer.", "← → סיבוב, ↑ דחף, רווח ירי. או החזיקו אצבע כדי לנווט."), W / 2, H - 18, 12, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", Space: "f" });
+        build(); $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.rf = { get s() { return { state, score, level, lives }; }, ai() { if (state !== "play") { bot = null; return; } const ta = Math.atan2(CY - sy, CX - sx); let d = ((ta - sa + Math.PI * 3) % TAU) - Math.PI; const r = Math.hypot(sx - CX, sy - CY), near = fire.some((b) => Math.hypot(b.x - sx, b.y - sy) < 90); bot = { turn: Math.max(-1, Math.min(1, d * 4)), thrust: r > 230 && Math.abs(d) < 0.3 ? 1 : 0, f: Math.abs(d) < 0.15 }; if (near) { bot.turn = 1; bot.thrust = 1; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ring Fortress</h2><p>Vector arcade games drew everything with glowing lines instead of pixels, which made them sharp and bright on special screens. This game borrows the idea of a fortress guarded by rotating rings from a 1980 vector classic.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← →</td><td>Turn</td></tr><tr><td>↑</td><td>Thrust</td></tr><tr><td>Space</td><td>Fire</td></tr><tr><td>Hold finger</td><td>Steer and fire (touch)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Stay at a safe distance from the rings.</li><li>Move sideways after the cannon fires.</li><li>Fireballs fly straight through the rings, so keep moving!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ring Fortress</h3><p>Pick one side of the fortress and work on it.</p><p>Don't thrust too much: the ship keeps drifting.</p><p>Watch the cannon's barrel: it shows where the next fireball goes.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SpaceRocks/spacerocks">Space Rocks</a><a href="/TubeBlaster/tubeblaster">Tube Blaster</a><a href="/HexEscape/hexescape">Hex Escape</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

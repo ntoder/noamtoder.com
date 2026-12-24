@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Heli Rescue: a free retro helicopter rescue game. Land by the huts to pick people up, fly them back to base and dodge the tanks&#x27; shells.">
+    <title>Heli Rescue · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/HeliRescue/helirescue"><link rel="alternate" hreflang="en" href="https://noamtoder.com/HeliRescue/helirescue"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/HeliRescue/helirescue"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/HeliRescue/helirescue"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Heli <span>Rescue</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Heli Rescue</h2>
+                <p id="startText">Fly with the arrow keys and fire with Space. On a phone, hold your finger where you want the helicopter to go, and press the FIRE button in the corner. Land gently near a hut and the people inside will run to the helicopter; it holds 8 at a time. Then fly back and land on the H at the base to drop them off. Landing too fast, or getting hit by a tank's shell, costs a life. Rescue everyone to finish the level.</p>
+                <button class="btn" id="startBtn">🚁 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Slow right down before you touch the ground.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Heli Rescue: fly your rescue helicopter to the huts, land so the people can climb aboard, and bring them home to base. Watch out for the tanks!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "helirescueBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const WW = 2600, GY = H - 70, BASE = 120, CAP = 8; let allSaved = 0, state = "ready", t = 0, hx = BASE, hy = GY - 16, vx = 0, vy = 0, face = 1, landed = true, onb = 0, huts = [], walkers = [], tanks = [], shells = [], shots = [], booms = [], lives = 3, score = 0, saved = 0, lost = 0, total = 0, level = 1, inv = 0, cool = 0, msg = null, bot = null, camX = 0;
+        function start() { lives = 3; score = 0; level = 1; allSaved = 0; setup(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function setup() { hx = BASE; hy = GY - 16; vx = vy = 0; face = 1; landed = true; onb = 0; saved = 0; lost = 0; walkers = []; shells = []; shots = []; booms = []; inv = 1.5;
+            huts = [900, 1500, 2150].map((x) => ({ x, n: 5 + Math.min(3, level - 1), open: false })); total = huts.reduce((s, h) => s + h.n, 0); tanks = Array.from({ length: 1 + level }, (_, i) => ({ x: 800 + Math.random() * 1700, dir: Math.random() < 0.5 ? -1 : 1, cool: 2 + Math.random() * 2, hp: 2, dead: 0 })); msg = { s: TT(`Level ${level}: rescue ${total} people`, `שלב ${level}: חלצו ${total} אנשים`), a: 2.5 }; }
+        function hurt() { if (inv > 0) return; lives--; booms.push({ x: hx, y: hy, a: 0.8, s: 2 }); beep(100, 0.6, "sawtooth", 0.06); msg = { s: TT("Hit!", "נפגעתם!"), a: 1.2 }; if (lives <= 0) { state = "over"; over(`${TT("People saved", "אנשים שחולצו")}: ${allSaved}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } hx = BASE; hy = GY - 16; vx = vy = 0; landed = true; inv = 2.5; }
+        function fire() { if (cool > 0 || state !== "play" || landed) return; shots.push({ x: hx + face * 26, y: hy + 6, vx: face * 420 + vx, vy: 140 }); cool = 0.3; beep(900, 0.03, "square", 0.02); }
+        function update(dt) { booms.forEach((b) => (b.a -= dt)); booms = booms.filter((b) => b.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; inv = Math.max(0, inv - dt); cool -= dt;
+            let ix = 0, iy = 0, f = false; if (bot) { ix = bot.ix; iy = bot.iy; f = bot.f; } else { ix = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); iy = (Kit.keys.has("d") ? 1 : 0) - (Kit.keys.has("u") ? 1 : 0); f = Kit.keys.has("f"); for (const p of ptrs.values()) { if (p.x > W - 90 && p.y > H - 90) f = true; else { const dx = p.x + camX - hx, dy = p.y - hy; ix = Math.max(-1, Math.min(1, dx / 60)); iy = Math.max(-1, Math.min(1, dy / 60)); } } }
+            if (f) fire(); if (landed && iy < 0) landed = false;
+            if (!landed) { vx += ix * 380 * dt; vy += iy * 380 * dt + 40 * dt; vx *= 1 - 1.6 * dt; vy *= 1 - 2.2 * dt; if (Math.abs(ix) > 0.2) face = ix > 0 ? 1 : -1; hx = Math.max(40, Math.min(WW - 40, hx + vx * dt)); hy = Math.max(60, hy + vy * dt);
+                if (hy >= GY - 16) { if (vy > 170 || Math.abs(vx) > 160) { hurt(); if (state !== "play") return; } else { hy = GY - 16; vy = 0; vx = 0; landed = true; beep(300, 0.05, "triangle", 0.03); } } }
+            if (landed) { if (Math.abs(hx - BASE) < 70 && onb) { saved += onb; allSaved += onb; score += onb * 100; Kit.stat("score", score); Kit.tune([523, 659, 784], 0.07, "triangle", 0.05); msg = { s: TT(`${onb} rescued!`, `${onb} חולצו!`), a: 1.2 }; onb = 0; }
+                for (const h of huts) if (Math.abs(h.x - hx) < 160 && h.n > 0 && onb + walkers.length < CAP) { h.open = true; if (Math.random() < dt * 2.5) { h.n--; walkers.push({ x: h.x, tx: hx }); } } }
+            for (const wk of walkers) { if (landed) { const d = hx - wk.x; if (Math.abs(d) < 8) { onb++; wk.gone = true; } else wk.x += Math.sign(d) * 60 * dt; } else { const h = huts.reduce((a, b) => (Math.abs(b.x - wk.x) < Math.abs(a.x - wk.x) ? b : a)), d = h.x - wk.x; if (Math.abs(d) < 6) { h.n++; wk.gone = true; } else wk.x += Math.sign(d) * 45 * dt; } } walkers = walkers.filter((wk) => !wk.gone);
+            for (const tk of tanks) { if (tk.dead > 0) { tk.dead -= dt; if (tk.dead <= 0) { tk.hp = 2; tk.x = hx + (Math.random() < 0.5 ? -1 : 1) * (W * 0.7); tk.x = Math.max(700, Math.min(WW - 60, tk.x)); } continue; } tk.x += tk.dir * 30 * dt; if (tk.x < 700 || tk.x > WW - 60) tk.dir *= -1; tk.cool -= dt;
+                const dx = hx - tk.x, dy = hy - (GY - 18); if (tk.cool <= 0 && Math.abs(dx) < 380 && !landed) { const d = Math.hypot(dx, dy), sp = 200 + level * 15; shells.push({ x: tk.x, y: GY - 22, vx: (dx / d) * sp, vy: (dy / d) * sp }); tk.cool = Math.max(1.2, 3 - level * 0.3) + Math.random(); beep(180, 0.06, "square", 0.02); } }
+            for (const s of shells) { s.x += s.vx * dt; s.y += s.vy * dt; if (s.y < 0 || s.y > GY) s.dead = true; if (Math.abs(s.x - hx) < 24 && Math.abs(s.y - hy) < 14) { s.dead = true; hurt(); if (state !== "play") return; } }
+            for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; if (s.y > GY) { s.dead = true; booms.push({ x: s.x, y: GY, a: 0.25, s: 0.5 }); } for (const tk of tanks) if (tk.dead <= 0 && Math.abs(s.x - tk.x) < 22 && s.y > GY - 30) { s.dead = true; if (--tk.hp <= 0) { tk.dead = 6; score += 50; Kit.stat("score", score); booms.push({ x: tk.x, y: GY - 12, a: 0.6, s: 1.5 }); beep(150, 0.3, "sawtooth", 0.05); } } }
+            shells = shells.filter((s) => !s.dead); shots = shots.filter((s) => !s.dead && Math.abs(s.x - hx) < W);
+            if (saved >= total) { score += 200 * level + lives * 50; Kit.stat("score", score); level++; setup(); } camX = Math.max(0, Math.min(WW - W, hx - W / 2)); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, GY); g.addColorStop(0, "#5aa9e6"); g.addColorStop(1, "#cde7f7"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(-camX, 0);
+            ctx.fillStyle = "#9bc59d"; for (let i = 0; i < 14; i++) { const mx = i * 200 - ((camX * 0.4) % 200) + camX * 0.6; ctx.beginPath(); ctx.moveTo(mx - 140, GY); ctx.lineTo(mx, GY - 110 - (i % 3) * 30); ctx.lineTo(mx + 140, GY); ctx.fill(); }
+            ctx.fillStyle = "#c2a878"; ctx.fillRect(camX, GY, W, H - GY); ctx.fillStyle = "#8d7651"; ctx.fillRect(camX, GY, W, 5);
+            ctx.fillStyle = "#555"; ctx.fillRect(BASE - 60, GY - 4, 120, 6); Kit.text(ctx, "🏥", BASE - 90, GY - 22, 40); Kit.text(ctx, "H", BASE, GY - 12, 14, "#fff", "center", undefined, 900);
+            for (const h of huts) { Kit.text(ctx, "🛖", h.x, GY - 20, 42); if (h.n > 0) Kit.text(ctx, `${h.n}`, h.x, GY - 52, 14, "#fff", "center", undefined, 900); }
+            for (const wk of walkers) Kit.text(ctx, "🏃", wk.x, GY - 12, 22);
+            for (const tk of tanks) if (tk.dead <= 0) { ctx.fillStyle = "#4b5d3a"; Kit.rr(ctx, tk.x - 22, GY - 18, 44, 16, 5); ctx.fill(); ctx.fillStyle = "#5f7a45"; Kit.rr(ctx, tk.x - 12, GY - 28, 24, 12, 4); ctx.fill(); const a = Math.atan2(hy - GY, hx - tk.x); ctx.strokeStyle = "#333"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(tk.x, GY - 22); ctx.lineTo(tk.x + Math.cos(a) * 20, GY - 22 + Math.sin(a) * 20); ctx.stroke(); }
+            ctx.fillStyle = "#222"; for (const s of shells) { ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, 7); ctx.fill(); } ctx.fillStyle = "#ffd166"; for (const s of shots) { ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fill(); }
+            if (state === "play" && !(inv > 0 && Math.floor(t * 12) % 2)) { ctx.save(); ctx.translate(hx, hy); ctx.scale(face, 1); ctx.rotate(Math.max(-0.25, Math.min(0.25, vx / 900))); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.ellipse(0, 0, 22, 12, 0, 0, 7); ctx.fill(); ctx.fillRect(-40, -4, 22, 5); ctx.fillStyle = "#a8dadc"; ctx.beginPath(); ctx.ellipse(8, -2, 9, 7, 0, 0, 7); ctx.fill(); ctx.strokeStyle = "#333"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-14, 14); ctx.lineTo(16, 14); ctx.stroke(); const rw = 30 * Math.abs(Math.sin(t * 40)); ctx.beginPath(); ctx.moveTo(-rw, -16); ctx.lineTo(rw, -16); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.fillRect(-4, -6, 8, 2); ctx.fillRect(-1, -9, 2, 8); ctx.restore(); }
+            for (const b of booms) { ctx.fillStyle = `rgba(255,140,40,${b.a * 1.4})`; ctx.beginPath(); ctx.arc(b.x, b.y, 24 * b.s * (1 - b.a / 1.2), 0, 7); ctx.fill(); } ctx.restore();
+            ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0, 0, W, 34); Kit.text(ctx, `🚁 ${onb}/${CAP}`, 12, 17, 15, "#fff", "left", undefined, 800); Kit.text(ctx, `${TT("Saved", "חולצו")}: ${saved}/${total}`, W / 2, 17, 15, "#fff", "center", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 12, 17, 14, "#fff", "right");
+            ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(40, 42, W - 80, 6); ctx.fillStyle = "#fff"; ctx.fillRect(40 + ((hx / WW) * (W - 80)) - 3, 40, 6, 10); ctx.fillStyle = "#2fbf71"; huts.forEach((h) => ctx.fillRect(40 + (h.x / WW) * (W - 80) - 2, 42, 4, 6));
+            if ("ontouchstart" in window) { ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(W - 46, H - 46, 34, 0, 7); ctx.fill(); Kit.text(ctx, TT("FIRE", "ירי"), W - 46, H - 46, 13, "#fff", "center", undefined, 900); }
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 90, 20, "#1d3557", "center", undefined, 900); if (state === "play" && t < 8 && level === 1) Kit.text(ctx, TT("Arrows to fly, Space to fire. Land gently by the huts!", "חצים לטיסה, רווח לירי. נחתו בעדינות ליד הבקתות!"), W / 2, 118, 13, "#1d3557"); }
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "f" });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.hr = { get s() { return { state, score, level, saved, lives }; }, ai() { if (state !== "play") { bot = null; return; } const hut = huts.find((h) => h.n > 0), tx = onb >= CAP || !hut ? BASE : hut.x - 60;
+            if (landed && walkers.length) { bot = { ix: 0, iy: 0, f: false }; return; } if (landed && hut && Math.abs(hut.x - hx) < 160 && onb + walkers.length < CAP) { bot = { ix: 0, iy: 0, f: false }; return; } const dx = tx - hx, far = Math.abs(dx) > 40, ty = far ? GY - 190 : GY - 10;
+            const near = tanks.find((tk) => tk.dead <= 0 && Math.abs(tk.x - hx) < 260 && Math.sign(tk.x - hx) === face); bot = { ix: Math.max(-1, Math.min(1, dx / 120 - vx / 300)), iy: Math.max(-1, Math.min(1, (ty - hy) / 80 - vy / (far ? 200 : 120))), f: !!near }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Heli Rescue</h2><p>Rescue helicopters can hover, land almost anywhere and fly sideways or backwards, which makes them perfect for reaching people where there's no runway. This game is inspired by a classic 1980s computer game, where the challenge was balancing speed against safe landings.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Arrows / WASD</td><td>Fly</td></tr><tr><td>Space</td><td>Fire</td></tr><tr><td>Hold finger</td><td>Fly there (touch)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Fly high between the huts to stay out of range.</li><li>Shoot a tank twice to knock it out.</li><li>Wait on the ground until everyone is aboard.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Heli Rescue</h3><p>Use the mini-map at the top to find the huts.</p><p>Take off as soon as a shell is coming: tanks can't hit a helicopter that's moving fast.</p><p>Clear the tanks near a hut before you land there.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SkyTaxi/skytaxi">Sky Taxi</a><a href="/FireRescue/firerescue">Fire Rescue</a><a href="/MoonLander/moonlander">Moon Lander</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

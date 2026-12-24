@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Barrel Climb: a free retro climbing game. Climb ladders up sloping girders and jump over the barrels a giant rolls down at you.">
+    <title>Barrel Climb · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/BarrelClimb/barrelclimb"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BarrelClimb/barrelclimb"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BarrelClimb/barrelclimb"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BarrelClimb/barrelclimb"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Barrel <span>Climb</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Barrel Climb</h2>
+                <p id="startText">Walk with ← →, climb ladders with ↑ ↓ and jump with Space. On a phone, use the buttons at the bottom. The giant rolls barrels down the sloping girders; they drop off the ends onto the girder below, and sometimes roll down a ladder. Jump over a barrel for 100 points. Getting hit costs a life. Reach the top girder to finish the level; each level the barrels come faster.</p>
+                <button class="btn" id="startBtn">🛢️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Wait at the bottom of a ladder until a barrel has passed above you.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Barrel Climb: a grumpy giant at the top is rolling barrels down the girders. Climb the ladders and jump the barrels to reach the top!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "barrelclimbBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const NP = 6, YB = (i) => 470 - i * 76, SL = (i) => (i === 0 ? 0 : i % 2 ? 0.04 : -0.04), X0 = (i) => (i === 0 ? 0 : i % 2 ? 20 : 50), X1 = (i) => (i === 0 ? W : i % 2 ? 430 : 460), yAt = (i, x) => YB(i) + SL(i) * (x - 240), DIR = (i) => (i % 2 ? 1 : -1);
+        const LAD = [[0, 380], [0, 120], [1, 90], [1, 300], [2, 390], [2, 200], [3, 100], [3, 280], [4, 360], [4, 170]].map(([i, x]) => ({ i, x }));
+        let state = "ready", t = 0, p = null, bars = [], throwT = 0, lives = 3, score = 0, level = 1, inv = 0, msg = null, pops = [], bot = null, btn = new Set();
+        function reset() { p = { x: 60, y: yAt(0, 60), pl: 0, vy: 0, air: false, cl: null, face: 1 }; bars = []; throwT = 1.5; inv = 1.2; }
+        function start() { lives = 3; score = 0; level = 1; pops = []; reset(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Climb to the top!", "טפסו למעלה!"), a: 1.6 }; }
+        function hurt() { if (inv > 0) return; lives--; beep(110, 0.5, "sawtooth", 0.06); msg = { s: TT("Bonk!", "בום!"), a: 1.2 }; if (lives <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } reset(); }
+        const held = (k) => Kit.keys.has(k) || btn.has(k) || (bot && bot[k]);
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((q) => (q.a -= dt)); pops = pops.filter((q) => q.a > 0); if (state !== "play") return; inv = Math.max(0, inv - dt); const sp = 105, bs = 95 + level * 15;
+            if (p.cl) { const L = p.cl, top = yAt(L.i + 1, L.x), bot2 = yAt(L.i, L.x); if (held("u")) p.y -= 80 * dt; if (held("d")) p.y += 80 * dt; if (p.y <= top) { p.y = top; p.pl = L.i + 1; p.cl = null; score += 20; Kit.stat("score", score); } else if (p.y >= bot2) { p.y = bot2; p.pl = L.i; p.cl = null; } }
+            else { const mv = (held("r") ? 1 : 0) - (held("l") ? 1 : 0); if (mv) p.face = mv; p.x = Math.max(X0(p.pl) + 8, Math.min(X1(p.pl) - 8, p.x + mv * sp * dt)); if (!p.air && held("j")) { p.air = true; p.vy = -290; beep(500, 0.05, "square", 0.02); } if (p.air) { p.vy += 900 * dt; p.y += p.vy * dt; if (p.y >= yAt(p.pl, p.x)) { p.y = yAt(p.pl, p.x); p.air = false; } } else p.y = yAt(p.pl, p.x);
+                if (!p.air) { const up = LAD.find((L) => L.i === p.pl && Math.abs(L.x - p.x) < 9), dn = LAD.find((L) => L.i + 1 === p.pl && Math.abs(L.x - p.x) < 9); if (up && held("u")) { p.cl = up; p.x = up.x; } else if (dn && held("d")) { p.cl = dn; p.x = dn.x; p.y += 2; } } }
+            if (p.pl === NP - 1 && !p.cl) { score += 500 * level + lives * 50; level++; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.08, "triangle", 0.05); msg = { s: TT(`Level ${level}!`, `שלב ${level}!`), a: 1.6 }; reset(); return; }
+            throwT -= dt; if (throwT <= 0) { bars.push({ x: 95, y: yAt(NP - 1, 95), pl: NP - 1, vy: 0, fall: false, lad: null, seen: new Set(), rot: 0, jumped: false }); throwT = Math.max(1.1, 3 - level * 0.35) * (0.7 + Math.random() * 0.6); }
+            for (const b of bars) { b.rot += dt * 8 * DIR(b.pl); if (b.lad) { b.y += 100 * dt; const by = yAt(b.lad.i, b.x); if (b.y >= by) { b.y = by; b.pl = b.lad.i; b.lad = null; } } else if (b.fall) { b.vy += 700 * dt; b.y += b.vy * dt; const below = b.pl - 1; if (below < 0) { b.dead = true; continue; } if (b.y >= yAt(below, b.x)) { b.pl = below; b.fall = false; b.vy = 0; b.y = yAt(below, b.x); } }
+                else { const d = b.pl === 0 ? -1 : DIR(b.pl); b.x += d * bs * dt; b.y = yAt(b.pl, b.x); if (b.pl === 0 && b.x < -20) { b.dead = true; continue; } if (b.pl > 0 && (b.x > X1(b.pl) + 4 || b.x < X0(b.pl) - 4)) b.fall = true;
+                    const L = LAD.find((q) => q.i + 1 === b.pl && Math.abs(q.x - b.x) < 4 && !b.seen.has(q)); if (L) { b.seen.add(L); if (Math.random() < 0.22 + level * 0.03) { b.lad = L; b.x = L.x; } } }
+                const dx = Math.abs(b.x - p.x), dy = Math.abs((p.y - 14) - (b.y - 9)); if (dx < 15 && dy < 19) { hurt(); return; } if (!b.jumped && p.air && b.pl === p.pl && dx < 12 && p.y < b.y - 16) { b.jumped = true; score += 100; Kit.stat("score", score); pops.push({ x: p.x, y: p.y - 30, a: 0.8 }); beep(880, 0.06, "triangle", 0.03); } }
+            bars = bars.filter((b) => !b.dead); }
+        function draw() { ctx.fillStyle = "#10002b"; ctx.fillRect(0, 0, W, H); for (const L of LAD) { const y1 = yAt(L.i + 1, L.x), y2 = yAt(L.i, L.x); ctx.strokeStyle = "#48cae4"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(L.x - 9, y1); ctx.lineTo(L.x - 9, y2); ctx.moveTo(L.x + 9, y1); ctx.lineTo(L.x + 9, y2); for (let y = y1 + 8; y < y2; y += 10) { ctx.moveTo(L.x - 9, y); ctx.lineTo(L.x + 9, y); } ctx.stroke(); }
+            for (let i = 0; i < NP; i++) { const a = X0(i), b = X1(i); ctx.fillStyle = "#e5383b"; ctx.beginPath(); ctx.moveTo(a, yAt(i, a)); ctx.lineTo(b, yAt(i, b)); ctx.lineTo(b, yAt(i, b) + 9); ctx.lineTo(a, yAt(i, a) + 9); ctx.fill(); ctx.strokeStyle = "#ff8fa3"; ctx.lineWidth = 1.5; for (let x = a; x < b - 10; x += 18) { ctx.beginPath(); ctx.moveTo(x, yAt(i, x) + 1); ctx.lineTo(x + 9, yAt(i, x + 9) + 8); ctx.lineTo(x + 18, yAt(i, x + 18) + 1); ctx.stroke(); } }
+            Kit.text(ctx, "🧌", 55, yAt(NP - 1, 55) - 26, 50); Kit.text(ctx, "🛢️", 20, yAt(NP - 1, 30) - 14, 22); Kit.text(ctx, "⭐", 400, yAt(NP - 1, 400) - 18, 26);
+            for (const b of bars) { ctx.save(); ctx.translate(b.x, b.y - 9); ctx.rotate(b.rot); ctx.fillStyle = "#9c6644"; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fill(); ctx.strokeStyle = "#582f0e"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.stroke(); ctx.restore(); }
+            if (p && !(inv > 0 && Math.floor(t * 12) % 2)) { ctx.save(); ctx.translate(p.x, p.y - 15); if (!p.cl) ctx.scale(-p.face, 1); Kit.text(ctx, p.cl ? "🧗" : "🏃", 0, 0, 28); ctx.restore(); }
+            for (const q of pops) Kit.text(ctx, "+100", q.x, q.y - 20 * (1 - q.a), 14, "#ffd166", "center", undefined, 900);
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 20, 15, "#fff", "left", undefined, 800); Kit.text(ctx, `${score}`, W / 2, 20, 16, "#fff", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 20, 14, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 52, 20, "#ffd166", "center", undefined, 900);
+            BT.forEach((b) => { ctx.fillStyle = btn.has(b.k) ? "rgba(255,255,255,.35)" : "rgba(255,255,255,.14)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, b.l, b.x + b.w / 2, b.y + b.h / 2, 18, "#fff", "center", undefined, 900); }); }
+        const BT = [{ k: "l", l: "◀", x: 8, y: 494, w: 70, h: 58 }, { k: "r", l: "▶", x: 84, y: 494, w: 70, h: 58 }, { k: "d", l: "▼", x: 200, y: 494, w: 60, h: 58 }, { k: "u", l: "▲", x: 266, y: 494, w: 60, h: 58 }, { k: "j", l: "⤴", x: 370, y: 494, w: 102, h: 58 }];
+        const btnAt = (q) => BT.find((b) => q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h); const sync = () => { btn = new Set([...ptrs.values()].map(btnAt).filter(Boolean).map((b) => b.k)); };
+        ["pointerdown", "pointermove", "pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, () => setTimeout(sync, 0)));
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Space: "j" });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.bc = { get s() { return { state, score, level, lives }; }, ai() { if (state !== "play") { bot = null; return; } bot = {}; if (p.cl) { const danger = bars.some((b) => b.lad === p.cl && b.y < p.y && b.y > p.y - 60); if (!danger) bot.u = true; return; } const L = LAD.filter((q) => q.i === p.pl).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]; if (!L) return;
+            const dirOf = (b) => (b.pl === 0 ? -1 : DIR(b.pl)); const rolling = bars.filter((b) => b.pl === p.pl && !b.fall && !b.lad && Math.sign(p.x - b.x) === dirOf(b) && Math.abs(b.x - p.x) < 90);
+            const drop = bars.find((b) => (b.fall || (b.lad && b.lad.i === p.pl)) && b.y < p.y && Math.abs(b.x - p.x) < 34); if (drop) { bot[b2(drop)] = true; return; }
+            if (rolling.length) { const r = rolling.sort((x, y) => Math.abs(x.x - p.x) - Math.abs(y.x - p.x))[0], d = Math.abs(r.x - p.x); if (!p.air && d < 44 && d > 24) bot.j = true; return; }
+            const above = bars.some((b) => (b.lad === L || (b.pl === p.pl + 1 && Math.abs(b.x - L.x) < 70)) && !b.fall);
+            if (Math.abs(L.x - p.x) < 4) { if (!above) bot.u = true; } else bot[L.x > p.x ? "r" : "l"] = true; function b2(q) { return q.x > p.x ? "l" : "r"; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Barrel Climb</h2><p>Climbing up girders while dodging rolling barrels is one of the most famous ideas in video game history: it came from a 1981 arcade game that also introduced one of gaming's best-known heroes. Jumping was a brand-new idea back then.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← →</td><td>Walk</td></tr><tr><td>↑ ↓</td><td>Climb</td></tr><tr><td>Space</td><td>Jump</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Jump just before the barrel reaches you.</li><li>Barrels can roll down ladders too: look up before climbing.</li><li>You can't jump while you're on a ladder.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Barrel Climb</h3><p>Learn where every ladder is.</p><p>Barrels speed up each level, so jump a little earlier.</p><p>Sometimes it's safer to wait than to rush.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Mario/mario">Mario</a><a href="/SkyClimber/skyclimber">Sky Climber</a><a href="/HookClimber/hookclimber">Hook Climber</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

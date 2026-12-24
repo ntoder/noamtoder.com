@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="טוסו דרך מערה גוללת, ירו קדימה והטילו פצצות. פגעו במכלי דלק כדי להישאר באוויר, פוצצו טילים לפני שהם ממריאים, ואל תיגעו בקירות!">
+    <title>פשיטה במערה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/CaveRaid/caveraid"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CaveRaid/caveraid"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CaveRaid/caveraid"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CaveRaid/caveraid">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">פשיטה במערה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>פשיטה במערה</h2>
+                <p id="startText">החללית שלכם טסה דרך מערה שגוללת ימינה. זוזו עם החצים והחזיקו רווח כדי לירות: יורים קדימה ומטילים פצצות בבת אחת. בטלפון גררו את האצבע והחללית עוקבת אחריה ויורה אוטומטית. הדלק כל הזמן יורד: פוצצו את מכלי הדלק האדומים כדי למלא אותו. טילים ממריאים כשמתקרבים אליהם, אז ירו בהם מוקדם. נגיעה בקירות המערה, בטיל או סיום הדלק עולים בחיים.</p>
+                <button class="btn" id="startBtn">🚀 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">טוסו קצת נמוך כדי שהפצצות ינחתו על מכלי הדלק.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cave Raid: fly through a scrolling cavern, firing ahead and dropping bombs. Hit fuel tanks to refill, and watch out for rockets!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "caveraidBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const STEP = 20; let state = "ready", t = 0, cam = 0, ground = [], ceil = [], objs = [], shots = [], bombs = [], booms = [], sx = 90, sy = 200, fuel = 1, lives = 3, score = 0, inv = 0, coolS = 0, coolB = 0, bot = null, gy = 0, cy = 0, gen = 0, msg = null;
+        function col(i) { while (gen <= i) { const k = gen; if (k < 30) { gy = H - 90; cy = 40; } else { const zone = Math.floor(k / 90) % 3; gy = Math.max(H - (zone === 2 ? 300 : 230), Math.min(H - 60, gy + (Math.random() - 0.5) * (zone === 2 ? 90 : 40))); cy = zone === 1 ? Math.max(40, Math.min(gy - 190, cy + (Math.random() - 0.4) * 34)) : Math.max(40, Math.min(150, cy + (Math.random() - 0.5) * 30)); cy = Math.min(cy, gy - 190); } ground[k] = gy; ceil[k] = cy;
+                if (k > 40 && k % 6 === 0 && Math.random() < 0.55) { const r = Math.random(); objs.push({ x: k * STEP + 10, t: r < 0.4 ? "fuel" : r < 0.8 ? "rocket" : "dish", y: gy, vy: 0, up: false }); } gen++; } }
+        const gAt = (x) => { const i = Math.floor(x / STEP); col(i + 1); const f = x / STEP - i; return ground[i] * (1 - f) + ground[i + 1] * f; }, cAt = (x) => { const i = Math.floor(x / STEP); col(i + 1); const f = x / STEP - i; return ceil[i] * (1 - f) + ceil[i + 1] * f; };
+        function start() { cam = 0; ground = []; ceil = []; objs = []; shots = []; bombs = []; booms = []; gen = 0; sx = 90; sy = 200; fuel = 1; lives = 3; score = 0; inv = 1.5; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function boom(x, y, s = 1) { booms.push({ x, y, a: 0.5, s }); }
+        function hurt(why) { if (inv > 0) return; lives--; boom(cam + sx, sy, 1.6); beep(110, 0.5, "sawtooth", 0.06); msg = { s: why, a: 1.3 }; if (lives <= 0) { state = "over"; over(`${TT("Distance", "מרחק")}: ${Math.floor(cam / 10)} m<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } inv = 2; fuel = Math.max(fuel, 0.6); sy = (gAt(cam + sx) + cAt(cam + sx)) / 2; }
+        function fire() { if (coolS <= 0) { shots.push({ x: cam + sx + 20, y: sy }); coolS = 0.22; beep(900, 0.02, "square", 0.015); } if (coolB <= 0) { bombs.push({ x: cam + sx, y: sy + 8, vx: 110, vy: 40 }); coolB = 0.55; } }
+        function update(dt) { booms.forEach((b) => (b.a -= dt)); booms = booms.filter((b) => b.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; const spd = 110 + Math.min(80, cam / 150); cam += spd * dt; inv = Math.max(0, inv - dt); coolS -= dt; coolB -= dt;
+            fuel -= dt / 38; if (fuel <= 0) { fuel = 0; hurt(TT("Out of fuel!", "נגמר הדלק!")); if (state !== "play") return; }
+            let mx = 0, my = 0, firing = false; if (bot) { mx = bot.mx; my = bot.my; firing = true; } else { mx = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); my = (Kit.keys.has("d") ? 1 : 0) - (Kit.keys.has("u") ? 1 : 0); firing = Kit.keys.has("f"); const p = [...ptrs.values()][0]; if (p) { firing = true; const dx = p.x + 40 - sx, dy = p.y - 60 - sy; mx = Math.max(-1, Math.min(1, dx / 30)); my = Math.max(-1, Math.min(1, dy / 30)); } }
+            sx = Math.max(30, Math.min(W * 0.55, sx + mx * 180 * dt)); sy += my * 200 * dt; if (firing) fire();
+            const wx = cam + sx; if (sy + 9 > gAt(wx) || sy - 9 < cAt(wx)) { hurt(TT("Crashed into the cave!", "התרסקתם בקיר!")); if (state !== "play") return; }
+            for (const s of shots) { s.x += 420 * dt; if (s.y > gAt(s.x) || s.y < cAt(s.x)) s.dead = true; }
+            for (const b of bombs) { b.vy += 260 * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.y > gAt(b.x)) { b.dead = true; boom(b.x, b.y, 0.6); } }
+            for (const o of objs) { if (o.dead) continue; const ox = o.x, oy = o.t === "rocket" ? o.y - 14 : o.y - 12;
+                if (o.t === "rocket") { if (!o.up && ox - wx < 150 + Math.random() * 40 && ox - wx > 0 && Math.random() < dt * 2) o.up = true; if (o.up) { o.vy -= 240 * dt; o.y += o.vy * dt; if (o.y < cAt(ox) + 10) { o.dead = true; boom(ox, o.y, 0.6); } } }
+                for (const s of shots) if (!s.dead && Math.abs(s.x - ox) < 14 && Math.abs(s.y - oy) < 18) { s.dead = o.dead = true; } for (const b of bombs) if (!b.dead && Math.abs(b.x - ox) < 16 && Math.abs(b.y - oy) < 16) { b.dead = o.dead = true; }
+                if (o.dead) { boom(ox, oy); score += o.t === "fuel" ? 30 : o.t === "rocket" ? (o.up ? 80 : 50) : 100; if (o.t === "fuel") { fuel = Math.min(1, fuel + 0.3); beep(660, 0.1, "triangle", 0.04); } else beep(200, 0.12, "square", 0.04); Kit.stat("score", score); continue; }
+                if (Math.abs(ox - wx) < 18 && Math.abs(oy - sy) < 18) { o.dead = true; boom(ox, oy); hurt(TT("Hit!", "נפגעתם!")); if (state !== "play") return; } }
+            shots = shots.filter((s) => !s.dead && s.x < cam + W + 20); bombs = bombs.filter((b) => !b.dead); objs = objs.filter((o) => !o.dead && o.x > cam - 60); score += 0; }
+        function draw() { ctx.fillStyle = "#070814"; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 50; i++) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect((((i * 97 - cam * 0.2) % W) + W) % W, (i * 53) % H, 2, 2); }
+            ctx.fillStyle = "#6a4c93"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W + STEP; x += 10) ctx.lineTo(x, gAt(cam + x)); ctx.lineTo(W, H); ctx.fill(); ctx.strokeStyle = "#b388eb"; ctx.lineWidth = 3; ctx.beginPath(); for (let x = 0; x <= W + STEP; x += 10) ctx[x ? "lineTo" : "moveTo"](x, gAt(cam + x)); ctx.stroke();
+            ctx.fillStyle = "#6a4c93"; ctx.beginPath(); ctx.moveTo(0, 0); for (let x = 0; x <= W + STEP; x += 10) ctx.lineTo(x, cAt(cam + x)); ctx.lineTo(W, 0); ctx.fill(); ctx.beginPath(); for (let x = 0; x <= W + STEP; x += 10) ctx[x ? "lineTo" : "moveTo"](x, cAt(cam + x)); ctx.stroke();
+            for (const o of objs) { const x = o.x - cam; if (x < -30 || x > W + 30) continue; if (o.t === "fuel") { ctx.fillStyle = "#e63946"; Kit.rr(ctx, x - 12, o.y - 26, 24, 26, 4); ctx.fill(); Kit.text(ctx, TT("FUEL", "דלק"), x, o.y - 13, 8, "#fff", "center", undefined, 900); } else if (o.t === "rocket") { ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.moveTo(x, o.y - 30); ctx.lineTo(x + 7, o.y - 18); ctx.lineTo(x + 7, o.y); ctx.lineTo(x - 7, o.y); ctx.lineTo(x - 7, o.y - 18); ctx.fill(); if (o.up) { ctx.fillStyle = "#ff7b00"; ctx.beginPath(); ctx.moveTo(x - 5, o.y); ctx.lineTo(x, o.y + 14 + Math.random() * 6); ctx.lineTo(x + 5, o.y); ctx.fill(); } } else { ctx.strokeStyle = "#80ffdb"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, o.y - 16, 11, Math.PI * 0.1 + t * 2, Math.PI * 1.1 + t * 2); ctx.stroke(); ctx.fillStyle = "#80ffdb"; ctx.fillRect(x - 2, o.y - 14, 4, 14); } }
+            ctx.fillStyle = "#ffd166"; for (const s of shots) ctx.fillRect(s.x - cam - 5, s.y - 1.5, 10, 3); ctx.fillStyle = "#ddd"; for (const b of bombs) { ctx.beginPath(); ctx.arc(b.x - cam, b.y, 4, 0, 7); ctx.fill(); }
+            if (state === "play" && !(inv > 0 && Math.floor(t * 12) % 2)) { ctx.fillStyle = "#4cc9f0"; ctx.beginPath(); ctx.moveTo(sx + 22, sy); ctx.lineTo(sx - 14, sy - 10); ctx.lineTo(sx - 8, sy); ctx.lineTo(sx - 14, sy + 10); ctx.fill(); ctx.fillStyle = "#ff9f1c"; ctx.beginPath(); ctx.moveTo(sx - 9, sy - 4); ctx.lineTo(sx - 18 - Math.random() * 8, sy); ctx.lineTo(sx - 9, sy + 4); ctx.fill(); }
+            for (const b of booms) { ctx.fillStyle = `rgba(255,170,60,${b.a * 1.6})`; ctx.beginPath(); ctx.arc(b.x - cam, b.y, 26 * b.s * (1 - b.a), 0, 7); ctx.fill(); }
+            ctx.fillStyle = "rgba(0,0,0,.5)"; Kit.rr(ctx, 10, H - 30, 160, 18, 9); ctx.fill(); ctx.fillStyle = fuel < 0.25 ? "#e63946" : "#2fbf71"; Kit.rr(ctx, 12, H - 28, 156 * fuel, 14, 7); ctx.fill(); Kit.text(ctx, TT("FUEL", "דלק"), 90, H - 21, 10, "#fff", "center", undefined, 900);
+            Kit.text(ctx, `${Math.floor(cam / 10)} m`, W - 14, H - 21, 15, "#fff", "right", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 18, 14, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 24, "#ffd166", "center", undefined, 900);
+            if (state === "play" && cam < 600) Kit.text(ctx, TT("Arrows to fly, Space to fire. Or drag with your finger.", "חצים לטיסה, רווח לירי. או גררו עם האצבע."), W / 2, 70, 13, "#fff"); }
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "f" });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.cr = { get s() { return { state, score, lives, dist: Math.floor(cam / 10) }; }, ai() { if (state !== "play") { bot = null; return; } let lo = -1e9, hi = 1e9; for (let d = -10; d <= 90; d += 10) { lo = Math.max(lo, cAt(cam + sx + d)); hi = Math.min(hi, gAt(cam + sx + d)); } let ty = (lo + hi) / 2 + (hi - lo) * 0.12; for (const o of objs) if (o.t === "rocket" && o.up && Math.abs(o.x - cam - sx) < 70) ty = o.x - cam - sx > 0 ? Math.min(ty, o.y - 40) : ty; bot = { mx: sx < 120 ? 1 : sx > 140 ? -1 : 0, my: Math.max(-1, Math.min(1, (ty - sy) / 20)) }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על פשיטה במערה</h2><p>משחקי יריות גוללים עם מד דלק היו מהמשחקים הראשונים בארקייד שגללו בצורה חלקה לאורך שלב ארוך. הצורך להפציץ מכלי דלק מכריח לטוס קרוב לסכנה במקום להסתתר בראש המסך.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חצים / WASD</td><td>טיסה</td></tr><tr><td>רווח</td><td>ירי והפצצה</td></tr><tr><td>גרירה</td><td>טיסה וירי (מגע)</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הפציצו כל מכל דלק שאפשר.</li><li>ירו בטילים לפני שאתם מעליהם.</li><li>במנהרות צרות: הישארו באמצע.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Cave Raid</h3><p>Keep an eye on the fuel bar at the bottom.</p><p>Bombs fall forwards in an arc, so release them before the target.</p><p>Slow down by moving left when the cave gets tight.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/HeliCave/helicave">מערת המסוק</a><a href="/he/SpaceShooter/spaceshooter">יורה החלל</a><a href="/he/MoonBuggy/moonbuggy">רכב ירח</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

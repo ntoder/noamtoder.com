@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="אתם פינגווין במבוך של קוביות קרח. דחפו קובייה והיא מחליקה עד שהיא פוגעת במשהו, ומועכת כל מפלצת שלג בדרכה!">
+    <title>דחיפת קרח · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/IcePush/icepush"><link rel="alternate" hreflang="en" href="https://noamtoder.com/IcePush/icepush"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/IcePush/icepush"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/IcePush/icepush">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">דחיפת קרח</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>דחיפת קרח</h2>
+                <p id="startText">זוזו עם החצים, או החזיקו את האצבע בצד של הפינגווין שאליו תרצו לזוז. לכו לתוך קוביית קרח כדי לדחוף אותה: היא מחליקה עד שהיא פוגעת בקובייה אחרת או בקיר, ומועכת כל מפלצת בדרכה. אם אין לה מקום להחליק, הקובייה מתנפצת. מעכו כמה מפלצות עם קובייה אחת בשביל בונוס גדול יותר. מפלצות שנלכדות ישברו את דרכן החוצה. חסלו את כל המפלצות כדי לסיים את השלב.</p>
+                <button class="btn" id="startBtn">🐧 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">יישרו קובייה בינכם לבין מפלצת, ואז דחפו.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ice Push: you're a penguin in a maze of ice blocks. Push a block and it slides until it hits something, squashing any snow monsters in its way!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "icepushBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const N = 15, CS = 30, OX = (W - N * CS) / 2, OY = 84, D = [[1, 0], [-1, 0], [0, 1], [0, -1]]; let state = "ready", t = 0, g = [], pl = null, en = [], slides = [], level = 1, lives = 3, score = 0, inv = 0, want = null, botDir = null, msg = null, pops = [], cracks = [];
+        const inb = (c, r) => c >= 0 && r >= 0 && c < N && r < N, free = (c, r) => inb(c, r) && !g[r][c] && !slides.some((s) => (s.c === c && s.r === r) || (s.p > 0 && s.c + s.dc === c && s.r + s.dr === r));
+        function build() { g = Array.from({ length: N }, () => Array(N).fill(0)); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (Math.random() < 0.4) g[r][c] = 1; for (let r = 6; r <= 8; r++) for (let c = 6; c <= 8; c++) g[r][c] = 0;
+            pl = { c: 7, r: 7, x: 7, y: 7, m: 0, fc: 7, fr: 7 }; en = []; slides = []; cracks = []; let tries = 0; while (en.length < 2 + level && tries++ < 500) { const c = (Math.random() * N) | 0, r = (Math.random() * N) | 0; if (Math.abs(c - 7) + Math.abs(r - 7) < 6 || en.some((e) => e.c === c && e.r === r)) continue; g[r][c] = 0; en.push({ c, r, x: c, y: r, fc: c, fr: r, m: 0, stuck: 0 }); } msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.4 }; inv = 1.5; }
+        function start() { level = 1; lives = 3; score = 0; pops = []; build(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function tryMove(dc, dr) { const nc = pl.c + dc, nr = pl.r + dr; if (!inb(nc, nr)) return; if (g[nr][nc]) { if (free(nc + dc, nr + dr)) { g[nr][nc] = 0; slides.push({ c: nc, r: nr, p: 0, dc, dr, kills: 0 }); beep(300, 0.06, "triangle", 0.03); } else { g[nr][nc] = 0; score += 5; Kit.stat("score", score); cracks.push({ c: nc, r: nr, a: 0.4 }); beep(1200, 0.05, "square", 0.02); } return; } if (!free(nc, nr)) return; pl.fc = pl.c; pl.fr = pl.r; pl.c = nc; pl.r = nr; pl.m = 1; }
+        function bfs(sc, sr) { const dist = Array.from({ length: N }, () => Array(N).fill(-1)), q = [[sc, sr]]; dist[sr][sc] = 0; while (q.length) { const [c, r] = q.shift(); for (const [dc, dr] of D) { const a = c + dc, b = r + dr; if (free(a, b) && dist[b][a] < 0) { dist[b][a] = dist[r][c] + 1; q.push([a, b]); } } } return dist; }
+        function hurt() { if (inv > 0) return; lives--; beep(110, 0.5, "sawtooth", 0.06); msg = { s: TT("Caught!", "נתפסתם!"), a: 1.2 }; if (lives <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } inv = 2.5; }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); cracks.forEach((p) => (p.a -= dt)); cracks = cracks.filter((p) => p.a > 0); if (state !== "play") return; inv = Math.max(0, inv - dt);
+            if (pl.m > 0) { pl.m = Math.max(0, pl.m - dt / 0.12); } else { let d = botDir; if (!d) { if (Kit.keys.has("l")) d = [-1, 0]; else if (Kit.keys.has("r")) d = [1, 0]; else if (Kit.keys.has("u")) d = [0, -1]; else if (Kit.keys.has("d")) d = [0, 1]; else if (want) d = want; } if (d) tryMove(d[0], d[1]); }
+            pl.x = pl.c - (pl.c - pl.fc) * pl.m; pl.y = pl.r - (pl.r - pl.fr) * pl.m;
+            for (const s of slides) { let rem = 13 * dt; while (rem > 0) { if (s.p === 0) { const nc = s.c + s.dc, nr = s.r + s.dr; if (!inb(nc, nr) || g[nr][nc]) { g[s.r][s.c] = 1; s.done = true; break; } } const inc = Math.min(rem, 1 - s.p); s.p += inc; rem -= inc; if (s.p >= 1 - 1e-6) { s.c += s.dc; s.r += s.dr; s.p = 0; } const vx = s.c + s.dc * s.p, vy = s.r + s.dr * s.p;
+                    for (const e of en) if (!e.dead && Math.abs(e.x - vx) < 0.6 && Math.abs(e.y - vy) < 0.6) { e.dead = true; s.kills++; const pts = 100 * s.kills * level; score += pts; Kit.stat("score", score); pops.push({ x: e.x, y: e.y, a: 0.9, t: `+${pts}` }); beep(500 + s.kills * 150, 0.12, "square", 0.04); } } }
+            slides = slides.filter((s) => !s.done); en = en.filter((e) => !e.dead);
+            const sp = Math.max(0.2, 0.42 - level * 0.03), pd = bfs(pl.c, pl.r); for (const e of en) { if (e.m > 0) { e.m = Math.max(0, e.m - dt / sp); } else { const opts = D.filter(([dc, dr]) => free(e.c + dc, e.r + dr) && !en.some((o) => o !== e && o.c === e.c + dc && o.r === e.r + dr)); if (!opts.length) { e.stuck += dt; if (e.stuck > 2.5) { const ice = D.filter(([dc, dr]) => inb(e.c + dc, e.r + dr) && g[e.r + dr][e.c + dc]); if (ice.length) { const [dc, dr] = ice[(Math.random() * ice.length) | 0]; g[e.r + dr][e.c + dc] = 0; cracks.push({ c: e.c + dc, r: e.r + dr, a: 0.4 }); } e.stuck = 0; } }
+                    else { e.stuck = 0; let pick = opts[(Math.random() * opts.length) | 0]; if (Math.random() < 0.65) { const scored = opts.map((o) => [o, pd[e.r + o[1]][e.c + o[0]]]).filter((q) => q[1] >= 0).sort((a, b) => a[1] - b[1]); if (scored.length) pick = scored[0][0]; } e.fc = e.c; e.fr = e.r; e.c += pick[0]; e.r += pick[1]; e.m = 1; } } e.x = e.c - (e.c - e.fc) * e.m; e.y = e.r - (e.r - e.fr) * e.m; if (Math.abs(e.x - pl.x) < 0.65 && Math.abs(e.y - pl.y) < 0.65) { hurt(); if (state !== "play") return; } }
+            if (!en.length && !slides.length) { score += 300 * level; Kit.stat("score", score); level++; Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); build(); } }
+        const P = (c, r) => [OX + c * CS + CS / 2, OY + r * CS + CS / 2];
+        function draw() { ctx.fillStyle = "#cfe8f3"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#e9f5fb"; ctx.fillRect(OX, OY, N * CS, N * CS); ctx.strokeStyle = "#5fa8d3"; ctx.lineWidth = 4; ctx.strokeRect(OX - 2, OY - 2, N * CS + 4, N * CS + 4);
+            const blk = (c, r) => { const [x, y] = P(c, r); ctx.fillStyle = "#7fc8f8"; Kit.rr(ctx, x - CS / 2 + 1, y - CS / 2 + 1, CS - 2, CS - 2, 5); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect(x - CS / 2 + 5, y - CS / 2 + 4, CS - 14, 4); };
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c]) blk(c, r); for (const s of slides) blk(s.c + s.dc * s.p, s.r + s.dr * s.p); for (const k of cracks) { const [x, y] = P(k.c, k.r); ctx.globalAlpha = k.a * 2; Kit.text(ctx, "✨", x, y, 22); ctx.globalAlpha = 1; }
+            for (const e of en) { const [x, y] = P(e.x, e.y), b = Math.sin(t * 8 + e.c) * 1.5; ctx.fillStyle = "#9d4edd"; ctx.beginPath(); ctx.arc(x, y + b, 12, Math.PI, 0); ctx.lineTo(x + 12, y + 12); ctx.lineTo(x - 12, y + 12); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x - 4, y - 2 + b, 3.5, 0, 7); ctx.arc(x + 4, y - 2 + b, 3.5, 0, 7); ctx.fill(); ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(x - 4, y - 2 + b, 1.6, 0, 7); ctx.arc(x + 4, y - 2 + b, 1.6, 0, 7); ctx.fill(); }
+            if (pl && !(inv > 0 && Math.floor(t * 10) % 2)) { const [x, y] = P(pl.x, pl.y); Kit.text(ctx, "🐧", x, y + 1, 26); }
+            for (const p of pops) { const [x, y] = P(p.x, p.y); Kit.text(ctx, p.t, x, y - 20 * (1 - p.a), 16, "#e63946", "center", undefined, 900); }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 26, 16, "#1d3557", "left", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 26, 15, "#fff", "right"); Kit.text(ctx, `👾 ${en.length}`, W / 2, 26, 16, "#1d3557", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 58, 20, "#e63946", "center", undefined, 900);
+            if (state === "play" && level === 1 && t < 8) Kit.text(ctx, TT("Arrows or hold a finger to move. Walk into a block to push it!", "חצים או החזקת אצבע כדי לזוז. לכו לתוך קובייה כדי לדחוף אותה!"), W / 2, H - 14, 12, "#1d3557"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" });
+        const steer = () => { const p = [...ptrs.values()][0]; if (!p || !pl) { want = null; return; } const [x, y] = P(pl.x, pl.y), dx = p.x - x, dy = p.y - y; want = Math.max(Math.abs(dx), Math.abs(dy)) < CS * 0.6 ? null : Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]; };
+        build(); msg = null; $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; steer(); update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.ip = { get s() { return { state, score, level, lives }; }, ai() { botDir = null; if (state !== "play" || pl.m > 0) return; const hits = (c, r, dc, dr) => { if (!inb(c + dc, r + dr) || !g[r + dr][c + dc] || !free(c + 2 * dc, r + 2 * dr)) return false; let a = c + 2 * dc, b = r + 2 * dr; while (free(a, b)) { if (en.some((e) => e.c === a && e.r === b)) return true; a += dc; b += dr; } return false; };
+            for (const [dc, dr] of D) if (hits(pl.c, pl.r, dc, dr)) { botDir = [dc, dr]; return; } const danger = (c, r) => en.some((e) => Math.abs(e.c - c) + Math.abs(e.r - r) <= 1); const dist = bfs(pl.c, pl.r); let best = null;
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (dist[r][c] > 0 && !danger(c, r)) for (const [dc, dr] of D) if (hits(c, r, dc, dr) && (!best || dist[r][c] < best.d)) best = { c, r, d: dist[r][c] };
+            if (best) { let c = best.c, r = best.r; while (dist[r][c] > 1) { const prev = D.map(([dc, dr]) => [c - dc, r - dr]).find(([a, b]) => inb(a, b) && dist[b][a] === dist[r][c] - 1); if (!prev) break; [c, r] = prev; } const step = [c - pl.c, r - pl.r]; if (!danger(c, r)) { botDir = step; return; } }
+            const safe = D.filter(([dc, dr]) => free(pl.c + dc, pl.r + dr) && !danger(pl.c + dc, pl.r + dr)); if (safe.length) botDir = safe[(Math.random() * safe.length) | 0]; else { const ice = D.filter(([dc, dr]) => inb(pl.c + dc, pl.r + dr) && g[pl.r + dr][pl.c + dc]); if (ice.length) botDir = ice[0]; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על דחיפת קרח</h2><p>משחקי מבוך עם דחיפת קוביות היו פופולריים בתחילת שנות ה-80. הם משלבים פעולה עם תכנון: כל דחיפה משנה את המבוך, ולכן מהלך טוב עכשיו יכול ללכוד אתכם אחר כך.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חצים / WASD</td><td>תנועה ודחיפה</td></tr><tr><td>החזקת אצבע</td><td>תנועה לשם (מגע)</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>המפלצות רודפות אחריכם, אז הובילו אותן לשורה.</li><li>מסדרונות פתוחים וארוכים מושלמים למעיכה.</li><li>אל תיכלאו בעצמכם!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Ice Push</h3><p>Keep an escape route open behind you.</p><p>Breaking blocks opens up the maze but removes your weapons.</p><p>Wait for a monster to step into line before you push.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/BoxPusher/boxpusher">דוחף הארגזים</a><a href="/he/IceSlide/iceslide">החלקה על הקרח</a><a href="/he/BombMaze/bombmaze">מבוך הפצצות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

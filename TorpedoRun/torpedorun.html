@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Torpedo Run: a free retro aiming game. Launch torpedoes at moving ships, leading your shots so the torpedo and the ship arrive together.">
+    <title>Torpedo Run · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/TorpedoRun/torpedorun"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TorpedoRun/torpedorun"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TorpedoRun/torpedorun"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TorpedoRun/torpedorun"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Torpedo <span>Run</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Torpedo Run</h2>
+                <p id="startText">Ships sail across four lanes. Tap the spot you want to launch from (or move with ← → and press Space) and a torpedo heads straight up. It takes time to get there, so aim ahead of the ship! Farther lanes score more, and small fast boats are worth most. You can have four torpedoes ready at once; they reload one by one. You have 60 seconds.</p>
+                <button class="btn" id="startBtn">🎯 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">The farther the lane, the further ahead you need to aim.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Torpedo Run: ships cross the horizon at different speeds. Aim ahead of them and launch torpedoes before time runs out!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "torpedorunBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LY = H - 70, LANES = [150, 205, 265, 330], KINDS = [{ w: 115, sp: 50, pts: 10, c: "#6c757d" }, { w: 82, sp: 85, pts: 20, c: "#8d99ae" }, { w: 52, sp: 140, pts: 40, c: "#e9c46a" }];
+        let state = "ready", t = 0, px = W / 2, tx = W / 2, ships = [], torps = [], booms = [], ammo = 4, reload = 0, score = 0, time = 60, spawn = 0, hits = 0, fired = 0, pend = false, msg = null;
+        function start() { px = tx = W / 2; ships = []; torps = []; booms = []; ammo = 4; reload = 0; score = 0; time = 60; spawn = 0; hits = 0; fired = 0; pend = false; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function launch() { if (state !== "play" || ammo <= 0) return; ammo--; fired++; torps.push({ x: px, y: LY - 10 }); beep(220, 0.15, "triangle", 0.04); }
+        function update(dt) { booms.forEach((b) => (b.a -= dt)); booms = booms.filter((b) => b.a > 0); if (msg) msg.a -= dt; if (state !== "play") return; time -= dt; if (time <= 0) { time = 0; state = "over"; over(`${TT("Ships hit", "ספינות שנפגעו")}: ${hits} / ${fired} ${TT("torpedoes", "טורפדות")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; }
+            const mv = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); if (mv) tx = px + mv * 400 * dt; tx = Math.max(20, Math.min(W - 20, tx)); px += Math.max(-420 * dt, Math.min(420 * dt, tx - px)); if (pend && Math.abs(tx - px) < 2) { pend = false; launch(); }
+            if (ammo < 4) { reload += dt; if (reload > 1.1) { reload = 0; ammo++; } }
+            spawn -= dt; if (spawn <= 0) { const k = KINDS[Math.random() < 0.45 ? 0 : Math.random() < 0.6 ? 1 : 2], lane = (Math.random() * LANES.length) | 0, dir = Math.random() < 0.5 ? 1 : -1, sc = 0.6 + lane * 0.15; ships.push({ ...k, lane, y: LANES[lane], dir, x: dir > 0 ? -k.w * sc : W + k.w * sc, sc, spd: k.sp * (0.8 + lane * 0.15) * (1 + (60 - time) / 120) }); spawn = 0.9 + Math.random() * 1.3; }
+            for (const s of ships) s.x += s.dir * s.spd * dt; ships = ships.filter((s) => !s.dead && s.x > -150 && s.x < W + 150);
+            for (const tp of torps) { tp.y -= 230 * dt; for (const s of ships) if (!s.dead && Math.abs(tp.y - s.y) < 8 && Math.abs(tp.x - s.x) < (s.w * s.sc) / 2) { s.dead = tp.dead = true; hits++; const pts = s.pts * (4 - s.lane); score += pts; Kit.stat("score", score); booms.push({ x: s.x, y: s.y, a: 0.8, t: `+${pts}` }); beep(120, 0.4, "sawtooth", 0.05); } if (tp.y < LANES[0] - 30) tp.dead = true; } torps = torps.filter((tp) => !tp.dead); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, 130); g.addColorStop(0, "#ffb4a2"); g.addColorStop(1, "#ffd6a5"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 130); const s2 = ctx.createLinearGradient(0, 130, 0, H); s2.addColorStop(0, "#1d4e89"); s2.addColorStop(1, "#0b1d3a"); ctx.fillStyle = s2; ctx.fillRect(0, 130, W, H - 130);
+            ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 1; for (const y of LANES) { ctx.beginPath(); ctx.moveTo(0, y + 4); ctx.lineTo(W, y + 4); ctx.stroke(); }
+            for (const s of ships.slice().sort((a, b) => a.y - b.y)) { const w = s.w * s.sc, h = 12 * s.sc; ctx.save(); ctx.translate(s.x, s.y); ctx.scale(s.dir, 1); ctx.fillStyle = s.c; ctx.beginPath(); ctx.moveTo(-w / 2, -h); ctx.lineTo(w / 2, -h); ctx.lineTo(w / 2 - h, 0); ctx.lineTo(-w / 2 + h * 0.4, 0); ctx.fill(); ctx.fillStyle = "#f1faee"; ctx.fillRect(-w * 0.15, -h * 2, w * 0.3, h); ctx.fillStyle = "#e63946"; ctx.fillRect(-w * 0.05, -h * 2.8, w * 0.08, h * 0.8); ctx.restore(); }
+            ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2; for (const tp of torps) { ctx.beginPath(); ctx.moveTo(tp.x, tp.y); ctx.lineTo(tp.x, tp.y + 22); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(tp.x, tp.y, 3, 0, 7); ctx.fill(); }
+            for (const b of booms) { ctx.fillStyle = `rgba(255,190,80,${b.a})`; ctx.beginPath(); ctx.arc(b.x, b.y - 8, 30 * (1 - b.a / 1.2), 0, 7); ctx.fill(); Kit.text(ctx, b.t, b.x, b.y - 40 + b.a * 10, 15, "#fff", "center", undefined, 900); }
+            ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(px, LY - 14); ctx.lineTo(px, LANES[0] - 20); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = "#2b2d42"; ctx.fillRect(0, LY, W, H - LY); ctx.fillStyle = "#8d99ae"; ctx.beginPath(); ctx.moveTo(px - 18, LY + 8); ctx.lineTo(px, LY - 14); ctx.lineTo(px + 18, LY + 8); ctx.fill();
+            for (let i = 0; i < 4; i++) { ctx.fillStyle = i < ammo ? "#ffd166" : "rgba(255,255,255,.15)"; Kit.rr(ctx, 14 + i * 20, LY + 30, 14, 24, 4); ctx.fill(); }
+            Kit.text(ctx, `⏱ ${Math.ceil(time)}`, W - 14, LY + 42, 18, time < 10 ? "#ff6b6b" : "#fff", "right", undefined, 900); Kit.text(ctx, `${score}`, W / 2, LY + 42, 18, "#fff", "center", undefined, 900);
+            if (state === "play" && time > 54) Kit.text(ctx, TT("Tap where to launch (or ← → and Space). Aim ahead!", "הקישו מאיפה לשגר (או ← → ורווח). כוונו קדימה!"), W / 2, 112, 13, "#3d2c2e"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "f", ArrowUp: "f" }, (a) => { if (a === "f") launch(); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); tx = Math.max(20, Math.min(W - 20, p.x)); pend = true; }); $("startBtn").onclick = start; $("againBtn").onclick = start;
+        Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.tr = { get s() { return { state, score, hits, fired }; }, ai() { if (state !== "play" || pend || ammo <= 0) return; let best = null; for (const s of ships) { if (s.dead || torps.some((tp) => tp.tg === s)) continue; const tt = (LY - 10 - s.y) / 230, fx = s.x + s.dir * s.spd * tt; if (fx < 30 || fx > W - 30) continue; const mt = Math.abs(fx - px) / 420; const fx2 = s.x + s.dir * s.spd * (tt + mt); if (fx2 < 30 || fx2 > W - 30) continue; const v = s.pts * (4 - s.lane) / (1 + mt); if (!best || v > best.v) best = { v, x: fx2, s }; } if (best) { tx = best.x; pend = true; setTimeout(() => { const tp = torps[torps.length - 1]; if (tp) tp.tg = best.s; }, 0); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Torpedo Run</h2><p>Hitting a moving target means 'leading' it: aiming where it will be, not where it is now. Sailors, footballers passing to a running teammate, and even animals catching prey all do the same calculation in their heads.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap</td><td>Launch from there</td></tr><tr><td>← →</td><td>Move launcher</td></tr><tr><td>Space</td><td>Launch</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Big slow ships are easiest to hit.</li><li>Don't fire all four at once: they take time to reload.</li><li>Aim for ships heading towards the middle.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Torpedo Run</h3><p>Watch how far a torpedo travels in one second, then judge the lead.</p><p>Go for the far lanes once you've got the hang of it.</p><p>A miss costs time, so pick your shots.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Archery/archery">Archery</a><a href="/TargetRush/targetrush">Target Rush</a><a href="/SeaBattle/seabattle">Sea Battle</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
