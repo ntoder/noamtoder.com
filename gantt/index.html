@@ -45,6 +45,8 @@ table{min-width:1250px}td.dep{position:relative}summary{cursor:pointer}
 [hidden]{display:none!important}
 .lk>:not(#gate),body:not(.lk)>#gate{display:none!important}
 #gate{max-width:300px;margin:18vh auto 0;text-align:center}#gate label{display:block;margin:8px 0;color:var(--mut)}#gate input{font-size:16px;padding:8px;text-align:center}#gate button{margin-top:10px;font-size:15px;padding:7px 26px}
+.dot{width:18px;height:18px;padding:0;border:0;border-radius:5px;background:none;cursor:pointer;vertical-align:middle;margin-inline-end:6px;overflow:hidden}.dot::-webkit-color-swatch-wrapper{padding:0}.dot::-webkit-color-swatch{border:0;border-radius:5px}.dot::-moz-color-swatch{border:0;border-radius:5px}
+input[type=text].gn{width:230px;min-width:0;font-weight:600;font-size:13px;background:transparent;border-color:transparent}input[type=text].gn:hover,input[type=text].gn:focus{background:var(--bg);border-color:var(--line)}
 #dl{position:fixed;inset-inline-start:auto;top:0;z-index:20;box-shadow:0 6px 20px #0003}.dl .no{opacity:.45}
 button.pri{background:#1f6fb8;border-color:#1f6fb8;color:#fff}button:disabled{opacity:.5;cursor:default}
 input.moved{border-color:var(--late)}
@@ -58,9 +60,10 @@ dialog::backdrop{background:#0007}dialog h2{margin:0 0 6px}dialog label{display:
 <form id="gate"><h1>לוח גאנט</h1><label for="gc">הקלידו את הקוד כדי להיכנס</label>
 <input type="text" id="gc" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="pri">כניסה</button><p id="ge" class="late-t" role="alert"></p></form>
 <h1>לוח גאנט – מסיבת סיום 31/12</h1>
-<p class="sub" id="sub">אפשר לערוך הכול: שמות, קבוצות, משך, תאריך התחלה קבוע, תלויות, והוספה או מחיקה של יעדים. פס אדום = היעד לא מסתיים לפני המסיבה.</p>
+<p class="sub" id="sub">אפשר לערוך הכול: שמות, נושאים, צבעים, משך, תאריך התחלה קבוע, תלויות, והוספה או מחיקה של יעדים. פס אדום = היעד לא מסתיים לפני המסיבה.</p>
 <div class="ctl" id="ctl"><label><input type="checkbox" id="skip"> יעדים המסומנים "ו–ש" לא נעשים בשישי–שבת</label>
 <button id="sh" class="pri">שיתוף לצפייה בלבד</button>
+<button id="ng">+ נושא חדש</button>
 <button id="exp">ייצוא / גיבוי</button><button id="imp">טען מהטקסט</button><button id="rst">איפוס</button>
 <span class="sub" style="margin:0">השינויים נשמרים אוטומטית בדפדפן הזה</span></div>
 <textarea id="io" rows="5" hidden></textarea>
@@ -72,7 +75,7 @@ dialog::backdrop{background:#0007}dialog h2{margin:0 0 6px}dialog label{display:
 <dialog id="share" aria-labelledby="sht"><h2 id="sht">שיתוף לצפייה בלבד</h2>
 <p class="sub">בחרו מה לשתף. מי שיפתח את הקישור יראה רק את מה שסימנתם, ולא יוכל לשנות כלום.</p>
 <div id="sgs"></div>
-<label class="sc"><input type="checkbox" id="sc"> לכלול גם את המלצות הייעול (לכל הקבוצות)</label>
+<label class="sc"><input type="checkbox" id="sc"> לכלול גם את המלצות הייעול (לנושאים שסומנו)</label>
 <input type="text" id="lnk" readonly dir="ltr" aria-label="קישור לצפייה"><p id="sn" class="late-t"></p>
 <div class="ctl"><button id="cp" class="pri">העתקת קישור</button><a id="op" target="_blank" rel="noopener">תצוגה מקדימה</a><button id="cl">סגירה</button></div>
 <p class="sub">הקישור הוא תמונת מצב של עכשיו. אחרי שינויים בלוח, צרו ושלחו קישור חדש.</p></dialog>
@@ -110,19 +113,23 @@ var T=[
 ["party",6,"המסיבה",1,15,["reh","cat"]]];
 var KEY="gantt-party-v1",B=Date.UTC(2026,11,16),DAY=864e5,DL=15,R={},rt=0,MINF=-60,MAXF=300;
 var $=function(i){return document.getElementById(i)};
-function mk(){return{t:T.map(function(r){return{id:r[0],g:r[1],n:r[2],d:r[3],f:r[4],p:r[5].slice(),w:r[6]?1:0}}),skip:false}}
+function defGr(){return G.map(function(g,i){return{n:g[0],c:g[1],b:i}})}
+var PAL=["#0E8FA8","#C2571A","#8A5CC2","#B08A00","#3E7D3A","#C23B6B","#4A6FD0","#7A6A58"];
+function okCol(c){return /^#[0-9a-f]{6}$/i.test(c)?c:"#888888"}
+function cleanGr(a){return a.slice(0,60).map(function(q){q=q||{};return{n:String(q.n==null?"נושא":q.n).slice(0,80)||"נושא",c:okCol(q.c),b:q.b!=null&&G[q.b]?+q.b:null}})}
+function mk(){return{t:T.map(function(r){return{id:r[0],g:r[1],n:r[2],d:r[3],f:r[4],p:r[5].slice(),w:r[6]?1:0}}),gr:defGr(),skip:false}}
 function clampInt(v,a,b,def){v=Math.round(Number(v));return isFinite(v)?Math.max(a,Math.min(b,v)):def}
 // Clean anything that comes from storage or a pasted backup, so a bad value can't break the page
 function norm(x){
   if(!x||!Array.isArray(x.t)||!x.t.length)return null;
-  var seen={},t=[];
+  var seen={},t=[],gr=Array.isArray(x.gr)&&x.gr.length?cleanGr(x.gr):defGr();
   x.t.slice(0,500).forEach(function(q){
     if(!q||typeof q!="object")return;
     var id=String(q.id);if(!/^[\w-]{1,40}$/.test(id)||seen["$"+id])return;seen["$"+id]=1;
-    t.push({id:id,g:clampInt(q.g,0,G.length-1,0),n:String(q.n==null?"יעד":q.n).slice(0,200),d:clampInt(q.d,1,60,1),
+    t.push({id:id,g:clampInt(q.g,0,gr.length-1,0),n:String(q.n==null?"יעד":q.n).slice(0,200),d:clampInt(q.d,1,60,1),
       f:q.f==null||q.f===""?null:clampInt(q.f,MINF,MAXF,null),p:Array.isArray(q.p)?q.p.map(String):[],w:q.w?1:0})});
   t.forEach(function(q){q.p=q.p.filter(function(k,i,a){return k!=q.id&&seen["$"+k]&&a.indexOf(k)==i})});
-  return t.length?{t:t,skip:!!x.skip}:null}
+  return t.length?{t:t,gr:gr,skip:!!x.skip}:null}
 var S=mk();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function esc(v){return String(v).replace(/&/g,"&amp;").replace(/'/g,"&#39;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}
@@ -155,17 +162,24 @@ h+="<td class='"+c+"'"+(on?" style='--c:"+col+"'":"")+">"+(on?"<i></i>":"")+"</t
 var NC=7,tb=$("t");
 // build(): full rebuild, only when rows are added, removed or moved.
 function build(){
-var h="<tr id='hd'><th>יעד</th><th>קבוצה</th><th>ימים</th><th>התחלה קבועה</th><th>ו–ש</th><th>תלוי ב</th><th></th></tr>";
-G.forEach(function(g,gi){h+="<tr class='g'><td colspan='"+NC+"'><span class='tag' style='--c:"+g[1]+"'></span>"+g[0]+" <button type='button' data-add='"+gi+"'>+ יעד</button></td></tr>";
+var h="<tr id='hd'><th>יעד</th><th>נושא</th><th>ימים</th><th>התחלה קבועה</th><th>ו–ש</th><th>תלוי ב</th><th></th></tr>";
+S.gr.forEach(function(g,gi){h+="<tr class='g'><td colspan='"+NC+"'><input type='color' class='dot' title='שינוי צבע' aria-label='צבע הנושא' data-gc='"+gi+"' value='"+g.c+"'><input type='text' class='gn' maxlength='80' aria-label='שם הנושא' data-gn='"+gi+"' value='"+esc(g.n)+"'> <button type='button' data-add='"+gi+"'>+ יעד</button> <button type='button' data-gdel='"+gi+"' aria-label='מחיקת הנושא' title='מחיקת הנושא'>×</button></td></tr>";
 S.t.filter(function(t){return t.g==gi}).forEach(function(t){var a=" data-i='"+t.id+"'";
 h+="<tr data-row='"+t.id+"'><td class='n'><input type='text' maxlength='200' aria-label='שם היעד'"+a+" data-k='n' value='"+esc(t.n)+"'></td>";
-h+="<td><select aria-label='קבוצה'"+a+" data-k='g'>"+G.map(function(q,qi){return "<option value='"+qi+"'"+(qi==t.g?" selected":"")+">"+q[0]+"</option>"}).join("")+"</select></td>";
+h+="<td><select aria-label='נושא'"+a+" data-k='g'>"+S.gr.map(function(q,qi){return "<option value='"+qi+"'"+(qi==t.g?" selected":"")+">"+esc(q.n)+"</option>"}).join("")+"</select></td>";
 h+="<td><input type='number' aria-label='ימים' min='1' max='60' value='"+t.d+"'"+a+" data-k='d'></td>";
 h+="<td><input type='date' aria-label='התחלה קבועה' min='"+iso(MINF)+"' max='"+iso(MAXF)+"' value='"+(t.f!=null?iso(t.f):"")+"'"+a+" data-k='f'></td>";
 h+="<td><input type='checkbox' aria-label='לא בשישי–שבת'"+a+" data-k='w'"+(t.w?" checked":"")+"></td>";
 h+="<td class='dep'><button type='button' class='depb' data-dep='"+t.id+"'></button></td>";
 h+="<td>"+(t.id=="party"?"":"<button type='button' data-del='"+t.id+"' aria-label='מחיקה'>×</button>")+"</td></tr>"})});
-tb.innerHTML=h;paint()}
+h+="<tr class='g'><td colspan='"+NC+"'><button type='button' class='pri' data-newg='1'>+ נושא חדש</button></td></tr>";
+tb.innerHTML=h;$("cards").innerHTML=cards(S.gr);paint()}
+function newGroup(){var used=S.gr.map(function(g){return g.c}),c=PAL.filter(function(q){return used.indexOf(q)<0})[0]||PAL[S.gr.length%PAL.length];
+if(S.gr.length>=60)return;S.gr.push({n:"נושא חדש",c:c,b:null});closeDep();save();build();
+var i=tb.querySelector("[data-gn='"+(S.gr.length-1)+"']");i.focus();i.select();i.scrollIntoView({block:"center",inline:"nearest"})}
+function delGroup(gi){var m=$("msg"),g=S.gr[gi];
+if(S.gr.length<2||S.t.some(function(t){return t.g==gi})){paint();m.className="late-t";m.textContent=S.gr.length<2?"חייב להישאר לפחות נושא אחד.":"אי אפשר למחוק את הנושא \""+g.n+"\" כי יש בו יעדים. מחקו אותם או העבירו לנושא אחר קודם.";m.scrollIntoView({block:"nearest"});return}
+S.gr.splice(gi,1);S.t.forEach(function(t){if(t.g>gi)t.g--});closeDep();save();build()}
 // paint(): redraws only the bars. Inputs stay in place, so typing and clicks are never interrupted.
 function paint(){calc();var lh=range(S.t.map(function(t){return R[t.id]})),lo=lh[0],hi=lh[1];
 tb.querySelectorAll(".x").forEach(function(e){e.remove()});
@@ -173,14 +187,18 @@ $("hd").insertAdjacentHTML("beforeend",headCells(lo,hi));
 tb.querySelectorAll("tr.g>td").forEach(function(e){e.colSpan=NC+hi-lo});
 var late=[];
 S.t.forEach(function(t){var r=R[t.id],tr=tb.querySelector("[data-row='"+t.id+"']");if(!tr)return;if(r.late)late.push(t.n);
-tr.insertAdjacentHTML("beforeend",dayCells(r,G[t.g][1],lo,hi));
+tr.insertAdjacentHTML("beforeend",dayCells(r,S.gr[t.g].c,lo,hi));
 tr.firstChild.classList.toggle("late-t",r.late);
 tr.querySelector(".depb").textContent=(t.p.length||"עצמאי")+" ▾";
 var f=tr.querySelector("[data-k=f]"),moved=t.f!=null&&r.s!=t.f;f.classList.toggle("moved",moved);
 f.title=moved?"בפועל מתחיל ב-"+dm(r.s)+" בגלל תלות או סוף שבוע":""});
 var m=$("msg");m.className=late.length?"late-t":"";
 m.textContent=late.length?"אזהרה: היעדים הבאים לא מסתיימים בזמן – "+late.join(", "):"כל היעדים מסתיימים לפני המסיבה."}
-tb.onchange=function(ev){var el=ev.target,k=el.dataset.k,t=byId(el.dataset.i);if(!t||!k)return;
+tb.oninput=function(ev){var el=ev.target;if(el.dataset.gc==null)return;S.gr[el.dataset.gc].c=okCol(el.value);save();$("cards").innerHTML=cards(S.gr);paint()};
+tb.onchange=function(ev){var el=ev.target;
+if(el.dataset.gn!=null){var gi=+el.dataset.gn,v=el.value.trim()||"נושא";S.gr[gi].n=el.value=v;
+tb.querySelectorAll("select option[value='"+gi+"']").forEach(function(o){o.textContent=v});save();$("cards").innerHTML=cards(S.gr);return}
+var k=el.dataset.k,t=byId(el.dataset.i);if(!t||!k)return;
 if(k=="n"){t.n=el.value.trim()||"יעד";el.value=t.n}
 else if(k=="g"){t.g=+el.value;save();build();var s=tb.querySelector("[data-i='"+t.id+"'][data-k=g]");if(s)s.focus();return}
 else if(k=="d"){t.d=clampInt(el.value||1,1,60,1);el.value=t.d}
@@ -195,8 +213,11 @@ tb.onclick=function(ev){var el=ev.target.closest("button");if(!el)return;
 if(el.dataset.add!=null){var id="n"+Date.now()+"_"+(seq++);S.t.push({id:id,g:+el.dataset.add,n:"יעד חדש",d:1,f:null,p:[],w:0});save();build();
 var i=tb.querySelector("[data-i='"+id+"'][data-k=n]");i.focus();i.select();i.scrollIntoView({block:"nearest",inline:"nearest"})}
 else if(el.dataset.del){var x=el.dataset.del;closeDep();S.t=S.t.filter(function(q){return q.id!=x});S.t.forEach(function(q){q.p=q.p.filter(function(k){return k!=x})});save();build()}
+else if(el.dataset.newg)newGroup();
+else if(el.dataset.gdel!=null)delGroup(+el.dataset.gdel);
 else if(el.dataset.dep)openDep(el)};
-tb.addEventListener("keydown",function(ev){if(ev.key=="Enter"&&ev.target.dataset.k=="n")ev.target.blur()});
+$("ng").onclick=newGroup;
+tb.addEventListener("keydown",function(ev){if(ev.key=="Enter"&&(ev.target.dataset.k=="n"||ev.target.dataset.gn!=null))ev.target.blur()});
 
 /* dependency picker: floats above the page so the table can't cut it off */
 var dl=$("dl"),depFor=null;
@@ -213,7 +234,7 @@ document.addEventListener("pointerdown",function(ev){if(!dl.hidden&&!dl.contains
 document.addEventListener("keydown",function(ev){if(ev.key=="Escape")closeDep()});
 window.addEventListener("scroll",function(ev){if(!dl.hidden&&ev.target!=dl)closeDep()},true);
 
-function cards(){return G.map(function(g){return "<div class='card'><h3><span class='tag' style='--c:"+g[1]+"'></span>"+g[0]+"</h3><ul>"+g[2].map(function(v){return "<li>"+v+"</li>"}).join("")+"</ul></div>"}).join("")}
+function cards(gr){return gr.filter(function(g){return g.b!=null}).map(function(g){return "<div class='card'><h3><span class='tag' style='--c:"+g.c+"'></span>"+esc(g.n)+"</h3><ul>"+G[g.b][2].map(function(v){return "<li>"+v+"</li>"}).join("")+"</ul></div>"}).join("")}
 
 /* ---------- view-only links: the chosen goals are packed into the link itself ---------- */
 function b64(u){var s="";for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
@@ -226,28 +247,30 @@ var dlg=$("share");
 function picked(){return[].map.call(dlg.querySelectorAll("[data-sg]:checked"),function(c){return +c.dataset.sg})}
 var made=0;
 async function mkLink(){var n=++made,gs=picked();$("cp").textContent="העתקת קישור";calc();
-var rows=S.t.filter(function(t){return gs.indexOf(t.g)>-1}).map(function(t){var r=R[t.id];return[t.g,t.n,r.s,r.e,r.late?1:0]});
+var rows=S.t.filter(function(t){return gs.indexOf(t.g)>-1}).map(function(t){var r=R[t.id];return[gs.indexOf(t.g),t.n,r.s,r.e,r.late?1:0]});
 var ok=rows.length>0,u="";
-if(ok)u=location.href.split("#")[0]+"#v="+await pack({v:1,d:iso(Math.round((Date.now()-B)/DAY-.5)),r:rows,c:$("sc").checked?1:0});
-if(n!=made)return;$("lnk").value=u;$("cp").disabled=!ok;$("op").hidden=!ok;$("op").href=u||"#";$("sn").textContent=ok?"":"בחרו לפחות קבוצה אחת שיש בה יעדים."}
-$("sh").onclick=function(){$("sgs").innerHTML=G.map(function(g,i){var c=S.t.filter(function(t){return t.g==i}).length;
-return "<label><input type='checkbox' data-sg='"+i+"'"+(c?" checked":" disabled")+"> <span class='tag' style='--c:"+g[1]+"'></span>"+g[0]+" ("+c+")</label>"}).join("");
+if(ok)u=location.href.split("#")[0]+"#v="+await pack({v:2,g:gs.map(function(i){var q=S.gr[i];return[q.n,q.c,q.b]}),d:iso(Math.round((Date.now()-B)/DAY-.5)),r:rows,c:$("sc").checked?1:0});
+if(n!=made)return;$("lnk").value=u;$("cp").disabled=!ok;$("op").hidden=!ok;$("op").href=u||"#";$("sn").textContent=ok?"":"בחרו לפחות נושא אחד שיש בו יעדים."}
+$("sh").onclick=function(){$("sgs").innerHTML=S.gr.map(function(g,i){var c=S.t.filter(function(t){return t.g==i}).length;
+return "<label><input type='checkbox' data-sg='"+i+"'"+(c?" checked":" disabled")+"> <span class='tag' style='--c:"+g.c+"'></span>"+esc(g.n)+" ("+c+")</label>"}).join("");
 dlg.showModal();mkLink()};
 dlg.onchange=mkLink;
 $("cp").onclick=async function(){var l=$("lnk");try{await navigator.clipboard.writeText(l.value)}catch(e){l.select();document.execCommand("copy")}$("cp").textContent="הועתק ✓"};
 $("cl").onclick=function(){dlg.close()};
 
 function viewer(o){
-var rows=(o&&Array.isArray(o.r)?o.r:[]).slice(0,500).map(function(q){var s=clampInt(q[2],MINF,999,0);return{g:clampInt(q[0],0,G.length-1,0),n:String(q[1]).slice(0,200),s:s,e:clampInt(q[3],s+1,s+200,s+1),late:!!q[4]}});
+// links made before topics were editable carry no topic list and use the built-in ones
+var gr=o&&Array.isArray(o.g)&&o.g.length?cleanGr(o.g.map(function(q){return{n:q[0],c:q[1],b:q[2]}})):defGr();
+var rows=(o&&Array.isArray(o.r)?o.r:[]).slice(0,500).map(function(q){var s=clampInt(q[2],MINF,999,0);return{g:clampInt(q[0],0,gr.length-1,0),n:String(q[1]).slice(0,200),s:s,e:clampInt(q[3],s+1,s+200,s+1),late:!!q[4]}});
 if(!rows.length)throw 0;
 var lh=range(rows),lo=lh[0],hi=lh[1],h="<tr><th>יעד</th><th>תאריכים</th>"+headCells(lo,hi)+"</tr>";
-G.forEach(function(g,gi){var rr=rows.filter(function(r){return r.g==gi});if(!rr.length)return;
-h+="<tr class='g'><td colspan='"+(2+hi-lo)+"'><span class='tag' style='--c:"+g[1]+"'></span>"+g[0]+"</td></tr>";
-rr.forEach(function(r){h+="<tr><td class='n"+(r.late?" late-t":"")+"'>"+esc(r.n)+"</td><td class='dt'>"+(r.e-r.s>1?"<bdi>"+dm(r.s)+"</bdi> עד <bdi>"+dm(r.e-1)+"</bdi>":dm(r.s))+"</td>"+dayCells(r,g[1],lo,hi)+"</tr>"})});
+gr.forEach(function(g,gi){var rr=rows.filter(function(r){return r.g==gi});if(!rr.length)return;
+h+="<tr class='g'><td colspan='"+(2+hi-lo)+"'><span class='tag' style='--c:"+g.c+"'></span>"+esc(g.n)+"</td></tr>";
+rr.forEach(function(r){h+="<tr><td class='n"+(r.late?" late-t":"")+"'>"+esc(r.n)+"</td><td class='dt'>"+(r.e-r.s>1?"<bdi>"+dm(r.s)+"</bdi> עד <bdi>"+dm(r.e-1)+"</bdi>":dm(r.s))+"</td>"+dayCells(r,g.c,lo,hi)+"</tr>"})});
 tb.innerHTML=h;
 var d=/^(\d{4})-(\d\d)-(\d\d)$/.exec(o.d||"");
 $("sub").textContent="תצוגה בלבד"+(d?" · נכון ל-"+(+d[3])+"/"+(+d[2])+"/"+d[1]:"")+". פס אדום = היעד לא מסתיים לפני המסיבה.";
-if(o.c)$("cards").innerHTML=cards();else $("tips").hidden=true}
+if(o.c)$("cards").innerHTML=cards(gr);else $("tips").hidden=true}
 
 function editor(){
 try{S=norm(JSON.parse(localStorage.getItem(KEY)))||S}catch(e){}
@@ -260,7 +283,7 @@ if(!y){var m=$("msg");m.className="late-t";m.textContent="הטקסט אינו ג
 S=y;sk.checked=S.skip;closeDep();save();build();io.hidden=true};
 rst.onclick=function(){if(!rt){rt=1;rst.textContent="לחצו שוב לאיפוס מלא";setTimeout(function(){rt=0;rst.textContent="איפוס"},4000);return}
 rt=0;rst.textContent="איפוס";S=mk();sk.checked=false;closeDep();save();build()};
-$("cards").innerHTML=cards();build()}
+build()}
 
 window.addEventListener("hashchange",function(){location.reload()});
 if(location.hash.indexOf("#v=")==0){document.body.classList.add("ro");document.body.classList.remove("lk");
