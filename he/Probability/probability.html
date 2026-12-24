@@ -1,0 +1,151 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הכניסו יד לשקית בלי להסתכל. איזה צבע הכי סביר שתוציאו? מה הסיכוי לאדום? האם כחול סביר, לא סביר או בלתי אפשרי?">
+    <title>הסתברות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Probability/probability"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Probability/probability"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Probability/probability"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Probability/probability">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">הסתברות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="440" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>הסתברות</h2>
+                <p id="startText">כל שאלה מציגה שקית של גולות צבעוניות. קודם מצאו את הצבע שהכי סביר או הכי פחות סביר להוציא. אחר כך כתבו את הסיכוי להוציא צבע כשבר, כמו 3/8. בהמשך תתארו את הסיכוי במילים, מבלתי אפשרי ועד ודאי. חמש עשרה שאלות.</p>
+                <button class="btn" id="startBtn">🎲 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>סיימתם!</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הסיכוי לצבע הוא: כמה גולות בצבע הזה ÷ כמה גולות בסך הכול.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Probability: pick a marble from the bag without looking. Which colour is most likely, and what are the chances?
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "probabilityBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const R = (n) => Math.floor(Math.random() * n), pickN = (arr, n) => arr.slice().sort(() => Math.random() - 0.5).slice(0, n), shuffle = (a) => a.sort(() => Math.random() - 0.5);
+        function mc(correct, wrongs, extra = {}) { const ch = shuffle([correct, ...wrongs.filter((w, i, a) => w !== correct && a.indexOf(w) === i).slice(0, (extra.n || 4) - 1)]); return { choices: ch, ans: ch.indexOf(correct), ...extra }; }
+        // shared quiz engine: rounds of multiple-choice questions drawn on the canvas, with streaks, speed bonus and stars at the end
+        const quiz = (() => {
+            let o = null, q = null, btns = [], fb = null, streak = 0;
+            const api = {
+                state: "ready", n: 0, score: 0, right: 0, tq: 0,
+                init(opts) { o = opts; },
+                start() { api.n = 0; api.score = 0; api.right = 0; streak = 0; fb = null; api.state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); next(); },
+                get q() { return q; }, get fb() { return fb; }, get streak() { return streak; },
+                pick(i) {
+                    if (api.state !== "play" || fb || !q) return; const ok = i === q.ans; fb = { i, ok, t: ok ? 0.75 : 1.5 };
+                    if (ok) { api.right++; streak++; const pts = 10 + Math.max(0, Math.round(8 - api.tq)) + Math.min(10, (streak - 1) * 2); api.score += pts; Kit.stat("score", api.score); Kit.tune([660, 880 + Math.min(streak, 6) * 40], 0.06, "triangle", 0.05); }
+                    else { streak = 0; Kit.beep(200, 0.25, "sawtooth", 0.04); }
+                    o.after && o.after(ok, q);
+                },
+                tick(dt) { if (api.state !== "play") return; if (fb) { fb.t -= dt; if (fb.t <= 0) { fb = null; api.n++; if (api.n >= o.rounds) return finish(); next(); } } else api.tq += dt; },
+                draw(ctx, W, H, top = 70) {
+                    Kit.text(ctx, `${Math.min(api.n + 1, o.rounds)} / ${o.rounds}`, 16, 22, 14, "#9ab", "left"); if (streak > 1) Kit.text(ctx, `🔥 ${streak}`, W - 16, 22, 15, "#ffd166", "right");
+                    ctx.fillStyle = "rgba(255,255,255,.08)"; ctx.fillRect(16, 38, W - 32, 5); ctx.fillStyle = "#7c5cff"; ctx.fillRect(16, 38, ((W - 32) * api.n) / o.rounds, 5);
+                    if (!q) return; const bh = q.bh || 64, cols = q.cols || 2, rows = Math.ceil(q.choices.length / cols), gap = 10, bw = (W - 32 - gap * (cols - 1)) / cols, by = H - 16 - rows * bh - (rows - 1) * gap;
+                    if (q.text) { const lines = String(q.text).split("\n"); lines.forEach((l, k) => Kit.text(ctx, l, W / 2, top + 16 + k * (q.size || 26) * 1.25, q.size || 26, "#fff")); }
+                    q.draw && q.draw(ctx, top + (q.text ? String(q.text).split("\n").length * (q.size || 26) * 1.25 + 6 : 0), by - 12);
+                    btns = q.choices.map((c, i) => ({ x: 16 + (i % cols) * (bw + gap), y: by + Math.floor(i / cols) * (bh + gap), w: bw, h: bh }));
+                    btns.forEach((b, i) => { let col = "rgba(255,255,255,.1)"; if (fb) { if (i === q.ans) col = "#2fbf71"; else if (i === fb.i) col = "#e0455a"; } ctx.fillStyle = col; Kit.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = 2; ctx.stroke(); if (q.drawChoice) q.drawChoice(ctx, i, b); else { const c = q.choices[i]; Kit.text(ctx, String(c), b.x + b.w / 2, b.y + b.h / 2 + 1, q.csize || Math.min(26, (b.w / Math.max(4, String(c).length)) * 1.5), "#fff"); } if (!("ontouchstart" in window) && q.choices.length <= 9) Kit.text(ctx, String(i + 1), b.x + 12, b.y + 12, 10, "rgba(255,255,255,.35)"); });
+                    if (fb && !fb.ok && q.explain) Kit.text(ctx, q.explain, W / 2, by - 22, 15, "#ffd166");
+                },
+                hit(x, y) { for (let i = 0; i < btns.length; i++) { const b = btns[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return api.pick(i); } o.tap && o.tap(x, y); },
+                key(e) { const k = parseInt(e.key, 10); if (k >= 1 && q && k <= q.choices.length) api.pick(k - 1); else if (e.key === " " && o.space) { e.preventDefault(); o.space(); } }
+            };
+            function next() { api.tq = 0; q = o.gen(api.n); o.onQ && o.onQ(q); }
+            function finish() { api.state = "over"; q = null; const pct = api.right / o.rounds, stars = pct >= 0.9 ? 3 : pct >= 0.7 ? 2 : pct >= 0.4 ? 1 : 0; Kit.save(api.score); Kit.setBest(BEST, api.score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = `${"⭐".repeat(stars)}${"☆".repeat(3 - stars)}<br>${TT("Correct", "נכונות")}: ${api.right} / ${o.rounds}<br>${TT("Score", "ניקוד")}: ${api.score}`; Kit.tune(stars >= 2 ? [523, 659, 784, 1047] : [523, 659], 0.1, "triangle", 0.05); setTimeout(() => Kit.show("over"), 300); }
+            return api;
+        })();
+
+        const C = ["🔴", "🔵", "🟢", "🟡", "🟣"];
+        const W5 = () => [TT("Impossible", "בלתי אפשרי"), TT("Unlikely", "לא סביר"), TT("Even chance", "סיכוי שווה"), TT("Likely", "סביר"), TT("Certain", "ודאי")];
+        function drawBag(bag) { return (ctx, y0, y1) => { const nn = bag.length, bw = Math.min(300, W - 60), bh2 = y1 - y0 - 8, bx = W / 2 - bw / 2; ctx.fillStyle = "#6b4f2f"; Kit.rr(ctx, bx, y0 + 18, bw, bh2 - 18, 40); ctx.fill(); ctx.fillStyle = "#57402a"; Kit.rr(ctx, bx + 40, y0 + 4, bw - 80, 26, 10); ctx.fill();
+            const per = Math.ceil(Math.sqrt(nn * 1.6)), cs = Math.min(46, (bw - 40) / per, (bh2 - 40) / Math.ceil(nn / per)), rowsN = Math.ceil(nn / per); bag.forEach((c, j) => { const r = Math.floor(j / per), q2 = j % per, inRow = r === rowsN - 1 ? nn - r * per : per; Kit.text(ctx, c, W / 2 + (q2 - (inRow - 1) / 2) * cs, y0 + 18 + (bh2 - 18) / 2 + (r - (rowsN - 1) / 2) * cs, cs * 0.82); }); }; }
+        const fill = (cols, cnt) => shuffle(cols.flatMap((c, j) => Array(cnt[j]).fill(c)));
+        quiz.init({ rounds: 15, gen(i) { const kind = i < 4 ? 0 : i < 7 ? R(2) : i < 11 ? 2 : [2, 3][R(2)], nc = 2 + R(3), cols = pickN(C, nc); let cnt;
+                if (kind < 2) { do { cnt = cols.map(() => 1 + R(5)); } while (new Set(cnt).size < nc); const most = kind === 0, t = cnt.indexOf(most ? Math.max(...cnt) : Math.min(...cnt));
+                    return { choices: cols, ans: t, cols: cols.length, bh: 64, csize: 34, size: 18, text: most ? TT("Which colour are you MOST likely to pick?", "איזה צבע הכי סביר שתוציאו?") : TT("Which colour are you LEAST likely to pick?", "איזה צבע הכי פחות סביר שתוציאו?"), explain: cols.map((c, j) => `${c}×${cnt[j]}`).join("  "), draw: drawBag(fill(cols, cnt)) }; }
+                if (kind === 2) { do { cnt = cols.map(() => 1 + R(5)); } while (cnt.reduce((s, x) => s + x, 0) < 5); const n = cnt.reduce((s, x) => s + x, 0), j = R(nc), r = cnt[j];
+                    return mc(`${r}/${n}`, [`${r}/${n - r}`, `${n - r}/${n}`, `1/${n}`, `${r}/${n + 1}`, `${r + 1}/${n}`, `1/${nc}`].filter((s) => { const [a, b] = s.split("/").map(Number); return b > 0 && a < b; }), { cols: 4, bh: 60, csize: 24, size: 18, text: TT(`What is the chance of picking ${cols[j]}?`, `מה הסיכוי להוציא ${cols[j]}?`), explain: TT(`${r} of the ${n} marbles are ${cols[j]}`, `${r} מתוך ${n} הגולות הן ${cols[j]}`), draw: drawBag(fill(cols, cnt)) }); }
+                const k = R(5), c0 = cols[0], others = cols.length > 1 ? cols.slice(1) : [C.find((c) => c !== c0)]; let bag, ask = c0;
+                if (k === 0) { bag = fill(cols.slice(1), cols.slice(1).map(() => 1 + R(4))); }
+                else if (k === 4) bag = Array(4 + R(5)).fill(c0);
+                else { const sz = k === 2 ? 2 * (2 + R(4)) : 6 + R(5), cr = k === 2 ? sz / 2 : k === 1 ? 1 + R(Math.floor(sz / 3)) : sz - 1 - R(Math.floor(sz / 3)); bag = shuffle([...Array(cr).fill(c0), ...Array.from({ length: sz - cr }, () => others[R(others.length)])]); }
+                const keep = [k, ...pickN([0, 1, 2, 3, 4].filter((z) => z !== k), 3)].sort(), w5 = W5(), cr2 = bag.filter((c) => c === ask).length;
+                return { choices: keep.map((z) => w5[z]), ans: keep.indexOf(k), cols: 2, bh: 56, csize: 20, size: 20, text: TT(`Picking ${ask} is…`, `להוציא ${ask} זה…`), explain: TT(`${cr2} of ${bag.length}`, `${cr2} מתוך ${bag.length}`), draw: drawBag(bag) }; } });
+
+        Kit.stat("best", Kit.best(BEST));
+        function draw() { ctx.fillStyle = "#2a2033"; ctx.fillRect(0, 0, W, H); quiz.draw(ctx, W, H); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); quiz.hit(p.x, p.y); });
+        addEventListener("keydown", (e) => quiz.key(e));
+        $("startBtn").onclick = quiz.start; $("againBtn").onclick = quiz.start;
+        Kit.loop((dt) => { quiz.tick(dt); draw(); }).start();
+        if (window.__test) window.__test.qz = { get s() { return { state: quiz.state, n: quiz.n, right: quiz.right, score: quiz.score }; }, get q() { return quiz.q; }, get busy() { return !!quiz.fb; }, ans() { if (quiz.q && !quiz.fb) quiz.pick(quiz.q.ans); }, wrong() { if (quiz.q && !quiz.fb) quiz.pick((quiz.q.ans + 1) % quiz.q.choices.length); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על הסתברות</h2><p>הסתברות היא המתמטיקה של הסיכוי. היא התחילה במאה ה-17 כשהמתמטיקאים בלז פסקל ופייר דה פרמה התכתבו על חלוקת פרס במשחק שלא הסתיים. היום משתמשים בה בתחזיות מזג אוויר, ברפואה ובמדע.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / לחיצה על תשובה</td><td>בחירה</td></tr><tr><td>1 – 4</td><td>מקלדת</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>ספרו כל צבע בזהירות.</li><li>המכנה הוא כל הגולות.</li><li>חצי מהגולות פירושו סיכוי שווה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Probability</h3><p>Count the total first, then the colour.</p><p>Compare to half to decide likely or unlikely.</p><p>Remember: a colour that isn't in the bag is impossible.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/FractionPizza/fractionpizza">פיצת שברים</a><a href="/he/Pig/pig">חזיר</a><a href="/he/LiarsDice/liarsdice">קוביות השקרן</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
