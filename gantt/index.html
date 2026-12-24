@@ -43,6 +43,8 @@ table{min-width:1250px}td.dep{position:relative}summary{cursor:pointer}
 .dl{position:absolute;z-index:5;inset-inline-start:0;top:100%;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:210px;text-align:right;max-height:240px;overflow:auto}.dl label{display:block;font-size:12px;white-space:nowrap}
 #io{width:100%;box-sizing:border-box;margin-bottom:8px;font:12px monospace;direction:ltr;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px}
 [hidden]{display:none!important}
+.lk>:not(#gate),body:not(.lk)>#gate{display:none!important}
+#gate{max-width:300px;margin:18vh auto 0;text-align:center}#gate label{display:block;margin:8px 0;color:var(--mut)}#gate input{font-size:16px;padding:8px;text-align:center}#gate button{margin-top:10px;font-size:15px;padding:7px 26px}
 #dl{position:fixed;inset-inline-start:auto;top:0;z-index:20;box-shadow:0 6px 20px #0003}.dl .no{opacity:.45}
 button.pri{background:#1f6fb8;border-color:#1f6fb8;color:#fff}button:disabled{opacity:.5;cursor:default}
 input.moved{border-color:var(--late)}
@@ -52,7 +54,9 @@ dialog::backdrop{background:#0007}dialog h2{margin:0 0 6px}dialog label{display:
 </style>
 
 </head>
-<body>
+<body class="lk">
+<form id="gate"><h1>לוח גאנט</h1><label for="gc">הקלידו את הקוד כדי להיכנס</label>
+<input type="text" id="gc" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="pri">כניסה</button><p id="ge" class="late-t" role="alert"></p></form>
 <h1>לוח גאנט – מסיבת סיום 31/12</h1>
 <p class="sub" id="sub">אפשר לערוך הכול: שמות, קבוצות, משך, תאריך התחלה קבוע, תלויות, והוספה או מחיקה של יעדים. פס אדום = היעד לא מסתיים לפני המסיבה.</p>
 <div class="ctl" id="ctl"><label><input type="checkbox" id="skip"> יעדים המסומנים "ו–ש" לא נעשים בשישי–שבת</label>
@@ -259,9 +263,16 @@ rt=0;rst.textContent="איפוס";S=mk();sk.checked=false;closeDep();save();buil
 $("cards").innerHTML=cards();build()}
 
 window.addEventListener("hashchange",function(){location.reload()});
-if(location.hash.indexOf("#v=")==0){document.body.classList.add("ro");
+if(location.hash.indexOf("#v=")==0){document.body.classList.add("ro");document.body.classList.remove("lk");
 unpack(location.hash.slice(3)).then(viewer).catch(function(){tb.innerHTML="";document.querySelector(".wrap").hidden=true;$("tips").hidden=true;$("sub").textContent="הקישור לא תקין או שלא הועתק במלואו. בקשו קישור חדש."})}
-else editor();
+else{
+// Simple entry code (only its hash is kept here). A light lock, not real security: the page source is public.
+var GH="65d40ce41222adf25aa3e0d4f47a45818c35bfe48110fb623af7625263c6026a",GK="gantt-code",open1=function(){document.body.classList.remove("lk");editor()},ok1=null;
+try{ok1=localStorage.getItem(GK)}catch(e){}
+if(ok1==GH)open1();else{$("gc").focus();$("gate").onsubmit=async function(ev){ev.preventDefault();
+var u=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("gantt:"+$("gc").value.trim().toLowerCase()))),h="";
+u.forEach(function(b){h+=("0"+b.toString(16)).slice(-2)});
+if(h==GH){try{localStorage.setItem(GK,h)}catch(e){}open1()}else{$("ge").textContent="הקוד לא נכון. נסו שוב.";$("gc").select()}}}}
 </script>
 </body>
 </html>
