@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Lift Operator: a free elevator management game. Pick people up and drop them at their floors before they lose patience.">
+    <title>Lift Operator · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/LiftOperator/liftoperator"><link rel="alternate" hreflang="en" href="https://noamtoder.com/LiftOperator/liftoperator"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/LiftOperator/liftoperator"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/LiftOperator/liftoperator"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Lift <span>Operator</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Lift Operator</h2>
+                <p id="startText">Tap a floor (or press ↑ ↓, or a number key) to send the lift there. When it stops, everyone going to that floor gets out, and people waiting there get in (up to 6). Each waiting person shows the floor they want and a patience bar. Deliver people quickly for more points. If someone's patience runs out, they give up and take the stairs, and you lose a heart. Three hearts and you're out of a job!</p>
+                <button class="btn" id="startBtn">🛗 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Plan a route that drops people off on the way to picking others up.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Lift Operator: you run the lift in a busy building. Pick people up, take them to their floors before they lose patience, and keep the whole building moving!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "liftoperatorBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const NF = 7, FH = 62, TOP = 96, SX = 190, CAP = 6, FY = (f) => TOP + (NF - 1 - f) * FH; let state = "ready", t = 0, ly = 0, lf = 0, target = 0, door = 0, waiting = Array.from({ length: 7 }, () => []), riding = [], lives = 3, score = 0, served = 0, spawn = 0, msg = null, pops = [], bot = null;
+        const FACES = ["🧑", "👩", "👨", "👵", "👴", "👧", "👦", "🧔", "👩‍🦰", "🧑‍🦱"];
+        function start() { ly = FY(0); lf = 0; target = 0; door = 0; waiting = Array.from({ length: NF }, () => []); riding = []; lives = 3; score = 0; served = 0; spawn = 1; pops = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Tap a floor to send the lift", "הקישו על קומה כדי לשלוח את המעלית"), a: 2.5 }; }
+        function add() { const f = (Math.random() * NF) | 0; let d; do { d = (Math.random() * NF) | 0; } while (d === f); if (waiting[f].length < 5) waiting[f].push({ d, p: 1, f: FACES[(Math.random() * FACES.length) | 0] }); }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (state !== "play") return; if (bot !== null) target = bot;
+            spawn -= dt; if (spawn <= 0) { add(); spawn = Math.max(1.1, 3.4 - served * 0.04); } const dec = dt / Math.max(14, 26 - served * 0.15);
+            for (let f = 0; f < NF; f++) for (const q of waiting[f]) { q.p -= dec; if (q.p <= 0) { q.gone = true; lives--; pops.push({ x: 90, y: FY(f) + 30, a: 1, s: "😠" }); beep(150, 0.3, "sawtooth", 0.05); msg = { s: TT("Someone gave up and took the stairs!", "מישהו התייאש והלך במדרגות!"), a: 1.4 }; if (lives <= 0) { state = "over"; over(`${TT("People delivered", "אנשים שהגיעו")}: ${served}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } } }
+            waiting = waiting.map((w) => w.filter((q) => !q.gone)); for (const q of riding) q.p = Math.max(0.05, q.p - dec * 0.5);
+            if (door > 0) { door -= dt; return; } const ty = FY(target); if (Math.abs(ly - ty) > 1) { ly += Math.sign(ty - ly) * Math.min(Math.abs(ty - ly), 230 * dt); lf = Math.round((TOP + (NF - 1) * FH - ly) / FH); if (Math.abs(ly - ty) <= 1) arrive(); } }
+        function arrive() { ly = FY(target); lf = target; door = 0.8; beep(880, 0.06, "triangle", 0.03); const out = riding.filter((q) => q.d === lf); riding = riding.filter((q) => q.d !== lf); for (const q of out) { const pts = 10 + Math.round(q.p * 40); score += pts; served++; pops.push({ x: SX + 120, y: ly + 30, a: 1, s: `+${pts}` }); } if (out.length) { Kit.stat("score", score); Kit.tune([523, 784], 0.06, "triangle", 0.04); } while (riding.length < CAP && waiting[lf].length) riding.push(waiting[lf].shift()); }
+        function draw() { ctx.fillStyle = "#e9ecef"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#adb5bd"; ctx.fillRect(SX - 6, TOP - 10, 92, NF * FH + 10);
+            for (let f = 0; f < NF; f++) { const y = FY(f); ctx.fillStyle = f % 2 ? "#f8f9fa" : "#f1f3f5"; ctx.fillRect(0, y, SX - 6, FH); ctx.fillRect(SX + 86, y, W - SX - 86, FH); ctx.fillStyle = "#6c757d"; ctx.fillRect(0, y + FH - 3, W, 3); Kit.text(ctx, String(f), SX + 112, y + FH / 2, 20, f === target ? "#e63946" : "#495057", "center", undefined, 900);
+                waiting[f].forEach((q, k) => { const x = SX - 30 - k * 32, yy = y + FH / 2 + 4; Kit.text(ctx, q.f, x, yy, 24); ctx.fillStyle = q.p > 0.5 ? "#2fbf71" : q.p > 0.25 ? "#ffb703" : "#e63946"; ctx.fillRect(x - 12, y + 6, 24 * q.p, 4); ctx.fillStyle = "#1d3557"; Kit.rr(ctx, x + 6, yy - 30, 16, 14, 4); ctx.fill(); Kit.text(ctx, String(q.d), x + 14, yy - 23, 10, "#fff", "center", undefined, 900); }); }
+            ctx.fillStyle = "#495057"; ctx.fillRect(SX + 38, 0, 4, ly); ctx.fillStyle = "#ffd166"; Kit.rr(ctx, SX, ly + 4, 80, FH - 8, 6); ctx.fill(); ctx.fillStyle = "#fff3b0"; ctx.fillRect(SX + 4, ly + 8, 72, FH - 16);
+            riding.forEach((q, k) => { const x = SX + 14 + (k % 3) * 26, yy = ly + 22 + Math.floor(k / 3) * 22; Kit.text(ctx, q.f, x, yy, 18); Kit.text(ctx, String(q.d), x + 9, yy - 9, 9, "#e63946", "center", undefined, 900); });
+            if (door > 0) { ctx.fillStyle = "rgba(0,0,0,.15)"; ctx.fillRect(SX, ly + 4, 80 * (1 - door / 0.8) * 0, FH - 8); } for (const p of pops) Kit.text(ctx, p.s, p.x, p.y - (1 - p.a) * 30, 18, "#2b9348", "center", undefined, 900);
+            Kit.text(ctx, String(score), W / 2, 30, 26, "#1d3557", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), 14, 28, 15, "#fff", "left"); Kit.text(ctx, `🛗 ${riding.length}/${CAP}`, W - 14, 28, 15, "#1d3557", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 66, 15, "#e63946", "center", undefined, 900); }
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" }, (a) => { if (state !== "play") return; target = Math.max(0, Math.min(NF - 1, (door > 0 || Math.abs(ly - FY(target)) < 1 ? lf : target) + (a === "u" ? 1 : -1))); });
+        for (let k = 0; k <= 9; k++) addEventListener("keydown", (e) => { if (state === "play" && e.key === String(k) && k < NF) target = k; });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), f = NF - 1 - Math.floor((p.y - TOP) / FH); if (f >= 0 && f < NF) target = f; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.lo = { get s() { return { state, served, score, lives }; }, ai() { if (state !== "play" || door > 0 || Math.abs(ly - FY(target)) > 1) return; let best = null; for (let f = 0; f < NF; f++) { if (f === lf) continue; const drop = riding.filter((q) => q.d === f).length, wait = riding.length < CAP ? waiting[f].reduce((s, q) => s + (1.3 - q.p), 0) : 0, v = (drop * 1.5 + wait) / (1 + Math.abs(f - lf) * 0.3); if (!best || v > best.v) best = { f, v }; } if (best && best.v > 0) bot = best.f; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Lift Operator</h2><p>Real lifts use clever rules to decide where to go next, like carrying on in the same direction until no one needs to go further. Engineers call this the elevator algorithm, and the same idea is used to move the read head of a hard disk.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap a floor</td><td>Send the lift</td></tr><tr><td>↑ ↓ / 0–6</td><td>Choose floor</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Red patience bars come first.</li><li>Don't leave the lift full for long.</li><li>Stop at floors on the way.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Lift Operator</h3><p>Keep moving: an idle lift wastes time.</p><p>Group passengers going to nearby floors.</p><p>People arrive faster as the day goes on.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TrafficJam/trafficjam">Traffic Jam</a><a href="/TrainSwitch/trainswitch">Train Switch</a><a href="/JuiceBar/juicebar">Juice Bar</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

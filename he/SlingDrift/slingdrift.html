@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="המכונית שלכם דוהרת בכביש מפותל בלי בלמים. החזיקו כדי להיתפס בעמוד בכל פנייה ולהסתובב סביבו, ואז שחררו בדיוק ברגע הנכון כדי לדהור בישורת הבאה!">
+    <title>סחרור בפנייה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SlingDrift/slingdrift"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SlingDrift/slingdrift"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SlingDrift/slingdrift"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SlingDrift/slingdrift">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">סחרור בפנייה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>סחרור בפנייה</h2>
+                <p id="startText">המכונית נוסעת לבד וכל הזמן מאיצה. כשמגיעים לפנייה, החזיקו את המסך או לחצו רווח: חבל נתפס בעמוד האדום והמכונית מסתובבת סביבו. שחררו כשהמכונית מכוונת לאורך הישורת הבאה. שחרור מוקדם או מאוחר מדי ותרדו מהכביש. כל פנייה שעוברים שווה נקודה.</p>
+                <button class="btn" id="startBtn">🚗 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">היתפסו רגע לפני הפנייה, כך שתסתובבו באמצע הכביש.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sling Drift: your car races along a twisty road with no brakes. Hold to hook onto the post at each corner and swing round it, then let go at just the right moment!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "slingdriftBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const RW = 84; let state = "ready", t = 0, pts = [], car = null, hook = null, cam = { x: 0, y: 0 }, score = 0, msg = null, holding = false, bot = null, best = 0, skid = [];
+        function build() { pts = [[W / 2, 0]]; let x = W / 2, y = 0, dir = 0; for (let i = 0; i < 400; i++) { if (i % 2 === 0) { y -= 220 + Math.random() * 220; } else { const s = Math.random() < 0.5 ? -1 : 1; x += s * (180 + Math.random() * 200); } pts.push([x, y]); } }
+        const seg = (i) => { const [a, b] = [pts[i], pts[i + 1]], dx = Math.sign(b[0] - a[0]), dy = Math.sign(b[1] - a[1]); return { a, b, dx, dy }; };
+        function post(i) { const s1 = seg(i - 1), s2 = seg(i), [vx, vy] = pts[i]; return [vx + (s2.dx - s1.dx) * RW * 0.5, vy + (s2.dy - s1.dy) * RW * 0.5]; }
+        function onRoad(x, y, i) { for (let k = Math.max(0, i - 1); k <= i + 1; k++) { const s = seg(k), x0 = Math.min(s.a[0], s.b[0]) - RW / 2, x1 = Math.max(s.a[0], s.b[0]) + RW / 2, y0 = Math.min(s.a[1], s.b[1]) - RW / 2, y1 = Math.max(s.a[1], s.b[1]) + RW / 2; if (x > x0 && x < x1 && y > y0 && y < y1) return true; } return false; }
+        function start() { build(); car = { x: W / 2, y: -10, a: -Math.PI / 2, v: 260, i: 0 }; hook = null; score = 0; skid = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Hold at the corners!", "החזיקו בפניות!"), a: 1.6 }; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; const h = bot !== null ? bot : holding || Kit.keys.has("f"); car.v = Math.min(520, 260 + score * 6);
+            if (h && !hook) { const k = car.i + 1, p = post(k); if (Math.hypot(p[0] - car.x, p[1] - car.y) < 200) { hook = { x: p[0], y: p[1], r: Math.hypot(p[0] - car.x, p[1] - car.y), k }; const ang = Math.atan2(car.y - hook.y, car.x - hook.x), cr = Math.cos(car.a) * -Math.sin(ang) + Math.sin(car.a) * Math.cos(ang); hook.s = cr >= 0 ? 1 : -1; hook.ang = ang; } }
+            if (!h && hook) { hook = null; const sn = Math.round(car.a / (Math.PI / 2)) * (Math.PI / 2); if (Math.abs(car.a - sn) < 0.22) car.a = sn; }
+            if (hook) { hook.ang += (hook.s * car.v * dt) / hook.r; car.x = hook.x + Math.cos(hook.ang) * hook.r; car.y = hook.y + Math.sin(hook.ang) * hook.r; car.a = hook.ang + hook.s * Math.PI / 2; if (Math.random() < 0.5) skid.push({ x: car.x, y: car.y, a: 1.5 }); } else { car.x += Math.cos(car.a) * car.v * dt; car.y += Math.sin(car.a) * car.v * dt; }
+            const s = seg(car.i + 1), cx = car.x - s.a[0], cy = car.y - s.a[1]; if (!hook && (cx * s.dx + cy * s.dy) > RW * 0.3 && Math.abs(cx * s.dy - cy * s.dx) < RW * 0.6) { car.i++; score++; Kit.stat("score", score); beep(500 + (score % 8) * 60, 0.05, "triangle", 0.03); }
+            skid.forEach((q) => (q.a -= dt)); skid = skid.filter((q) => q.a > 0); if (!onRoad(car.x, car.y, car.i)) { state = "over"; beep(110, 0.5, "sawtooth", 0.06); over(`${TT("Corners", "פניות")}: ${score}<br>${TT("Score", "ניקוד")}: ${score}`, score); }
+            cam.x += (car.x - W / 2 - cam.x) * Math.min(1, dt * 5); cam.y += (car.y - H * 0.62 - cam.y) * Math.min(1, dt * 5); }
+        function draw() { ctx.fillStyle = "#386641"; ctx.fillRect(0, 0, W, H); if (!car) return; ctx.save(); ctx.translate(-cam.x, -cam.y); ctx.fillStyle = "#6a994e"; for (let k = 0; k < 40; k++) { const tx = Math.floor(cam.x / 120) * 120 + (k % 8) * 120 - 120, ty = Math.floor(cam.y / 120) * 120 + Math.floor(k / 8) * 120 - 120; if ((tx * 7 + ty * 3) % 5 === 0) Kit.text(ctx, "🌳", tx + 40, ty + 40, 26); }
+            ctx.strokeStyle = "#495057"; ctx.lineWidth = RW; ctx.lineJoin = "miter"; ctx.lineCap = "square"; ctx.beginPath(); const i0 = Math.max(0, car.i - 2); for (let k = i0; k < car.i + 6 && k < pts.length; k++) ctx[k === i0 ? "moveTo" : "lineTo"](pts[k][0], pts[k][1]); ctx.stroke(); ctx.strokeStyle = "#f8f9fa"; ctx.lineWidth = 3; ctx.setLineDash([18, 18]); ctx.stroke(); ctx.setLineDash([]);
+            for (const q of skid) { ctx.fillStyle = `rgba(20,20,20,${q.a * 0.3})`; ctx.fillRect(q.x - 2, q.y - 2, 4, 4); }
+            for (let k = car.i + 1; k < car.i + 5 && k < pts.length - 1; k++) { const [px, py] = post(k); ctx.fillStyle = "#adb5bd"; ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.fill(); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(px, py, 5, 0, 7); ctx.fill(); }
+            if (hook) { ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(hook.x, hook.y); ctx.lineTo(car.x, car.y); ctx.stroke(); }
+            ctx.save(); ctx.translate(car.x, car.y); ctx.rotate(car.a); ctx.fillStyle = "#ffbe0b"; Kit.rr(ctx, -16, -10, 32, 20, 6); ctx.fill(); ctx.fillStyle = "#1d3557"; ctx.fillRect(2, -8, 8, 16); ctx.fillStyle = "#222"; ctx.fillRect(-14, -12, 8, 3); ctx.fillRect(-14, 9, 8, 3); ctx.fillRect(7, -12, 8, 3); ctx.fillRect(7, 9, 8, 3); ctx.restore(); ctx.restore();
+            Kit.text(ctx, String(score), W / 2, 40, 36, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 84, 20, "#ffd166", "center", undefined, 900); if (state === "play" && score < 3) Kit.text(ctx, TT("Hold (or Space) to swing round the post · let go to straighten up", "החזיקו (או רווח) כדי להסתובב סביב העמוד · שחררו כדי להתיישר"), W / 2, H - 20, 12, "#fff"); }
+        Kit.onKeys({ Space: "f" }); cv.addEventListener("pointerdown", () => (holding = true)); addEventListener("pointerup", () => (holding = false)); addEventListener("pointercancel", () => (holding = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.025)); draw(); }).start();
+        if (window.__test) window.__test.sd = { get s() { return { state, score, x: Math.round(car && car.x), y: Math.round(car && car.y), i: car && car.i, hook: !!hook }; }, ai() { if (state !== "play") { bot = null; return; } const k = car.i + 1, s1 = seg(k - 1), s2 = seg(k), [vx, vy] = pts[k]; if (hook) { const hd = [Math.cos(car.a), Math.sin(car.a)]; bot = !(hd[0] * s2.dx + hd[1] * s2.dy > 0.995); return; } const along = (car.x - vx) * s1.dx + (car.y - vy) * s1.dy; bot = along > -RW * 0.5 && along < 0; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על סחרור בפנייה</h2><p>כשהמכונית מסתובבת סביב העמוד, החבל מושך אותה כל הזמן לכיוון המרכז. המשיכה הזאת נקראת כוח צנטריפטלי. כשמשחררים, המכונית ממשיכה בקו ישר, בכיוון שבו נסעה באותו רגע.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה / רווח</td><td>היתפסות וסיבוב</td></tr><tr><td>שחרור</td><td>נסיעה ישרה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>היתפסו כשהעמוד בגובה המכונית.</li><li>שחררו אחרי רבע סיבוב.</li><li>המכונית מאיצה: היתפסו קצת מוקדם יותר בהמשך.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Sling Drift</h3><p>Find the rhythm of hold and release.</p><p>Watch the car's nose, not the post.</p><p>Short taps won't work: hold for the whole turn.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/RallyDrift/rallydrift">החלקת ראלי</a><a href="/he/RopeSwing/ropeswing">נדנדת החבל</a><a href="/he/SlopeGlide/slopeglide">גלישה במדרון</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

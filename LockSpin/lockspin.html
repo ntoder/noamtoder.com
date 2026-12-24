@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Lock Spin: a free one-tap timing game. Tap as the spinning needle crosses each dot to crack the lock.">
+    <title>Lock Spin · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/LockSpin/lockspin"><link rel="alternate" hreflang="en" href="https://noamtoder.com/LockSpin/lockspin"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/LockSpin/lockspin"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/LockSpin/lockspin"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Lock <span>Spin</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Lock Spin</h2>
+                <p id="startText">A needle spins round the lock and a dot appears on the ring. Tap the screen or press Space when the needle is right over the dot. The needle then changes direction and a new dot appears. The number in the middle shows how many dots are left. Tap too early, or let the needle sweep past a dot, and you lose a heart and restart that lock. Each lock is faster and has more dots.</p>
+                <button class="btn" id="startBtn">🔒 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Watch the needle, not the dot, and tap as they meet.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Lock Spin: the needle spins round the lock. Tap exactly when it crosses the dot, then it reverses! Hit every dot to open the lock.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "lockspinBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const CX = W / 2, CY = H / 2 + 10, R = 120, TAU = Math.PI * 2; let state = "ready", t = 0, a = -Math.PI / 2, dir = 1, dot = 0, left = 0, level = 1, lives = 3, score = 0, msg = null, passed = false, flash = 0, open = 0, last = 0;
+        const sp = () => 2.2 + level * 0.18, near = () => Math.abs(Math.atan2(Math.sin(a - dot), Math.cos(a - dot)));
+        function place() { dot = a + dir * (0.9 + Math.random() * 3.6); passed = false; }
+        function newLevel() { left = 3 + level * 2; a = -Math.PI / 2; dir = 1; place(); open = 0; msg = { s: TT(`Lock ${level}`, `מנעול ${level}`), a: 1.2 }; }
+        function start() { level = 1; lives = 3; score = 0; newLevel(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function tap() { if (state !== "play" || open > 0) return; if (near() < 0.16) { left--; score += 10 * level; Kit.stat("score", score); beep(700 + (10 - left) * 40, 0.05, "triangle", 0.04); flash = 0.15; if (left <= 0) { open = 1; score += 100 * level; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); return; } dir *= -1; place(); } else miss(TT("Too early!", "מוקדם מדי!")); }
+        function miss(why) { lives--; beep(150, 0.3, "sawtooth", 0.05); msg = { s: why, a: 1 }; if (lives <= 0) { state = "over"; over(`${TT("Locks opened", "מנעולים שנפתחו")}: ${level - 1}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newLevel(); }
+        function update(dt) { if (msg) msg.a -= dt; flash = Math.max(0, flash - dt); if (state !== "play") return; if (open > 0) { open -= dt * 0.8; if (open <= 0) { level++; newLevel(); } return; } const pd = Math.atan2(Math.sin(a - dot), Math.cos(a - dot)); a += dir * sp() * dt; const nd = Math.atan2(Math.sin(a - dot), Math.cos(a - dot)); if (Math.sign(pd) !== Math.sign(nd) && Math.abs(pd) < 1) passed = true; if (passed && near() > 0.2) miss(TT("Missed it!", "פספסתם!")); }
+        function draw() { ctx.fillStyle = flash ? "#2a9d8f" : "#264653"; ctx.fillRect(0, 0, W, H); const lift = open > 0 ? (1 - open) * 40 : 0; ctx.strokeStyle = "#e9c46a"; ctx.lineWidth = 26; ctx.beginPath(); ctx.arc(CX, CY - R - 10 - lift, 70, Math.PI, 0); ctx.stroke(); ctx.fillStyle = "#e9c46a"; Kit.rr(ctx, CX - 160, CY - R - 10, 320, 300, 40); ctx.fill();
+            ctx.strokeStyle = "#1d3557"; ctx.lineWidth = 34; ctx.beginPath(); ctx.arc(CX, CY + 20, R, 0, 7); ctx.stroke(); if (state === "play" && open <= 0) { ctx.fillStyle = "#f4a261"; ctx.beginPath(); ctx.arc(CX + Math.cos(dot) * R, CY + 20 + Math.sin(dot) * R, 13, 0, 7); ctx.fill(); }
+            ctx.strokeStyle = "#e63946"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(CX + Math.cos(a) * (R - 16), CY + 20 + Math.sin(a) * (R - 16)); ctx.lineTo(CX + Math.cos(a) * (R + 16), CY + 20 + Math.sin(a) * (R + 16)); ctx.stroke();
+            Kit.text(ctx, open > 0 ? "🔓" : String(left), CX, CY + 20, 58, "#1d3557", "center", undefined, 900); Kit.text(ctx, `${TT("Lock", "מנעול")} ${level}`, 16, 26, 16, "#fff", "left", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 16, 26, 15, "#fff", "right"); Kit.text(ctx, String(score), W / 2, 26, 20, "#fff", "center", undefined, 900);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 70, 22, "#fff", "center", undefined, 900); if (state === "play" && level === 1) Kit.text(ctx, TT("Tap (or Space) when the needle is on the dot", "הקישו (או רווח) כשהמחט על הנקודה"), W / 2, H - 24, 13, "#fff"); }
+        Kit.onKeys({ Space: "f", Enter: "f" }, () => tap()); cv.addEventListener("pointerdown", tap);
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.ls = { get s() { return { state, level, score, lives }; }, ai() { if (state === "play" && open <= 0 && near() < 0.06) tap(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Lock Spin</h2><p>Timing games like this rely on your brain predicting where a moving object will be. You actually start your tap a fraction of a second before the needle arrives, because it takes time for the signal to travel from your brain to your finger.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Hit the dot</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Don't rush: the needle always comes to the dot.</li><li>Get ready for the direction change.</li><li>Close dots come up very fast!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Lock Spin</h3><p>Find a rhythm.</p><p>Breathe out as you tap: it keeps you calm.</p><p>Later locks are fast, so focus.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/QuickDraw/quickdraw">Quick Draw</a><a href="/ReactionTest/reaction">Reaction Test</a><a href="/KnifeThrow/knifethrow">Knife Throw</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

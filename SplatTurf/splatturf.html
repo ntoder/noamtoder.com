@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Splat Turf: a free floor-painting battle for one or two players. Paint the most floor in 60 seconds and splat your rival with ink.">
+    <title>Splat Turf · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/SplatTurf/splatturf"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SplatTurf/splatturf"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SplatTurf/splatturf"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SplatTurf/splatturf"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Splat <span>Turf</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Splat Turf</h2>
+                <p id="startText">Choose to play the computer or a friend. Move with the arrow keys or WASD, or drag your finger, and you paint the floor as you go. Press Space or tap to fire an ink blob: it flies forwards and splats a big circle of your colour where it lands. Hit your rival with a blob and they're stunned for a moment. You move faster on your own colour, and you can paint over your rival's floor. The bar at the top shows who's ahead. After 60 seconds, the player with the most floor wins.</p>
+                <button class="btn" id="startBtn">🎨 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Match over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Ink blobs paint much faster than walking: fire them all the time.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Splat Turf: race round the arena painting the floor in your colour and splatting ink blobs. Whoever covers the most floor in 60 seconds wins! Play the computer or a friend.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "splatturfBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const GW = 24, GH = 26, CS = 18, OX = (W - GW * CS) / 2, OY = 58, COL = ["#3a86ff", "#ff006e"], LITE = ["#8ecae6", "#ffafcc"]; let state = "ready", t = 0, g = [], pl = [], blobs = [], time = 60, msg = null, touch = new Map(), bot = null, blocks = [], aiT = [0, 0], aiTg = [null, null];
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; g = Array.from({ length: GH }, () => Array(GW).fill(-1)); blocks = []; for (let k = 0; k < 6; k++) { const c = 3 + ((Math.random() * (GW - 8)) | 0), r = 4 + ((Math.random() * (GH - 9)) | 0); for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) blocks.push([c + a, r + b]); } blocks.forEach(([c, r]) => (g[r][c] = -2));
+            pl = [0, 1].map((i) => ({ x: OX + (i ? GW - 2 : 2) * CS, y: OY + (i ? 2 : GH - 2) * CS, dx: 0, dy: i ? 1 : -1, stun: 0, cd: 0, i })); blobs = []; time = 60; state = "play"; Kit.stat("score", 0); msg = { s: TT("Paint!", "צבעו!"), a: 1 }; }
+        const cellAt = (x, y) => [Math.floor((x - OX) / CS), Math.floor((y - OY) / CS)], solid = (x, y) => { const [c, r] = cellAt(x, y); return c < 0 || r < 0 || c >= GW || r >= GH || g[r][c] === -2; };
+        function paint(x, y, rad, i) { const [c0, r0] = cellAt(x, y); for (let r = r0 - Math.ceil(rad); r <= r0 + Math.ceil(rad); r++) for (let c = c0 - Math.ceil(rad); c <= c0 + Math.ceil(rad); c++) if (c >= 0 && r >= 0 && c < GW && r < GH && g[r][c] !== -2 && (c - c0) ** 2 + (r - r0) ** 2 <= rad * rad) g[r][c] = i; }
+        const count = (i) => g.reduce((s, row) => s + row.filter((v) => v === i).length, 0), total = () => GW * GH - blocks.length;
+        function ctrl(p) { if (mode === 1 && p.i === 1) return ai(p); if (p.i === 0 && bot) return bot; const K = (a) => Kit.keys.has(a); let ax = 0, ay = 0, f = false; if (p.i === 0 || mode === 1) { ax += (K("r1") ? 1 : 0) - (K("l1") ? 1 : 0); ay += (K("d1") ? 1 : 0) - (K("u1") ? 1 : 0); f = f || K("f1"); } if (p.i === 1 || mode === 1) { ax += (K("r2") ? 1 : 0) - (K("l2") ? 1 : 0); ay += (K("d2") ? 1 : 0) - (K("u2") ? 1 : 0); f = f || K("f2"); }
+            for (const [, q] of touch) { const side = mode === 1 ? 0 : q.sx < W / 2 ? 0 : 1; if (side !== p.i) continue; if (q.tap) { f = true; q.tap = false; } const dx = q.x - q.sx, dy = q.y - q.sy, d = Math.hypot(dx, dy); if (d > 6) { ax = dx / Math.max(d, 40); ay = dy / Math.max(d, 40); } } const m = Math.hypot(ax, ay); return [m > 1 ? ax / m : ax, m > 1 ? ay / m : ay, f]; }
+        function ai(p) { const k = p.i; aiT[k] -= 1 / 60; const [c0, r0] = cellAt(p.x, p.y); if (!aiTg[k] || aiT[k] <= 0 || Math.hypot(aiTg[k][0] - p.x, aiTg[k][1] - p.y) < 10) { let best = null; for (let s = 0; s < 40; s++) { const c = (Math.random() * GW) | 0, r = (Math.random() * GH) | 0; if (g[r][c] === k || g[r][c] === -2) continue; const d = Math.hypot(c - c0, r - r0), v = (g[r][c] === 1 - k ? 1.5 : 1) / (1 + d * 0.15); if (!best || v > best.v) best = { v, c, r }; } aiTg[k] = best ? [OX + best.c * CS + CS / 2, OY + best.r * CS + CS / 2] : [W / 2, H / 2]; aiT[k] = 2.5; }
+            const [tx, ty] = aiTg[k], dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1, foe = pl[1 - k], fd = Math.hypot(foe.x - p.x, foe.y - p.y); return [dx / d, dy / d, fd < 130 || Math.random() < 0.02]; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; time -= dt; if (time <= 0) { time = 0; state = "over"; const a = count(0), b = count(1), T = total(), pa = Math.round((a / T) * 100), pb = Math.round((b / T) * 100), sc = mode === 1 ? pa * 10 + (a > b ? 300 : 0) : 0; Kit.stat("score", sc); over(`${a > b ? (mode === 1 ? TT("You win!", "ניצחתם!") : TT("Blue wins!", "הכחול ניצח!")) : a < b ? (mode === 1 ? TT("The computer wins.", "המחשב ניצח.") : TT("Pink wins!", "הוורוד ניצח!")) : TT("It's a draw!", "תיקו!")}<br>🔵 ${pa}% · 🔴 ${pb}%${mode === 1 ? `<br>${TT("Score", "ניקוד")}: ${sc}` : ""}`, sc); return; }
+            for (const p of pl) { p.cd -= dt; if (p.stun > 0) { p.stun -= dt; continue; } const [ax, ay, f] = ctrl(p); if (ax || ay) { p.dx = ax; p.dy = ay; } const sp = 150 * (g[cellAt(p.x, p.y)[1]]?.[cellAt(p.x, p.y)[0]] === p.i ? 1.25 : 1); const nx = p.x + ax * sp * dt, ny = p.y + ay * sp * dt; if (!solid(nx, p.y) && !solid(nx + Math.sign(ax) * 7, p.y)) p.x = nx; if (!solid(p.x, ny) && !solid(p.x, ny + Math.sign(ay) * 7)) p.y = ny; paint(p.x, p.y, 1.3, p.i);
+                if (f && p.cd <= 0) { const m = Math.hypot(p.dx, p.dy) || 1; blobs.push({ x: p.x, y: p.y, vx: (p.dx / m) * 300, vy: (p.dy / m) * 300, life: 0.45, i: p.i }); p.cd = 0.5; beep(300 + p.i * 120, 0.05, "triangle", 0.03); } }
+            for (const b of blobs) { b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; const foe = pl[1 - b.i]; if (Math.hypot(foe.x - b.x, foe.y - b.y) < 14) { foe.stun = 1.2; b.life = 0; beep(150, 0.2, "square", 0.04); } if (b.life <= 0 || solid(b.x, b.y)) { paint(b.x, b.y, 2.6, b.i); b.dead = true; } } blobs = blobs.filter((b) => !b.dead); if (mode === 1) Kit.stat("score", Math.round((count(0) / total()) * 1000)); }
+        function draw() { ctx.fillStyle = "#1b1b2f"; ctx.fillRect(0, 0, W, H); if (state === "mode") return drawModes(TT("Splat Turf", "קרב צבע")); if (!g.length) return; for (let r = 0; r < GH; r++) for (let c = 0; c < GW; c++) { const v = g[r][c]; ctx.fillStyle = v === -2 ? "#40405c" : v === -1 ? ((r + c) % 2 ? "#e9ecef" : "#dee2e6") : (r + c) % 2 ? COL[v] : LITE[v] ; if (v >= 0) ctx.fillStyle = COL[v]; ctx.fillRect(OX + c * CS, OY + r * CS, CS + 0.5, CS + 0.5); }
+            for (const b of blobs) { ctx.fillStyle = COL[b.i]; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, 7); ctx.fill(); ctx.stroke(); }
+            for (const p of pl) { ctx.save(); ctx.translate(p.x, p.y); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill(); ctx.fillStyle = COL[p.i]; ctx.beginPath(); ctx.arc(0, 0, 8, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; const m = Math.hypot(p.dx, p.dy) || 1; ctx.beginPath(); ctx.arc((p.dx / m) * 4 - 2, (p.dy / m) * 4 - 1, 2, 0, 7); ctx.arc((p.dx / m) * 4 + 2, (p.dy / m) * 4 - 1, 2, 0, 7); ctx.fill(); if (p.stun > 0) Kit.text(ctx, "💫", 0, -18, 14); ctx.restore(); }
+            const a = count(0), b = count(1), T = total(); ctx.fillStyle = "#333"; ctx.fillRect(OX, 20, GW * CS, 14); ctx.fillStyle = COL[0]; ctx.fillRect(OX, 20, (GW * CS * a) / T, 14); ctx.fillStyle = COL[1]; ctx.fillRect(OX + GW * CS - (GW * CS * b) / T, 20, (GW * CS * b) / T, 14); Kit.text(ctx, `⏱ ${Math.ceil(time)}`, W / 2, 46, 13, "#fff", "center", undefined, 900);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 30, "#fff", "center", undefined, 900); if (time > 55) Kit.text(ctx, mode === 1 ? TT("Arrows/WASD or drag to move · Space or tap to splat", "חצים/WASD או גרירה לתנועה · רווח או הקשה להתזה") : TT("Blue: WASD + Space · Pink: arrows + Enter", "כחול: WASD + רווח · ורוד: חצים + Enter"), W / 2, H - 10, 11, "#fff"); }
+        Kit.onKeys({ KeyW: "u1", KeyA: "l1", KeyS: "d1", KeyD: "r1", Space: "f1", ArrowUp: "u2", ArrowLeft: "l2", ArrowDown: "d2", ArrowRight: "r2", Enter: "f2" });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); touch.set(e.pointerId, { sx: p.x, sy: p.y, x: p.x, y: p.y, t0: t }); }); cv.addEventListener("pointermove", (e) => { const q = touch.get(e.pointerId); if (q) Object.assign(q, Kit.point(cv, e)); });
+        const up = (e) => { const q = touch.get(e.pointerId); if (q && t - q.t0 < 0.22 && Math.hypot(q.x - q.sx, q.y - q.sy) < 12) { q.tap = true; q.x = q.sx; q.y = q.sy; setTimeout(() => touch.delete(e.pointerId), 60); } else touch.delete(e.pointerId); }; addEventListener("pointerup", up); addEventListener("pointercancel", up);
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.sp = { get s() { return { state, time: Math.ceil(time) }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || !pl.length) return; bot = null; bot = ai(pl[0]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Splat Turf</h2><p>Territory games are all about area: a long thin trail covers less floor than you'd think, while a few big splats cover a lot. Painting over your rival's floor counts twice, because you gain what they lose.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Arrows / WASD</td><td>Move and paint</td></tr><tr><td>Space / tap</td><td>Ink blob</td></tr><tr><td>Drag</td><td>Move (touch)</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Paint over your rival's colour.</li><li>Stun your rival just before they reach a big empty area.</li><li>Don't waste time on floor that's already yours.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Splat Turf</h3><p>Keep an eye on the bar at the top.</p><p>Corners are easy to forget: paint them!</p><p>In the last seconds, fire as many blobs as you can.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PaintTerritory/paintland">Paint Territory</a><a href="/LightBikes/lightbikes">Light Bikes</a><a href="/PixelPaint/pixelpaint">Pixel Paint</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

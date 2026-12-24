@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Crowd Run: a free crowd-growing runner game. Choose the gates that add and multiply your crowd, avoid the red gangs and beat the tower at the end.">
+    <title>Crowd Run · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/CrowdRun/crowdrun"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CrowdRun/crowdrun"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CrowdRun/crowdrun"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CrowdRun/crowdrun"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Crowd <span>Run</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Crowd Run</h2>
+                <p id="startText">Your crowd runs up the road by itself. Drag your finger or use ← → to move left and right. Every pair of gates shows a sum: + and × make your crowd bigger, − and ÷ make it smaller, so pick the better side. Red gangs knock out the same number of your runners as they have, so steer round them. At the end of the road stands a tower with a number on it: if your crowd is bigger, you knock it down and move on to a longer road with a stronger tower.</p>
+                <button class="btn" id="startBtn">🏃 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">×2 is better than +10 once your crowd is bigger than 10.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Crowd Run: lead your crowd through the gates. Pick the gates that multiply your crowd, dodge the red gangs, and be big enough to topple the tower at the end!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "crowdrunBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LEN = 3600, PY = H - 130; let state = "ready", t = 0, d = 0, px = W / 2, tx = null, n = 1, objs = [], level = 1, score = 0, phase = "run", wait = 0, msg = null, fx = [], bossN = 0, bot = null;
+        const ap = (g, v) => Math.max(0, Math.floor(g.op === "+" ? v + g.v : g.op === "-" ? v - g.v : g.op === "×" ? v * g.v : v / g.v)), lab = (g) => `${g.op}${g.v}`;
+        function gate(good) { const r = Math.random(); if (good) return r < 0.55 ? { op: "+", v: 5 + ((Math.random() * (10 + level * 5)) | 0) } : { op: "×", v: 2 + (Math.random() < 0.25 ? 1 : 0) }; return r < 0.6 ? { op: "-", v: 5 + ((Math.random() * (8 + level * 4)) | 0) } : { op: "÷", v: 2 }; }
+        function build() { objs = []; let at = 500; while (at < LEN - 300) { if (Math.random() < 0.7) { const g1 = gate(true), g2 = gate(Math.random() < 0.35); objs.push({ t: "gate", d: at, L: Math.random() < 0.5 ? g1 : g2, R: null }); const o = objs[objs.length - 1]; o.R = o.L === g1 ? g2 : g1; } else objs.push({ t: "gang", d: at, x: 80 + Math.random() * (W - 160), n: 5 + ((Math.random() * (8 + level * 10)) | 0) }); at += 300 + Math.random() * 120; } bossN = Math.round(30 * Math.pow(1.8, level - 1) + Math.random() * 10 * level); objs.push({ t: "boss", d: LEN }); }
+        function start() { level = 1; score = 0; newLevel(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function newLevel() { d = 0; n = 1; px = W / 2; tx = null; fx = []; build(); phase = "run"; msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.4 }; }
+        function update(dt) { if (msg) msg.a -= dt; fx.forEach((f) => (f.a -= dt)); fx = fx.filter((f) => f.a > 0); if (state !== "play") return;
+            if (phase === "run") { const mv = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); if (bot !== null) tx = bot; if (mv) { tx = null; px += mv * 320 * dt; } else if (tx !== null) px += Math.max(-420 * dt, Math.min(420 * dt, tx - px)); const rad = Math.min(90, 10 + Math.sqrt(n) * 4); px = Math.max(rad, Math.min(W - rad, px)); const od = d; d += (250 + level * 15) * dt;
+                for (const o of objs) { if (o.done || o.d > d || o.d < od - 1) continue; if (o.t === "gate") { o.done = true; const g = px < W / 2 ? o.L : o.R, nn = ap(g, n); fx.push({ x: px, y: PY - 40, a: 0.8, s: lab(g), c: nn >= n ? "#2fbf71" : "#e63946" }); beep(nn >= n ? 700 : 200, 0.08, nn >= n ? "triangle" : "sawtooth", 0.04); n = nn; }
+                    else if (o.t === "gang" && Math.abs(o.x - px) < rad + 30) { o.done = true; const k = Math.min(n, o.n); n -= k; fx.push({ x: o.x, y: PY - 40, a: 0.8, s: `-${k}`, c: "#e63946" }); beep(150, 0.15, "square", 0.04); } else if (o.t === "gang" && o.d < od) o.done = true;
+                    else if (o.t === "boss") { o.done = true; phase = "boss"; wait = 1.6; } }
+                if (n <= 0) { state = "over"; over(`${TT("Your crowd ran out!", "הקהל שלכם נגמר!")}<br>${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); } }
+            else if (phase === "boss") { wait -= dt; if (wait <= 0) { if (n > bossN) { score += n * 10 + level * 100; Kit.stat("score", score); level++; Kit.tune([523, 659, 784, 1046], 0.08, "triangle", 0.05); newLevel(); } else { state = "over"; over(`${TT("The tower was too strong!", "המגדל היה חזק מדי!")} (${n} / ${bossN})<br>${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); } } } }
+        const sy = (od) => PY - (od - d);
+        function crowd(x, y, k, col) { const m = Math.min(k, 160), rad = Math.min(90, 10 + Math.sqrt(k) * 4); for (let i = 0; i < m; i++) { const a = i * 2.399, r = Math.sqrt(i / Math.max(1, m)) * rad, bob = Math.sin(t * 14 + i) * 1.5; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6 + bob, 5, 0, 7); ctx.fill(); } Kit.text(ctx, String(k), x, y - rad * 0.6 - 22, 18, "#fff", "center", undefined, 900); }
+        function draw() { ctx.fillStyle = "#6a994e"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#d9d9d9"; ctx.fillRect(24, 0, W - 48, H); ctx.fillStyle = "#bfbfbf"; for (let k = -1; k < 12; k++) { const y = ((d * 1) % 80) + k * 80; ctx.fillRect(W / 2 - 3, y, 6, 40); }
+            for (const o of objs) { const y = sy(o.d); if (y < -120 || y > H + 60) continue; if (o.t === "gate" && !o.done) { [[o.L, 24], [o.R, W / 2]].forEach(([g, x0]) => { const good = g.op === "+" || g.op === "×"; ctx.fillStyle = good ? "rgba(46,196,182,.55)" : "rgba(239,35,60,.5)"; ctx.fillRect(x0, y - 30, W / 2 - 24, 40); ctx.fillStyle = "#fff"; ctx.fillRect(x0, y - 34, W / 2 - 24, 4); Kit.text(ctx, lab(g), x0 + (W / 2 - 24) / 2, y - 10, 26, "#fff", "center", undefined, 900); }); }
+                else if (o.t === "gang" && !o.done) crowd(o.x, y, o.n, "#e63946"); else if (o.t === "boss") { ctx.fillStyle = "#6d6875"; ctx.fillRect(W / 2 - 90, y - 160, 180, 160); for (let i = 0; i < 5; i++) ctx.fillRect(W / 2 - 90 + i * 40, y - 180, 20, 22); ctx.fillStyle = "#3d405b"; Kit.rr(ctx, W / 2 - 24, y - 60, 48, 60, 20); ctx.fill(); Kit.text(ctx, String(bossN), W / 2, y - 110, 34, "#fff", "center", undefined, 900); } }
+            crowd(px, PY, n, "#3a86ff"); for (const f of fx) Kit.text(ctx, f.s, f.x, f.y - (0.8 - f.a) * 40, 22, f.c, "center", undefined, 900);
+            ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(40, 14, W - 80, 8); ctx.fillStyle = "#ffd166"; ctx.fillRect(40, 14, (W - 80) * Math.min(1, d / LEN), 8); Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 40, 36, 13, "#1d3557", "left", undefined, 800); Kit.text(ctx, `🏰 ${bossN}`, W - 40, 36, 13, "#1d3557", "right", undefined, 800);
+            if (phase === "boss") Kit.text(ctx, n > bossN ? TT("Charge!", "הסתערות!") : TT("Not enough…", "לא מספיק…"), W / 2, H / 2, 30, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 80, 22, "#1d3557", "center", undefined, 900); if (state === "play" && level === 1 && d < 600) Kit.text(ctx, TT("Drag or ← → to steer through the best gates", "גררו או ← → כדי לעבור בשערים הטובים"), W / 2, H - 20, 13, "#1d3557"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }); const drag = (e) => { tx = Kit.point(cv, e).x; }; cv.addEventListener("pointerdown", drag); cv.addEventListener("pointermove", (e) => (e.buttons || e.pointerType === "touch") && drag(e));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.cw = { get s() { return { state, level, n, score }; }, ai() { if (state !== "play" || phase !== "run") { bot = null; return; } const g = objs.find((o) => !o.done && o.d > d); if (!g) return; if (g.t === "gate") bot = ap(g.L, n) >= ap(g.R, n) ? W / 4 : (W * 3) / 4; else if (g.t === "gang") bot = g.x < W / 2 ? W - 60 : 60; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Crowd Run</h2><p>This game is a quick mental-maths workout: at every gate you're comparing sums like 'my crowd + 15' with 'my crowd × 2' in a split second. The answer changes as your crowd grows, which is what makes it tricky.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Steer</td></tr><tr><td>← →</td><td>Steer</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Multiply early, add when you're small.</li><li>A big crowd is wide: give gangs a lot of room.</li><li>Check the tower's number at the top right.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Crowd Run</h3><p>Work out both gates before you reach them.</p><p>÷2 halves your crowd: avoid it at all costs.</p><p>Later towers need hundreds of runners.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MathBlitz/mathblitz">Math Blitz</a><a href="/SubwayRunner/subwayrunner">Subway Runner</a><a href="/OrderOps/orderops">Order of Operations</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="העיפו כדור פינג-פונג לתוך הכוסות בקצה השני של השולחן. הכניסו ראשונים לכל שש הכוסות של היריב כדי לנצח, ונסו זריקת ניתור! שחקו נגד המחשב או נגד חבר.">
+    <title>זריקה לכוסות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/CupToss/cuptoss"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CupToss/cuptoss"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CupToss/cuptoss"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CupToss/cuptoss">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">זריקה לכוסות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>זריקה לכוסות</h2>
+                <p id="startText">בחרו לשחק נגד המחשב או נגד חבר (בתורות על מסך אחד). בתור שלכם גררו את הכדור למעלה ושחררו: גרירה הצידה מכוונת ימינה או שמאלה, וגרירה ארוכה יותר זורקת רחוק יותר. אפשר גם לכוון עם ← →, לקבוע עוצמה עם ↑ ↓ ולזרוק עם רווח. הנחיתו את הכדור בכוס כדי להוריד אותה. אם הוא פוגע קודם בשולחן, הוא מנתר פעם אחת ועדיין יכול להיכנס. כל שחקן זורק כדור אחד בכל תור. הראשון שמכניס לכל שש הכוסות של השחקן השני מנצח.</p>
+                <button class="btn" id="startBtn">🏓 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">כוונו קודם לכוס הקדמית: היא הכי קרובה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cup Toss: flick a ping-pong ball into the cups at the other end of the table. Sink all your rival's cups first! Play the computer or a friend.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cuptossBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const TY0 = H - 80, TL = 360; let state = "ready", t = 0, cups = [[], []], turn = 0, ball = null, phase = "aim", wait = 0, msg = null, aimX = 0, aimP = 0.6, drag = null, shots = [0, 0], made = [0, 0], splash = [];
+        const P = (x, z) => { const s = 1 - 0.38 * z; return [W / 2 + x * 200 * s, TY0 - z * TL, s]; };
+        function rack() { const c = []; [[0.76, [0]], [0.84, [-0.12, 0.12]], [0.92, [-0.24, 0, 0.24]]].forEach(([z, xs]) => xs.forEach((x) => c.push({ x, z }))); return c; }
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; cups = [rack(), rack()]; turn = 0; shots = [0, 0]; made = [0, 0]; ball = null; state = "play"; Kit.stat("score", 0); newTurn(true); }
+        function newTurn(first) { if (!first) turn = 1 - turn; phase = "aim"; aimX = 0; aimP = 0.6; msg = { s: mode === 1 ? (turn === 0 ? TT("Your throw", "התור שלכם") : TT("Computer's throw", "המחשב זורק")) : turn === 0 ? TT("Blue's throw", "הכחול זורק") : TT("Pink's throw", "הוורוד זורק"), a: 1.2 }; wait = 1; }
+        function toss(x, p) { if (phase !== "aim") return; const lz = 0.28 + Math.max(0, Math.min(1, p)) * 0.72 + (Math.random() - 0.5) * 0.02, lx = Math.max(-1.2, Math.min(1.2, x)) + (Math.random() - 0.5) * 0.03; ball = { t: 0, T: 0.75 + lz * 0.35, lx, lz, bounced: false, x0: 0, z0: 0 }; shots[turn]++; phase = "fly"; beep(600, 0.05, "triangle", 0.03); }
+        function land(b) { const tg = cups[1 - turn], hit = tg.findIndex((c) => Math.abs(c.x - b.lx) < 0.09 && Math.abs(c.z - b.lz) < 0.035); if (hit >= 0) { const c = tg.splice(hit, 1)[0]; made[turn]++; splash.push({ x: c.x, z: c.z, a: 0.8 }); Kit.tune([784, 988], 0.06, "triangle", 0.05); msg = { s: b.bounced ? TT("Bounce shot!", "זריקת ניתור!") : TT("Splash!", "שפלאש!"), a: 1 }; return true; }
+            if (!b.bounced && b.lz < 1 && Math.abs(b.lx) < 1) { b.bounced = true; b.x0 = b.lx; b.z0 = b.lz; b.t = 0; b.T = 0.35; b.lz = b.z0 + 0.12; b.lx = b.x0 * 1.05; beep(900, 0.03, "square", 0.02); return null; } return false; }
+        function update(dt) { if (msg) msg.a -= dt; splash.forEach((s) => (s.a -= dt)); splash = splash.filter((s) => s.a > 0); if (state !== "play") return;
+            if (phase === "aim") { const ai = mode === 1 && turn === 1; if (ai) { wait -= dt; if (wait <= 0) { const tg = cups[0], c = tg[(Math.random() * tg.length) | 0], err = Math.max(0.025, 0.07 - made[1] * 0.008); toss(c.x + (Math.random() - 0.5) * err * 2.2, (c.z - 0.28 + (Math.random() - 0.5) * err) / 0.72); } }
+                else { if (Kit.keys.has("l")) aimX = Math.max(-1, aimX - dt * 0.8); if (Kit.keys.has("r")) aimX = Math.min(1, aimX + dt * 0.8); if (Kit.keys.has("u")) aimP = Math.min(1, aimP + dt * 0.5); if (Kit.keys.has("d")) aimP = Math.max(0, aimP - dt * 0.5); } }
+            else if (phase === "fly") { ball.t += dt; if (ball.t >= ball.T) { const r = land(ball); if (r === null) return; phase = "after"; wait = 1; if (!r && !ball.bounced) msg = { s: TT("Miss!", "פספוס!"), a: 0.8 }; else if (!r) msg = { s: TT("Miss!", "פספוס!"), a: 0.8 }; } }
+            else if (phase === "after") { wait -= dt; if (wait <= 0) { ball = null; if (!cups[1 - turn].length) { state = "over"; const w = turn, sc = mode === 1 && w === 0 ? 500 + cups[0].length * 100 : 0; Kit.stat("score", sc); over(mode === 1 ? `${w === 0 ? TT("You win!", "ניצחתם!") : TT("The computer wins.", "המחשב ניצח.")}<br>${TT("Throws", "זריקות")}: ${shots[0]} · ${TT("in", "נכנסו")}: ${made[0]}<br>${TT("Score", "ניקוד")}: ${sc}` : w === 0 ? TT("Blue wins!", "הכחול ניצח!") : TT("Pink wins!", "הוורוד ניצח!"), sc); return; } newTurn(); } } }
+        function cup(x, z, col) { const [sx, sy, s] = P(x, z), r = 24 * s; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(sx - r, sy - r * 1.7); ctx.lineTo(sx + r, sy - r * 1.7); ctx.lineTo(sx + r * 0.75, sy); ctx.lineTo(sx - r * 0.75, sy); ctx.fill(); ctx.fillStyle = "#f1faee"; ctx.beginPath(); ctx.ellipse(sx, sy - r * 1.7, r, r * 0.38, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#a8dadc"; ctx.beginPath(); ctx.ellipse(sx, sy - r * 1.7, r * 0.82, r * 0.28, 0, 0, 7); ctx.fill(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#22223b"); g.addColorStop(1, "#4a4e69"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); if (state === "mode") return drawModes(TT("Cup Toss", "זריקה לכוסות")); if (!cups[0].length && !cups[1].length) return;
+            const [a1, b1] = P(-1, 0), [a2] = P(1, 0), [c1, d1] = P(-1, 1), [c2] = P(1, 1); ctx.fillStyle = "#2d6a4f"; ctx.beginPath(); ctx.moveTo(a1, b1); ctx.lineTo(a2, b1); ctx.lineTo(c2, d1); ctx.lineTo(c1, d1); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke(); const [m1, m2] = [P(0, 0), P(0, 1)]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m1[0], m1[1]); ctx.lineTo(m2[0], m2[1]); ctx.stroke(); ctx.fillStyle = "#1b4332"; ctx.fillRect(a1, b1, a2 - a1, 14);
+            const tg = cups[1 - turn], col = turn === 0 ? "#ff006e" : "#3a86ff"; tg.slice().sort((p, q) => q.z - p.z).forEach((c) => cup(c.x, c.z, col)); for (const s of splash) { const [sx, sy] = P(s.x, s.z); ctx.fillStyle = `rgba(168,218,220,${s.a})`; for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(sx + Math.cos(k) * 18 * (1 - s.a), sy - 30 - Math.sin(k * 2) * 20 * (1 - s.a), 3, 0, 7); ctx.fill(); } }
+            if (ball) { const f = Math.min(1, ball.t / ball.T), z = ball.bounced ? ball.z0 + (ball.lz - ball.z0) * f : ball.lz * f, x = ball.bounced ? ball.x0 + (ball.lx - ball.x0) * f : ball.lx * f, h = ball.bounced ? Math.sin(f * Math.PI) * 30 : Math.sin(f * Math.PI) * 170 + (1 - f) * 60, [sx, sy, s] = P(x, z); ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(sx, sy, 7 * s, 3 * s, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(sx, sy - h * s, 8 * s + 2, 0, 7); ctx.fill(); }
+            const mine = !(mode === 1 && turn === 1); if (phase === "aim" && mine) { const [ax, ay] = P(aimX, 0.28 + aimP * 0.72); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(W / 2, H - 40); ctx.lineTo(ax, ay); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(W / 2 + (drag ? drag.x - drag.sx : 0), H - 40 + (drag ? Math.max(-120, drag.y - drag.sy) : 0), 11, 0, 7); ctx.fill(); }
+            Kit.text(ctx, `🔵 ${cups[0].length}`, 50, 28, 18, "#3a86ff", "center", undefined, 900); Kit.text(ctx, `🔴 ${cups[1].length}`, W - 50, 28, 18, "#ff006e", "center", undefined, 900); Kit.text(ctx, TT("cups left", "כוסות שנותרו"), W / 2, 28, 12, "#c9ada7"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 66, 22, turn === 0 ? "#8ecae6" : "#ffafcc", "center", undefined, 900);
+            if (phase === "aim" && mine && shots[turn] < 2) Kit.text(ctx, TT("Drag the ball up and let go (or ← → aim, ↑ ↓ power, Space)", "גררו את הכדור למעלה ושחררו (או ← → כיוון, ↑ ↓ עוצמה, רווח)"), W / 2, H - 12, 11, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Space: "f", Enter: "f" }, (a) => { if (a === "f" && state === "play" && phase === "aim" && !(mode === 1 && turn === 1)) toss(aimX, aimP); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || phase !== "aim" || (mode === 1 && turn === 1)) return; const p = Kit.point(cv, e); drag = { sx: p.x, sy: p.y, x: p.x, y: p.y }; });
+        cv.addEventListener("pointermove", (e) => { if (!drag) return; Object.assign(drag, Kit.point(cv, e)); aimX = Math.max(-1, Math.min(1, ((drag.x - drag.sx) / 120) * 1)); aimP = Math.max(0, Math.min(1, (drag.sy - drag.y) / 260)); });
+        addEventListener("pointerup", () => { if (drag && drag.sy - drag.y > 20) toss(aimX, aimP); drag = null; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.ct = { get s() { return { state, cups: cups.map((c) => c.length).join("/"), made: made.join("/") }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || phase !== "aim" || turn !== 0) return; const c = cups[1][(Math.random() * cups[1].length) | 0]; toss(c.x, (c.z - 0.28) / 0.72); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על זריקה לכוסות</h2><p>משחקי זריקה מאמנים תיאום עין-יד: המוח צריך לחשב את הכוח והכיוון הנכונים לפי כמה רחוקה המטרה נראית. לכן הזריקות הראשונות לרוב קצרות או ארוכות מדי, ואז פתאום תופסים את התחושה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גרירה למעלה + שחרור</td><td>זריקה</td></tr><tr><td>← → / ↑ ↓</td><td>כיוון / עוצמה</td></tr><tr><td>רווח</td><td>זריקה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>זכרו כמה גררתם בזריקה הכי טובה.</li><li>כוונו קצת קצר בשביל זריקת ניתור.</li><li>גרירות קטנות הצידה מספיקות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Cup Toss</h3><p>Change one thing at a time: direction or distance.</p><p>The back cups need a longer throw.</p><p>With a friend, pass the device after each throw.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/HoopShot/hoopshot">קליעה לסל</a><a href="/he/Bowling/bowling">באולינג</a><a href="/he/Archery/archery">קשתות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

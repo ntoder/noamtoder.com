@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ghost Light: a free torch-and-ghost catching game. Keep your torch beam on the fleeing ghosts to catch them before time runs out.">
+    <title>Ghost Light · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/GhostLight/ghostlight"><link rel="alternate" hreflang="en" href="https://noamtoder.com/GhostLight/ghostlight"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/GhostLight/ghostlight"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/GhostLight/ghostlight"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Ghost <span>Light</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Ghost Light</h2>
+                <p id="startText">Move your torch with your mouse, your finger or the arrow keys. Keep a ghost inside the light for a moment and the ring round it fills up until it's caught. Ghosts slow down in the light but try to run away from it, so follow them. Golden ghosts are worth 3 and add 3 seconds. Catch ghosts quickly one after another for a combo. You have 60 seconds.</p>
+                <button class="btn" id="startBtn">👻 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Corner a ghost against a wall: it can't run away.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Ghost Light: the house is dark and full of mischievous ghosts. Shine your torch on them until they're caught, but they don't like the light and will try to flee!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ghostlightBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let state = "ready", t = 0, lx = W / 2, ly = H / 2, tx = W / 2, ty = H / 2, ghosts = [], caught = 0, time = 60, msg = null, pops = [], spawn = 0, bot = null, combo = 0, lastC = -9;
+        function addGhost() { const side = Math.random() < 0.5; ghosts.push({ x: side ? -20 : W + 20, y: 80 + Math.random() * (H - 160), vx: 0, vy: 0, lit: 0, ph: Math.random() * 6, sp: 60 + Math.min(70, caught * 3) + Math.random() * 30, gold: Math.random() < 0.12, wx: Math.random() * W, wy: 80 + Math.random() * (H - 160) }); }
+        function start() { ghosts = []; caught = 0; time = 60; pops = []; for (let i = 0; i < 3; i++) addGhost(); spawn = 2; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Catch the ghosts!", "תפסו את הרוחות!"), a: 1.5 }; }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (state !== "play") return; time -= dt; if (time <= 0) { state = "over"; over(`${TT("Ghosts caught", "רוחות שנתפסו")}: ${caught}<br>${TT("Score", "ניקוד")}: ${caught * 10}`, caught * 10 + 0); return; }
+            const mx = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0), my = (Kit.keys.has("d") ? 1 : 0) - (Kit.keys.has("u") ? 1 : 0); if (bot) { tx = bot[0]; ty = bot[1]; } if (mx || my) { tx = lx + mx * 60; ty = ly + my * 60; } lx += (tx - lx) * Math.min(1, dt * (mx || my ? 6 : 10)); ly += (ty - ly) * Math.min(1, dt * (mx || my ? 6 : 10)); lx = Math.max(0, Math.min(W, lx)); ly = Math.max(40, Math.min(H, ly));
+            spawn -= dt; if (spawn <= 0 && ghosts.length < 8) { addGhost(); spawn = Math.max(0.8, 2.5 - caught * 0.05); }
+            for (const g of ghosts) { const d = Math.hypot(g.x - lx, g.y - ly), inL = d < 70; if (Math.hypot(g.x - g.wx, g.y - g.wy) < 20 || Math.random() < dt * 0.3) { g.wx = 30 + Math.random() * (W - 60); g.wy = 80 + Math.random() * (H - 160); } let ax = (g.wx - g.x) / 100, ay = (g.wy - g.y) / 100; if (d < 150) { ax += ((g.x - lx) / d) * 2.4; ay += ((g.y - ly) / d) * 2.4; } const m = Math.hypot(ax, ay) || 1; g.vx += ((ax / m) * g.sp * (inL ? 0.55 : 1) - g.vx) * Math.min(1, dt * 3); g.vy += ((ay / m) * g.sp * (inL ? 0.55 : 1) - g.vy) * Math.min(1, dt * 3); g.x = Math.max(10, Math.min(W - 10, g.x + g.vx * dt)); g.y = Math.max(60, Math.min(H - 20, g.y + g.vy * dt));
+                g.lit = inL ? g.lit + dt : Math.max(0, g.lit - dt * 0.6); if (g.lit > 0.7) { g.dead = true; caught += g.gold ? 3 : 1; combo = t - lastC < 1.5 ? combo + 1 : 1; lastC = t; if (g.gold) time += 3; Kit.stat("score", caught * 10); pops.push({ x: g.x, y: g.y, a: 0.8, s: g.gold ? TT("+3 & +3 s!", "+3 ו-+3 שנ׳!") : combo > 1 ? `×${combo}` : "+1" }); beep(g.gold ? 1200 : 800 + combo * 60, 0.08, "triangle", 0.04); } } ghosts = ghosts.filter((g) => !g.dead); }
+        function draw() { ctx.fillStyle = "#3c2a4d"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#4b3860"; for (let x = 0; x < W; x += 60) ctx.fillRect(x, 0, 30, H); ctx.fillStyle = "#2b1d3a"; ctx.fillRect(0, H - 60, W, 60); Kit.text(ctx, "🖼️", 90, 140, 40); Kit.text(ctx, "🕰️", W - 80, 170, 46); Kit.text(ctx, "🛋️", W / 2, H - 70, 60); Kit.text(ctx, "🕯️", 60, H - 80, 30);
+            for (const g of ghosts) { const b = Math.sin(t * 4 + g.ph) * 4; ctx.save(); ctx.translate(g.x, g.y + b); ctx.globalAlpha = 0.9; ctx.fillStyle = g.gold ? "#ffd166" : "#f8f9fa"; ctx.beginPath(); ctx.arc(0, -4, 16, Math.PI, 0); ctx.lineTo(16, 14); for (let k = 0; k < 4; k++) ctx.lineTo(16 - (k + 0.5) * 8, 14 + (k % 2 ? 0 : -6)); ctx.lineTo(-16, 14); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(-6, -6, 3, 0, 7); ctx.arc(6, -6, 3, 0, 7); ctx.fill(); if (g.lit > 0) { ctx.globalAlpha = 1; ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 24, -Math.PI / 2, -Math.PI / 2 + (g.lit / 0.7) * Math.PI * 2); ctx.stroke(); } ctx.restore(); }
+            ctx.save(); const gr = ctx.createRadialGradient(lx, ly, 10, lx, ly, 100); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(0.75, "rgba(0,0,0,0.15)"); gr.addColorStop(1, "rgba(5,0,15,0.82)"); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.restore(); ctx.strokeStyle = "rgba(255,240,180,.4)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, ly, 70, 0, 7); ctx.stroke();
+            for (const p of pops) Kit.text(ctx, p.s, p.x, p.y - (0.8 - p.a) * 40, 18, "#ffd166", "center", undefined, 900); Kit.text(ctx, `👻 ${caught}`, 16, 28, 18, "#fff", "left", undefined, 900); Kit.text(ctx, `⏱ ${Math.ceil(time)}`, W - 16, 28, 18, time < 10 ? "#ff6b6b" : "#fff", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 70, 22, "#ffd166", "center", undefined, 900);
+            if (state === "play" && time > 54) Kit.text(ctx, TT("Move the torch with your finger, mouse or arrows", "הזיזו את הפנס עם האצבע, העכבר או החצים"), W / 2, H - 20, 13, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" }); const mv = (e) => { const p = Kit.point(cv, e); tx = p.x; ty = p.y - (e.pointerType === "touch" ? 50 : 0); }; cv.addEventListener("pointermove", mv); cv.addEventListener("pointerdown", mv);
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.gl = { get s() { return { state, caught, time: Math.ceil(time) }; }, ai() { if (state !== "play") return; const g = ghosts.slice().sort((a, b) => b.lit - a.lit || Math.hypot(a.x - lx, a.y - ly) - Math.hypot(b.x - lx, b.y - ly))[0]; bot = g ? [g.x + g.vx * 0.15, g.y + g.vy * 0.15] : null; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Ghost Light</h2><p>A torch beam is a cone of light that spreads out and gets dimmer the further it goes. This game uses a radial gradient: the screen is dark everywhere except a circle that fades from clear in the middle to black at the edge.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Mouse / finger</td><td>Move the torch</td></tr><tr><td>Arrows / WASD</td><td>Move the torch</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Follow one ghost until it's caught.</li><li>Go for golden ghosts: they add time.</li><li>Ghosts that are already lit are easiest to finish.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Ghost Light</h3><p>Move smoothly: jerky moves lose the ghost.</p><p>Ghosts flee from the light, so cut them off.</p><p>Later ghosts are quicker.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/MoleMash/molemash">Mole Mash</a><a href="/EchoBat/echobat">Echo Bat</a><a href="/UFOBeam/ufobeam">UFO Beam</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
