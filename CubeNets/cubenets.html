@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cube Nets: a free spatial thinking game. Decide which nets fold into a cube and find the face opposite the star.">
+    <title>Cube Nets · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/CubeNets/cubenets"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CubeNets/cubenets"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CubeNets/cubenets"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CubeNets/cubenets"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Cube <span>Nets</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Cube Nets</h2>
+                <p id="startText">There are two kinds of question. For "Will this fold into a cube?", tap Yes or No (or use Y and N). For "Which square ends up opposite the ★?", tap the square that would be on the other side of the cube from the star. Right answers score points, and a streak of right answers scores more. A wrong answer costs 5 seconds. You have 75 seconds.</p>
+                <button class="btn" id="startBtn">🎲 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">In a straight line of three squares, the first and third are always opposite.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cube Nets: a flat shape made of six squares. Will it fold up into a cube? And once it's folded, which square ends up opposite the star? Picture it in your head before time runs out!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cubenetsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const S = 56; let state = "ready", t = 0, q = null, score = 0, time = 75, streak = 0, n = 0, msg = null, fb = null, wait = 0;
+        const ROLL = { E: (c) => ({ ...c, b: c.e, e: c.t, t: c.w, w: c.b }), W: (c) => ({ ...c, b: c.w, w: c.t, t: c.e, e: c.b }), N: (c) => ({ ...c, b: c.n, n: c.t, t: c.s, s: c.b }), S: (c) => ({ ...c, b: c.s, s: c.t, t: c.n, n: c.b }) };
+        const OPP = { 0: 1, 1: 0, 2: 3, 3: 2, 4: 5, 5: 4 };
+        function fold(cells) { const k = (x, y) => x + "," + y, set = new Set(cells.map((c) => k(...c))), face = new Map(); const st = [[cells[0], { t: 0, b: 1, n: 2, s: 3, e: 4, w: 5 }]]; face.set(k(...cells[0]), 1); while (st.length) { const [[x, y], c] = st.pop(); for (const [dx, dy, d] of [[1, 0, "E"], [-1, 0, "W"], [0, -1, "N"], [0, 1, "S"]]) { const nk = k(x + dx, y + dy); if (set.has(nk) && !face.has(nk)) { const nc = ROLL[d](c); face.set(nk, nc.b); st.push([[x + dx, y + dy], nc]); } } } return face; }
+        function grow() { const cells = [[0, 0]], has = (x, y) => cells.some((c) => c[0] === x && c[1] === y); while (cells.length < 6) { const [x, y] = cells[(Math.random() * cells.length) | 0], [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][(Math.random() * 4) | 0]; if (!has(x + dx, y + dy)) cells.push([x + dx, y + dy]); } const mx = Math.min(...cells.map((c) => c[0])), my = Math.min(...cells.map((c) => c[1])); return cells.map(([x, y]) => [x - mx, y - my]); }
+        function valid(cells) { return new Set(fold(cells).values()).size === 6; }
+        function newQ() { n++; const type = n > 2 && Math.random() < 0.5 ? "opp" : "fold"; let cells; if (type === "fold") { const want = Math.random() < 0.5; for (let i = 0; i < 500; i++) { cells = grow(); if (valid(cells) === want && Math.max(...cells.map((c) => c[0])) < 5 && Math.max(...cells.map((c) => c[1])) < 5) break; } q = { type, cells, ans: valid(cells) }; } else { for (let i = 0; i < 500; i++) { cells = grow(); if (valid(cells) && Math.max(...cells.map((c) => c[0])) < 5 && Math.max(...cells.map((c) => c[1])) < 5) break; } const f = fold(cells), star = (Math.random() * 6) | 0, sf = f.get(cells[star].join()), ans = cells.findIndex((c) => f.get(c.join()) === OPP[sf]); q = { type, cells, star, ans }; } const w = Math.max(...cells.map((c) => c[0])) + 1, h = Math.max(...cells.map((c) => c[1])) + 1; q.ox = (W - w * S) / 2; q.oy = 140 + (260 - h * S) / 2; fb = null; }
+        function start() { score = 0; time = 75; streak = 0; n = 0; newQ(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function answer(ok) { if (state !== "play" || wait > 0) return; if (ok) { streak++; const p = 10 + Math.min(20, streak * 2); score += p; Kit.stat("score", score); Kit.tune([660, 880], 0.05, "triangle", 0.04); fb = { ok: true, s: `+${p}` }; } else { streak = 0; time -= 5; beep(150, 0.3, "sawtooth", 0.04); fb = { ok: false, s: TT("−5 seconds", "‎−5 שניות") }; } wait = ok ? 0.5 : 1.3; }
+        function update(dt) { if (state !== "play") return; time -= dt; if (wait > 0) { wait -= dt; if (wait <= 0) newQ(); } if (time <= 0) { state = "over"; over(`${TT("Correct answers", "תשובות נכונות")}: ${Math.round(score / 10)}+<br>${TT("Score", "ניקוד")}: ${score}`, score); } }
+        const COLS = ["#ffadad", "#ffd6a5", "#fdffb6", "#caffbf", "#9bf6ff", "#bdb2ff"];
+        function draw() { ctx.fillStyle = "#14213d"; ctx.fillRect(0, 0, W, H); if (!q) return; const prompt = q.type === "fold" ? TT("Will this fold into a cube?", "האם זה יתקפל לקובייה?") : TT("Which square ends up opposite the ★?", "איזה ריבוע יהיה מול ה-★?"); Kit.text(ctx, prompt, W / 2, 104, 19, "#fff", "center", undefined, 900);
+            q.cells.forEach(([x, y], i) => { const px = q.ox + x * S, py = q.oy + y * S; ctx.fillStyle = q.type === "opp" ? COLS[i] : "#e9ecef"; if (fb && q.type === "opp" && i === q.ans) ctx.fillStyle = "#06d6a0"; ctx.fillRect(px + 2, py + 2, S - 4, S - 4); ctx.strokeStyle = "#0b132b"; ctx.lineWidth = 2; ctx.strokeRect(px + 2, py + 2, S - 4, S - 4); if (q.type === "opp" && i === q.star) Kit.text(ctx, "★", px + S / 2, py + S / 2 + 2, 30, "#e63946", "center", undefined, 900); });
+            if (q.type === "fold") { for (const [i, lab, col] of [[0, TT("✓ Yes", "✓ כן"), "#06d6a0"], [1, TT("✗ No", "✗ לא"), "#ef476f"]]) { const x = i ? W / 2 + 20 : W / 2 - 160; ctx.fillStyle = fb && (q.ans === !i) ? "#ffd166" : col; Kit.rr(ctx, x, 430, 140, 56, 14); ctx.fill(); Kit.text(ctx, lab, x + 70, 458, 22, "#0b132b", "center", undefined, 900); } } else Kit.text(ctx, TT("Tap the square", "הקישו על הריבוע"), W / 2, 450, 15, "#8d99ae");
+            if (fb) Kit.text(ctx, fb.ok ? TT("Correct! ", "נכון! ") + fb.s : TT("Not quite ", "לא בדיוק ") + fb.s, W / 2, 520, 20, fb.ok ? "#06d6a0" : "#ef476f", "center", undefined, 900);
+            Kit.text(ctx, `${TT("Streak", "רצף")} ${streak}`, 14, 30, 16, "#ffd166", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#fff", "center", undefined, 900); Kit.text(ctx, `⏱ ${Math.ceil(Math.max(0, time))}`, W - 14, 30, 18, time < 10 ? "#ff6b6b" : "#fff", "right", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { if (!q || state !== "play" || wait > 0) return; const p = Kit.point(cv, e); if (q.type === "fold") { if (p.y > 425 && p.y < 492) { if (p.x > W / 2 - 165 && p.x < W / 2 - 15) answer(q.ans === true); else if (p.x > W / 2 + 15 && p.x < W / 2 + 165) answer(q.ans === false); } } else { const i = q.cells.findIndex(([x, y]) => p.x > q.ox + x * S && p.x < q.ox + (x + 1) * S && p.y > q.oy + y * S && p.y < q.oy + (y + 1) * S); if (i >= 0 && i !== q.star) answer(i === q.ans); } });
+        Kit.onKeys({ KeyY: "y", KeyN: "n", ArrowLeft: "y", ArrowRight: "n" }, (k) => q && q.type === "fold" && answer(q.ans === (k === "y")));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.cn = { get s() { return { state, score }; }, ai() { if (state !== "play" || wait > 0 || !q) return; const right = Math.random() < 0.85; if (q.type === "fold") answer(right); else answer(right); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Cube Nets</h2><p>There are 35 different shapes you can make from six squares joined edge to edge, but only 11 of them fold into a cube. Any shape with a 2×2 block of squares can never work.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap Yes / No</td><td>Answer</td></tr><tr><td>Y / N</td><td>Yes / No</td></tr><tr><td>Tap a square</td><td>Pick the opposite face</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A 2×2 block means No.</li><li>Four in a row can fold if one square sits on each side.</li><li>Opposite faces never touch in the net.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Cube Nets</h3><p>Wrong answers cost 5 seconds.</p><p>Streaks score more.</p><p>Fold it slowly in your head.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Tangram/tangram">Tangram</a><a href="/Polygons/polygons">Polygons</a><a href="/SymmetryLines/symmetrylines">Symmetry Lines</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

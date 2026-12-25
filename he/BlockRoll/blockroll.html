@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הטו וגלגלו בלוק גבוה על פני האריחים המרחפים. העמידו אותו זקוף על החור כדי שייפול דרכו, בלי להתגלגל מהקצה!">
+    <title>גלגול הבלוק · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/BlockRoll/blockroll"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BlockRoll/blockroll"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BlockRoll/blockroll"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BlockRoll/blockroll">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">גלגול הבלוק</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>גלגול הבלוק</h2>
+                <p id="startText">הבלוק גבוה פי שניים מרוחבו. כל מהלך מטה אותו: כשהוא עומד, הוא נופל על הצד ומכסה שני אריחים; כשהוא שוכב, הוא מתגלגל או נעמד שוב. השתמשו בחיצים או ב-WASD, או הקישו ליד הבלוק בכיוון הרצוי. כל חלק של הבלוק חייב להישאר על אריחים, אחרת הוא נופל ואתם מאבדים לב. העמידו אותו זקוף על החור כדי לסיים את השלב. מספר המהלכים המינימלי מוצג כדי שתוכלו לכוון למסלול מושלם.</p>
+                <button class="btn" id="startBtn">🧱 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">חשבו באיזה מצב הבלוק יהיה כשהוא יגיע.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Block Roll: tip and roll a tall block across the floating tiles. Get it to stand upright on the hole to drop through, without rolling off the edge!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "blockrollBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const G = 10; let state = "ready", t = 0, floor = [], hole = null, blk = null, start0 = null, level = 1, score = 0, lives = 3, moves = 0, best = 0, msg = null, anim = 0, fall = 0, win = 0, plan = null, S = 40, OX = 40, OY = 120;
+        function cells(b) { return b.o === 0 ? [[b.x, b.y]] : b.o === 1 ? [[b.x, b.y], [b.x + 1, b.y]] : [[b.x, b.y], [b.x, b.y + 1]]; }
+        function mv(b, d) { const { x, y, o } = b; if (o === 0) return [{ x, y: y - 2, o: 2 }, { x: x + 1, y, o: 1 }, { x, y: y + 1, o: 2 }, { x: x - 2, y, o: 1 }][d]; if (o === 1) return [{ x, y: y - 1, o: 1 }, { x: x + 2, y, o: 0 }, { x, y: y + 1, o: 1 }, { x: x - 1, y, o: 0 }][d]; return [{ x, y: y - 1, o: 0 }, { x: x + 1, y, o: 2 }, { x, y: y + 2, o: 0 }, { x: x - 1, y, o: 2 }][d]; }
+        const on = (b, F) => cells(b).every(([x, y]) => x >= 0 && y >= 0 && x < G && y < G && F[y][x]);
+        function bfs(F, s, h) { const key = (b) => b.x + "," + b.y + "," + b.o, seen = new Map([[key(s), null]]), q = [s]; while (q.length) { const b = q.shift(); if (b.o === 0 && b.x === h[0] && b.y === h[1]) { const path = []; let k = key(b); while (seen.get(k)) { const [pk, d] = seen.get(k); path.unshift(d); k = pk; } return path; } for (let d = 0; d < 4; d++) { const n = mv(b, d); if (on(n, F) && !seen.has(key(n))) { seen.set(key(n), [key(b), d]); q.push(n); } } } return null; }
+        function gen() { for (let tries = 0; tries < 400; tries++) { const F = Array.from({ length: G }, () => Array(G).fill(false)); let b = { x: 1 + ((Math.random() * 3) | 0), y: 1 + ((Math.random() * 7) | 0), o: 0 }; const s = { ...b }; for (const [x, y] of cells(b)) F[y][x] = true; const steps = 8 + level * 3; let last = -1; for (let i = 0; i < steps * 3 && i < 200; i++) { let d = (Math.random() * 4) | 0; if (Math.random() < 0.35 && last >= 0) d = last; const n = mv(b, d); if (!cells(n).every(([x, y]) => x >= 0 && y >= 0 && x < G && y < G)) continue; b = n; last = d; for (const [x, y] of cells(b)) F[y][x] = true; if (i > steps && b.o === 0) break; } if (b.o !== 0 || (b.x === s.x && b.y === s.y)) continue; for (let k = 0; k < 6 + level; k++) { const x = (Math.random() * G) | 0, y = (Math.random() * G) | 0; if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => F[y + c] && F[y + c][x + a])) F[y][x] = true; } const p = bfs(F, s, [b.x, b.y]); if (p && p.length >= Math.min(22, 5 + level * 2)) { floor = F; hole = [b.x, b.y]; start0 = s; best = p.length; return; } if (p && tries > 300) { floor = F; hole = [b.x, b.y]; start0 = s; best = p.length; return; } } }
+        function reset() { blk = { ...start0 }; moves = 0; plan = null; fall = 0; win = 0; }
+        function start() { level = 1; score = 0; lives = 3; gen(); reset(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Level 1", "שלב 1"), a: 1.2 }; }
+        function go(d) { if (state !== "play" || fall || win || anim > 0) return; blk = mv(blk, d); moves++; anim = 0.08; beep(300 + blk.o * 60, 0.03, "square", 0.02); if (!on(blk, floor)) { fall = 0.01; lives--; beep(120, 0.4, "sawtooth", 0.05); msg = { s: TT("Off the edge!", "נפלתם מהקצה!"), a: 1 }; } else if (blk.o === 0 && blk.x === hole[0] && blk.y === hole[1]) { win = 0.01; const p = Math.max(20, 100 - (moves - best) * 5); score += p * level / 2 | 0; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: moves <= best ? TT("Perfect route!", "מסלול מושלם!") : TT("Through!", "עברתם!"), a: 1.2 }; } }
+        function update(dt) { anim = Math.max(0, anim - dt); if (msg) msg.a -= dt; if (state !== "play") return; if (fall) { fall += dt; if (fall > 0.9) { if (lives <= 0) { state = "over"; over(`${TT("Reached level", "הגעתם לשלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } reset(); } } if (win) { win += dt; if (win > 0.9) { level++; gen(); reset(); msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.2 }; } } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2b2d42"); g.addColorStop(1, "#14213d"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (floor[y] && floor[y][x]) { const px = OX + x * S, py = OY + y * S; ctx.fillStyle = "#5c677d"; ctx.fillRect(px + 1, py + 5, S - 2, S - 2); ctx.fillStyle = (x + y) % 2 ? "#adb5bd" : "#ced4da"; ctx.fillRect(px + 1, py + 1, S - 2, S - 4); }
+            if (hole) { const px = OX + hole[0] * S, py = OY + hole[1] * S; ctx.fillStyle = "#000"; ctx.fillRect(px + 5, py + 5, S - 10, S - 12); ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2; ctx.strokeRect(px + 4, py + 4, S - 8, S - 10); }
+            if (blk) { const cs = cells(blk); let x0 = Math.min(...cs.map((c) => c[0])), y0 = Math.min(...cs.map((c) => c[1])), w = blk.o === 1 ? 2 : 1, h = blk.o === 2 ? 2 : 1; const ht = blk.o === 0 ? 34 : 14, drop = fall ? fall * fall * 600 : win ? win * win * 200 : 0, sh = win ? Math.max(0, 1 - win * 1.2) : 1; ctx.globalAlpha = fall ? Math.max(0, 1 - fall) : sh; const px = OX + x0 * S + 3, py = OY + y0 * S + 3 - ht + drop, pw = w * S - 6, ph = h * S - 6; ctx.fillStyle = "#9d0208"; ctx.fillRect(px, py + ph - 2, pw, ht); ctx.fillStyle = "#e85d04"; ctx.fillRect(px, py, pw, ph); ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(px + 4, py + 4, pw - 8, 5); ctx.globalAlpha = 1; }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 30, 18, "#fff", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#fff", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 30, 16, "#fff", "right"); Kit.text(ctx, `${TT("Moves", "מהלכים")} ${moves} · ${TT("best", "מינימום")} ${best}`, W / 2, 64, 14, "#adb5bd", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 94, 20, "#ffd166", "center", undefined, 900); if (state === "play" && level === 1) Kit.text(ctx, TT("Arrows / WASD, or tap beside the block to roll it", "חיצים / WASD, או הקישו ליד הבלוק כדי לגלגל אותו"), W / 2, H - 18, 12, "#adb5bd"); }
+        Kit.onKeys({ ArrowUp: "0", KeyW: "0", ArrowRight: "1", KeyD: "1", ArrowDown: "2", KeyS: "2", ArrowLeft: "3", KeyA: "3", KeyR: "r" }, (k) => (k === "r" ? state === "play" && !fall && !win && reset() : go(+k))); cv.addEventListener("pointerdown", (e) => { if (!blk) return; const p = Kit.point(cv, e), cs = cells(blk), cx = OX + (cs.reduce((a, c) => a + c[0], 0) / cs.length + 0.5) * S, cy = OY + (cs.reduce((a, c) => a + c[1], 0) / cs.length + 0.5) * S, dx = p.x - cx, dy = p.y - cy; go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.br = { get s() { return { state, level, lives }; }, ai() { if (state !== "play" || fall || win || anim > 0) return; if (!plan || !plan.length) plan = bfs(floor, blk, hole) || [0]; go(plan.shift()); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על גלגול הבלוק</h2><p>כל מצב של הבלוק הוא שילוב של המקום שלו ושל הכיוון שבו הוא שוכב. המשחק משתמש בחיפוש שבודק כל מסלול אפשרי ומוצא את הקצר ביותר, וכך הוא יודע מה מספר המהלכים המינימלי.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חיצים / WASD</td><td>גלגול</td></tr><tr><td>הקשה ליד הבלוק</td><td>גלגול לכיוון</td></tr><tr><td>R</td><td>התחלת השלב מחדש</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>שבילים צרים צריכים שהבלוק ישכב לאורכם.</li><li>בלוק עומד מכסה רק אריח אחד.</li><li>בשלבים קשים, ספרו מהלכים על דף.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Block Roll</h3><p>Falling resets the level and costs a heart.</p><p>Perfect routes score the most.</p><p>Levels get longer as you go.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/IceSlide/iceslide">החלקה על הקרח</a><a href="/he/BoxPusher/boxpusher">דוחף הארגזים</a><a href="/he/BallMaze/ballmaze">מבוך הכדור</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הלוח מלא בחצים. הקישו על חץ והוא עף בכיוון שהוא מצביע, אבל רק אם שום דבר לא חוסם אותו. מצאו את הסדר הנכון כדי לפנות את כולם!">
+    <title>בריחת החצים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ArrowEscape/arrowescape"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ArrowEscape/arrowescape"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ArrowEscape/arrowescape"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ArrowEscape/arrowescape">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">בריחת החצים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>בריחת החצים</h2>
+                <p id="startText">בכל משבצת יש חץ שמצביע למעלה, למטה, שמאלה או ימינה. הקישו על חץ, ואם הקו ממנו לקצה הלוח ריק, הוא עף. אם חץ אחר חוסם, הוא נתקע ואתם מאבדים לב. פנו את כל החצים כדי לסיים את השלב. הלוחות גדלים ונעשים צפופים יותר. יש לכם שלושה לבבות לכל המשחק.</p>
+                <button class="btn" id="startBtn">➡️ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">התחילו בחצים בקצה שמצביעים החוצה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Arrow Escape: the board is packed with arrows. Tap an arrow and it shoots off the board in the direction it points, but only if nothing is in the way. Find the right order to clear them all!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "arrowescapeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], COLS = ["#ef476f", "#118ab2", "#06d6a0", "#ffb703"]; let state = "ready", t = 0, N = 4, grid = [], level = 1, score = 0, lives = 3, fly = [], bump = null, msg = null, OX = 0, OY = 0, S = 60;
+        function gen() { N = Math.min(9, 3 + Math.ceil(level / 2)); grid = Array.from({ length: N }, () => Array(N).fill(-1)); const want = Math.floor(N * N * Math.min(0.92, 0.6 + level * 0.04)); let n = 0; for (let pass = 0; pass < 6 && n < want; pass++) { const cells = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (grid[y][x] < 0) cells.push([x, y]); cells.sort(() => Math.random() - 0.5); for (const [x, y] of cells) { if (n >= want) break; const ds = [0, 1, 2, 3].sort(() => Math.random() - 0.5); for (const d of ds) if (clear(x, y, d)) { grid[y][x] = d; n++; break; } } } S = Math.min(64, Math.floor(440 / N)); OX = (W - S * N) / 2; OY = 110 + (420 - S * N) / 2; }
+        function clear(x, y, d) { let cx = x + D[d][0], cy = y + D[d][1]; while (cx >= 0 && cy >= 0 && cx < N && cy < N) { if (grid[cy][cx] >= 0) return false; cx += D[d][0]; cy += D[d][1]; } return true; }
+        function start() { level = 1; score = 0; lives = 3; fly = []; gen(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Level 1", "שלב 1"), a: 1.2 }; }
+        function tapCell(x, y) { if (state !== "play" || x < 0 || y < 0 || x >= N || y >= N) return; const d = grid[y][x]; if (d < 0) return; if (clear(x, y, d)) { grid[y][x] = -1; fly.push({ x, y, d, f: 0 }); score += 10; Kit.stat("score", score); beep(500 + Math.random() * 300, 0.05, "triangle", 0.03); if (grid.every((r) => r.every((v) => v < 0))) { score += 50 * level + lives * 10; Kit.stat("score", score); level++; Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.2 }; setTimeout(() => { if (state === "play") { fly = []; gen(); } }, 600); } } else { lives--; bump = { x, y, d, a: 0.35 }; beep(140, 0.25, "sawtooth", 0.05); if (lives <= 0) { state = "over"; over(`${TT("Reached level", "הגעתם לשלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); } else msg = { s: TT("Blocked!", "חסום!"), a: 0.8 }; } }
+        function arrow(cx, cy, d, s, c) { ctx.save(); ctx.translate(cx, cy); ctx.rotate((d * Math.PI) / 2); ctx.fillStyle = c; Kit.rr(ctx, -s * 0.42, -s * 0.42, s * 0.84, s * 0.84, s * 0.16); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(0, -s * 0.3); ctx.lineTo(s * 0.24, -s * 0.02); ctx.lineTo(s * 0.09, -s * 0.02); ctx.lineTo(s * 0.09, s * 0.28); ctx.lineTo(-s * 0.09, s * 0.28); ctx.lineTo(-s * 0.09, -s * 0.02); ctx.lineTo(-s * 0.24, -s * 0.02); ctx.closePath(); ctx.fill(); ctx.restore(); }
+        function draw(dt) { ctx.fillStyle = "#1d3557"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "rgba(255,255,255,.06)"; Kit.rr(ctx, OX - 8, OY - 8, S * N + 16, S * N + 16, 14); ctx.fill(); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { ctx.fillStyle = "rgba(255,255,255,.05)"; ctx.fillRect(OX + x * S + S / 2 - 2, OY + y * S + S / 2 - 2, 4, 4); const d = grid[y][x]; if (d < 0) continue; let ox = 0, oy = 0; if (bump && bump.x === x && bump.y === y) { const k = Math.sin((bump.a / 0.35) * Math.PI) * 8; ox = D[d][0] * k; oy = D[d][1] * k; } arrow(OX + x * S + S / 2 + ox, OY + y * S + S / 2 + oy, d, S, COLS[d]); }
+            for (const f of fly) { f.f += dt * 3; const k = f.f * f.f * 900; ctx.globalAlpha = Math.max(0, 1 - f.f); arrow(OX + f.x * S + S / 2 + D[f.d][0] * k, OY + f.y * S + S / 2 + D[f.d][1] * k, f.d, S, COLS[f.d]); ctx.globalAlpha = 1; } fly = fly.filter((f) => f.f < 1);
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 30, 18, "#fff", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#fff", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 30, 16, "#fff", "right"); const left = grid.flat().filter((v) => v >= 0).length; Kit.text(ctx, `${left} ${TT("arrows left", "חצים נשארו")}`, W / 2, 64, 14, "#a8dadc", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 92, 20, "#ffd166", "center", undefined, 900); if (state === "play" && level === 1) Kit.text(ctx, TT("Tap an arrow with a clear path to the edge", "הקישו על חץ שהדרך שלו לקצה פנויה"), W / 2, H - 20, 13, "#a8dadc"); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); tapCell(Math.floor((p.x - OX) / S), Math.floor((p.y - OY) / S)); });
+        gen(); $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; if (msg) msg.a -= dt; if (bump) { bump.a -= dt; if (bump.a <= 0) bump = null; } draw(Math.min(dt, 0.05)); }).start();
+        if (window.__test) window.__test.ae = { get s() { return { state, level, lives }; }, ai() { if (state !== "play") return; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (grid[y][x] >= 0 && clear(x, y, grid[y][x])) { if (Math.random() < 0.03) continue; return tapCell(x, y); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על בריחת החצים</h2><p>כל לוח נבנה מהסוף להתחלה: המשחק מוסיף חצים אחד אחרי השני, וכל אחד עם דרך פנויה ברגע שהוא נוסף. כך תמיד יש לפחות סדר אחד שמפנה את כל הלוח.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה</td><td>שליחת חץ</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הסתכלו לאורך הקו של כל חץ לפני שמקישים.</li><li>פינוי חץ אחד משחרר לעתים קרובות כמה אחרים.</li><li>טעויות עולות בלבבות, אז אל תנחשו.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Arrow Escape</h3><p>Bigger boards come every two levels.</p><p>Hearts left give bonus points.</p><p>Work from the outside in.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/LightsOut/lightsout">כיבוי אורות</a><a href="/he/TrafficJam/trafficjam">פקק תנועה</a><a href="/he/BoxPusher/boxpusher">דוחף הארגזים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

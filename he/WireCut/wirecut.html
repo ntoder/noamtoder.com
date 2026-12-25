@@ -1,0 +1,118 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="פצצה מצוירת מתקתקת! קראו את כרטיס הכללים, גלו איזה חוט הוא הנכון, וחתכו אותו לפני שהטיימר מגיע לאפס.">
+    <title>חיתוך חוטים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/WireCut/wirecut"><link rel="alternate" hreflang="en" href="https://noamtoder.com/WireCut/wirecut"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/WireCut/wirecut"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/WireCut/wirecut">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">חיתוך חוטים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>חיתוך חוטים</h2>
+                <p id="startText">בכל פצצה יש שורה של חוטים צבעוניים. כרטיס הכללים למעלה מציג ארבעה כללים: עברו על הרשימה מלמעלה והשתמשו בכלל הראשון שמתאים לחוטים שאתם רואים. הקישו על החוט הזה (או לחצו על המספר שלו) כדי לחתוך אותו. החוט הנכון מנטרל את הפצצה ושווה נקודות, ויותר אם נשארו שניות. חוט לא נכון, או שהזמן נגמר, עולה בלב. כל ארבע פצצות כרטיס הכללים מתחלף, הטיימר מתקצר ומופיעים יותר חוטים.</p>
+                <button class="btn" id="startBtn">✂️ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">בדקו את הכללים לפי הסדר ועצרו בראשון שמתאים.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Wire Cut: a cartoon bomb is ticking! Read the rule card, work out which wire is the right one, and snip it before the timer reaches zero.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "wirecutBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const CN = ["red", "blue", "yellow", "green", "white"], CC = { red: "#e63946", blue: "#3a86ff", yellow: "#ffd60a", green: "#2a9d8f", white: "#f1faee" }, CH = { red: "אדום", blue: "כחול", yellow: "צהוב", green: "ירוק", white: "לבן" };
+        const SETS = [
+          [[TT("Exactly one red wire? Cut the red wire.", "בדיוק חוט אדום אחד? חתכו את האדום."), (w) => (w.filter((c) => c === "red").length === 1 ? w.indexOf("red") : -1)], [TT("Last wire is yellow? Cut the first wire.", "החוט האחרון צהוב? חתכו את הראשון."), (w) => (w[w.length - 1] === "yellow" ? 0 : -1)], [TT("More blue than green? Cut the last blue.", "יותר כחול מירוק? חתכו את הכחול האחרון."), (w) => (w.filter((c) => c === "blue").length > w.filter((c) => c === "green").length ? w.lastIndexOf("blue") : -1)], [TT("Otherwise, cut the second wire.", "אחרת, חתכו את החוט השני."), () => 1]],
+          [[TT("No white wires? Cut the last wire.", "אין חוטים לבנים? חתכו את האחרון."), (w) => (!w.includes("white") ? w.length - 1 : -1)], [TT("First and last the same colour? Cut the first.", "הראשון והאחרון באותו צבע? חתכו את הראשון."), (w) => (w[0] === w[w.length - 1] ? 0 : -1)], [TT("Two or more green? Cut the first green.", "שניים או יותר ירוקים? חתכו את הירוק הראשון."), (w) => (w.filter((c) => c === "green").length >= 2 ? w.indexOf("green") : -1)], [TT("Otherwise, cut the first white wire.", "אחרת, חתכו את הלבן הראשון."), (w) => w.indexOf("white")]],
+          [[TT("Even number of wires? Cut the last red (if any).", "מספר זוגי של חוטים? חתכו את האדום האחרון (אם יש)."), (w) => (w.length % 2 === 0 && w.includes("red") ? w.lastIndexOf("red") : -1)], [TT("Exactly one yellow? Cut the wire after it (or before, if it's last).", "בדיוק צהוב אחד? חתכו את החוט שאחריו (או לפניו, אם הוא אחרון)."), (w) => (w.filter((c) => c === "yellow").length === 1 ? (w.indexOf("yellow") === w.length - 1 ? w.length - 2 : w.indexOf("yellow") + 1) : -1)], [TT("A blue wire in the middle position? Cut it.", "חוט כחול באמצע? חתכו אותו."), (w) => (w.length % 2 && w[(w.length - 1) / 2] === "blue" ? (w.length - 1) / 2 : -1)], [TT("Otherwise, cut the third wire.", "אחרת, חתכו את החוט השלישי."), () => 2]],
+        ];
+        let defused = 0, state = "ready", t = 0, wires = [], set = 0, ans = 0, rule = 0, timer = 0, tmax = 0, round = 0, score = 0, lives = 3, msg = null, wait = 0, cut = -1, boom = 0, plan = null;
+        function solve(w) { for (let i = 0; i < SETS[set].length; i++) { const r = SETS[set][i][1](w); if (r >= 0) return [r, i]; } return [1, 3]; }
+        function newBomb() { round++; set = Math.floor((round - 1) / 4) % 3; const n = 3 + Math.min(3, Math.floor(round / 3)); for (let k = 0; k < 100; k++) { wires = Array.from({ length: n }, () => CN[(Math.random() * 5) | 0]); const [a, r] = solve(wires); if (a >= 0 && a < n && (set !== 1 || r < 3 || wires.includes("white"))) { ans = a; rule = r; break; } } tmax = Math.max(6, 16 - round * 0.6); timer = tmax; cut = -1; boom = 0; if ((round - 1) % 4 === 0) msg = { s: round === 1 ? TT("Read the rules!", "קראו את הכללים!") : TT("New rule card!", "כרטיס כללים חדש!"), a: 1.6 }; }
+        function start() { round = 0; defused = 0; score = 0; lives = 3; newBomb(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function snip(i) { if (state !== "play" || wait > 0 || i < 0 || i >= wires.length) return; cut = i; if (i === ans) { defused++; const p = 10 + Math.ceil(timer) * 2; score += p; Kit.stat("score", score); Kit.tune([880, 1320], 0.05, "triangle", 0.04); msg = { s: TT(`Defused! +${p}`, `נוטרל! ‎+${p}`), a: 1 }; wait = 1; } else { fail(TT("Wrong wire!", "חוט לא נכון!")); } }
+        function fail(s) { lives--; boom = 0.01; beep(80, 0.6, "sawtooth", 0.08); msg = { s: s + " " + TT(`(It was rule ${rule + 1})`, `(זה היה כלל ${rule + 1})`), a: 1.6 }; wait = 1.8; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (boom) boom += dt; if (wait > 0) { wait -= dt; if (wait <= 0) { if (lives <= 0) { state = "over"; over(`${TT("Bombs defused", "פצצות שנוטרלו")}: ${defused}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newBomb(); } return; } timer -= dt; if (Math.floor(timer * 2) !== Math.floor((timer + dt) * 2)) beep(timer < 3 ? 1200 : 900, 0.02, "square", 0.015); if (timer <= 0) fail(TT("Time's up!", "הזמן נגמר!")); }
+        function wy(i) { return 300 + (i - (wires.length - 1) / 2) * 34; }
+        function draw() { ctx.fillStyle = "#2b2d42"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#edf2f4"; Kit.rr(ctx, 16, 54, W - 32, 150, 12); ctx.fill(); Kit.text(ctx, TT("RULE CARD: use the first rule that matches", "כרטיס כללים: השתמשו בכלל הראשון שמתאים"), W / 2, 72, 12, "#d90429", "center", undefined, 900); SETS[set].forEach(([s], i) => Kit.text(ctx, `${i + 1}. ${s}`, document.documentElement.lang === "he" ? W - 28 : 28, 100 + i * 28, 13, "#2b2d42", document.documentElement.lang === "he" ? "right" : "left", undefined, 700));
+            ctx.save(); if (boom) ctx.translate(Math.sin(t * 90) * 8 * Math.max(0, 1 - boom), 0); ctx.fillStyle = "#495057"; Kit.rr(ctx, 50, 220, W - 100, 210, 18); ctx.fill(); ctx.fillStyle = "#212529"; Kit.rr(ctx, W / 2 - 60, 228, 120, 34, 8); ctx.fill(); Kit.text(ctx, timer > 0 ? `0:${String(Math.ceil(timer)).padStart(2, "0")}` : "0:00", W / 2, 246, 22, timer < 4 ? "#ff006e" : "#80ffdb", "center", undefined, 900);
+            wires.forEach((c, i) => { const y = wy(i) + 20; ctx.strokeStyle = "#111"; ctx.lineWidth = 11; ctx.lineCap = "round"; const half = (x0, x1) => { ctx.beginPath(); ctx.moveTo(x0, y); ctx.bezierCurveTo((x0 + x1) / 2, y - 10, (x0 + x1) / 2, y + 10, x1, y); ctx.stroke(); }; ctx.fillStyle = "#adb5bd"; ctx.fillRect(66, y - 9, 14, 18); ctx.fillRect(W - 80, y - 9, 14, 18); for (const lw of [11, 8]) { ctx.lineWidth = lw; ctx.strokeStyle = lw === 11 ? "#111" : CC[c]; if (i === cut) { half(80, W / 2 - 10); half(W / 2 + 10, W - 80); } else half(80, W - 80); } Kit.text(ctx, String(i + 1), 58, y, 12, "#fff", "center", undefined, 900); });
+            if (boom) { const r = boom * 400; ctx.fillStyle = `rgba(255,${150 - boom * 100},0,${Math.max(0, 0.8 - boom * 0.6)})`; ctx.beginPath(); ctx.arc(W / 2, 320, r, 0, 7); ctx.fill(); Kit.text(ctx, "💥", W / 2, 320, 40 + boom * 80); } ctx.restore();
+            Kit.text(ctx, `${TT("Bomb", "פצצה")} ${round}`, 14, 30, 18, "#fff", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#fff", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 30, 16, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 470, 18, "#ffd166", "center", undefined, 900); Kit.text(ctx, TT("Tap a wire (or press its number) to cut it", "הקישו על חוט (או לחצו על המספר שלו) כדי לחתוך"), W / 2, H - 22, 12, "#8d99ae"); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.x < 60 || p.x > W - 60) return; for (let i = 0; i < wires.length; i++) if (Math.abs(p.y - (wy(i) + 20)) < 16) return snip(i); }); Kit.onKeys({ Digit1: "0", Digit2: "1", Digit3: "2", Digit4: "3", Digit5: "4", Digit6: "5" }, (k) => snip(+k));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.wc = { get s() { return { state, round, lives }; }, ai() { if (state !== "play" || wait > 0) return; if (timer < tmax - 1.5) snip(Math.random() < 0.92 ? solve(wires)[0] : (ans + 1) % wires.length); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על חיתוך חוטים</h2><p>לעבור על רשימת כללים לפי הסדר ולעצור בראשון שנכון זה בדיוק האופן שבו תוכנות מחשב מקבלות החלטות עם "אם" ו"אחרת אם". המשחק הזה הוא תוכנית קטנה שאתם מריצים בראש.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על חוט</td><td>חיתוך</td></tr><tr><td>1–6</td><td>חיתוך חוט לפי מספר</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>ספרו צבעים בזהירות.</li><li>החוטים ממוספרים מלמעלה.</li><li>תשובות מהירות שוות יותר.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Wire Cut</h3><p>The rule card changes every four bombs.</p><p>A wrong cut tells you which rule was right.</p><p>Later bombs have up to six wires.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/CodeBreaker/codebreaker">פורץ הקודים</a><a href="/he/SafeCracker/safecracker">פורצי הכספות</a><a href="/he/RobotCode/robotcode">רובוט מתכנת</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

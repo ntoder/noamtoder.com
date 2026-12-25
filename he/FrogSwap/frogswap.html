@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="צפרדעים משמאל רוצות להגיע לימין, וארנבים מימין רוצים להגיע לשמאל. כל אחד יכול לצעוד קדימה או לקפוץ מעל חיה אחת לתוך רווח. החליפו את כולם בלי להיתקע!">
+    <title>החלפת צפרדעים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/FrogSwap/frogswap"><link rel="alternate" hreflang="en" href="https://noamtoder.com/FrogSwap/frogswap"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/FrogSwap/frogswap"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/FrogSwap/frogswap">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">החלפת צפרדעים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>החלפת צפרדעים</h2>
+                <p id="startText">הקישו על חיה כדי להזיז אותה. צפרדעים זזות רק ימינה וארנבים רק שמאלה. חיה יכולה לצעוד לעלה הריק שלידה, או לקפוץ מעל חיה אחת בדיוק מהסוג השני לעלה הריק שמעבר. לחיות שיכולות לזוז יש זוהר מתחת. העבירו את כל הצפרדעים לימין ואת כל הארנבים לשמאל. אם אף אחד לא יכול לזוז, נתקעתם ומאבדים לב. השתמשו בביטול כדי להחזיר מהלכים. יש 10 חידות, ובכל אחת יותר חיות.</p>
+                <button class="btn" id="startBtn">🐸 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הימנעו מלשים שתי חיות מאותו סוג זו ליד זו מוקדם מדי.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Frog Swap: frogs on the left want to get to the right, and bunnies on the right want to get to the left. Each can step forward or hop over one animal into a gap. Swap them all over without getting stuck!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "frogswapBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LV = [[1, 1], [2, 1], [2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [5, 5], [6, 6]]; let state = "ready", t = 0, row = [], lvl = 0, score = 0, lives = 3, moves = 0, msg = null, anim = null, won = 0, stuck = 0, plan = null, hist = [];
+        function setup() { const [m, n] = LV[lvl]; row = [...Array(m).fill(1), 0, ...Array(n).fill(2)]; moves = 0; won = 0; stuck = 0; plan = null; hist = []; }
+        function start() { lvl = 0; score = 0; lives = 3; setup(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Swap them over!", "החליפו אותם!"), a: 1.3 }; }
+        const target = () => { const [m, n] = LV[lvl]; return [...Array(n).fill(2), 0, ...Array(m).fill(1)]; };
+        function canMove(r, i) { const v = r[i]; if (!v) return -1; const d = v === 1 ? 1 : -1; if (r[i + d] === 0) return i + d; if (r[i + d] && r[i + d] !== v && r[i + 2 * d] === 0) return i + 2 * d; return -1; }
+        function tap(i) { if (state !== "play" || won || stuck || anim) return; const j = canMove(row, i); if (j < 0) { beep(160, 0.08, "square", 0.02); return; } hist.push(row.slice()); anim = { from: i, to: j, v: row[i], f: 0 }; row[i] = 0; moves++; beep(Math.abs(j - i) > 1 ? 700 : 500, 0.05, "triangle", 0.03); }
+        function land() { row[anim.to] = anim.v; anim = null; if (row.join() === target().join()) { const [m, n] = LV[lvl], best = (m + 1) * (n + 1) - 1; won = 0.01; score += 50 + (m + n) * 20; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT(`Swapped in ${moves} moves!`, `הוחלפו ב-${moves} מהלכים!`), a: 1.3 }; return; } if (!row.some((_, i) => canMove(row, i) >= 0)) { stuck = 0.01; lives--; beep(140, 0.4, "sawtooth", 0.05); msg = { s: TT("Stuck! Try again", "תקועים! נסו שוב"), a: 1.3 }; } }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (anim) { anim.f += dt * 4; if (anim.f >= 1) land(); } if (won) { won += dt; if (won > 1.2) { lvl++; if (lvl >= LV.length) { state = "over"; score += lives * 100; Kit.stat("score", score); over(`${TT("All 10 puzzles solved!", "כל 10 החידות נפתרו!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } setup(); msg = { s: TT(`Puzzle ${lvl + 1}`, `חידה ${lvl + 1}`), a: 1.2 }; } } if (stuck) { stuck += dt; if (stuck > 1.3) { if (lives <= 0) { state = "over"; over(`${TT("Puzzles solved", "חידות שנפתרו")}: ${lvl}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } setup(); } } }
+        function geo() { const n = row.length, P = Math.min(64, (W - 20) / n); return { n, P, x0: (W - P * n) / 2, y: 330 }; }
+        function critter(v, x, y, P, hop) { ctx.save(); ctx.translate(x, y - hop); if (v === 1) ctx.scale(-1, 1); Kit.text(ctx, v === 1 ? "🐸" : "🐰", 0, 0, P * 0.72); ctx.restore(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#a9def9"); g.addColorStop(0.45, "#48cae4"); g.addColorStop(1, "#0077b6"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); const { n, P, x0, y } = geo(); for (let i = 0; i < n; i++) { const cx = x0 + i * P + P / 2; ctx.fillStyle = "#2d6a4f"; ctx.beginPath(); ctx.ellipse(cx, y + P * 0.28, P * 0.46, P * 0.2, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#52b788"; ctx.beginPath(); ctx.ellipse(cx, y + P * 0.24, P * 0.44, P * 0.18, 0, 0.3, Math.PI * 2 - 0.1); ctx.fill(); if (row[i] && state === "play" && !anim && !won && !stuck && canMove(row, i) >= 0) { ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + P * 0.24, P * 0.3, P * 0.1, 0, 0, 7); ctx.fill(); } if (row[i]) critter(row[i], cx, y, P, 0); }
+            if (anim) { const a = x0 + anim.from * P + P / 2, b = x0 + anim.to * P + P / 2; critter(anim.v, a + (b - a) * anim.f, y, P, Math.sin(anim.f * Math.PI) * P * (Math.abs(anim.to - anim.from) > 1 ? 1.1 : 0.5)); }
+            const [m, nn] = LV[lvl] || [0, 0]; Kit.text(ctx, `${TT("Puzzle", "חידה")} ${lvl + 1}/10`, 14, 30, 18, "#03045e", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#03045e", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 30, 16, "#fff", "right"); Kit.text(ctx, `${TT("Moves", "מהלכים")}: ${moves} · ${TT("fewest possible", "הכי מעט אפשרי")}: ${(m + 1) * (nn + 1) - 1}`, W / 2, 70, 14, "#03045e", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 200, 22, "#fff", "center", undefined, 900);
+            ctx.fillStyle = "rgba(255,255,255,.85)"; Kit.rr(ctx, 30, 430, W - 60, 76, 12); ctx.fill(); Kit.text(ctx, TT("🐸 move right, 🐰 move left. Step into the gap,", "🐸 זזות ימינה, 🐰 זזים שמאלה. צעד לתוך הרווח,"), W / 2, 456, 13, "#03045e", "center", undefined, 700); Kit.text(ctx, TT("or hop over ONE animal of the other kind. No going back!", "או קפיצה מעל חיה אחת מהסוג השני. אין חזרה אחורה!"), W / 2, 480, 13, "#03045e", "center", undefined, 700);
+            ctx.fillStyle = "#0077b6"; Kit.rr(ctx, W / 2 - 50, 520, 100, 30, 10); ctx.fill(); Kit.text(ctx, TT("↶ Undo", "↶ ביטול"), W / 2, 535, 14, "#fff", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y > 516 && Math.abs(p.x - W / 2) < 54) { if (hist.length && !anim && !won && !stuck && state === "play") { row = hist.pop(); moves++; } return; } const { n, P, x0, y } = geo(); if (p.y > y - P && p.y < y + P) tap(Math.floor((p.x - x0) / P)); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.fs = { get s() { return { state, lvl, lives }; }, ai() { if (state !== "play" || anim || won || stuck) return; if (!plan) { const goal = target().join(), seen = new Map([[row.join(), null]]), q = [row.slice()]; while (q.length) { const r = q.shift(), k = r.join(); if (k === goal) break; for (let i = 0; i < r.length; i++) { const j = canMove(r, i); if (j < 0) continue; const nr = r.slice(); nr[j] = nr[i]; nr[i] = 0; const nk = nr.join(); if (!seen.has(nk)) { seen.set(nk, [k, i]); q.push(nr); } } } plan = []; let k = goal; while (seen.get(k)) { const [pk, i] = seen.get(k); plan.unshift(i); k = pk; } } if (plan.length) tap(plan.shift()); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על החלפת צפרדעים</h2><p>זו חידה עתיקה מאוד שנקראת לפעמים צפרדעים וקרפדות. כשיש אותו מספר חיות בכל צד, מספר המהלכים המינימלי הוא תמיד ‎(n + 1) × (n + 1) − 1, כך שעם 3 בכל צד זה 15.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על חיה</td><td>צעד או קפיצה</td></tr><tr><td>ביטול</td><td>החזרת מהלך</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>התבנית מתחלפת: צפרדע, ארנב, צפרדע, ארנב.</li><li>קפצו בכל פעם שאפשר.</li><li>ביטול הוא בחינם.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Frog Swap</h3><p>Glowing animals can move.</p><p>Getting stuck costs a heart.</p><p>Finish all 10 for a bonus.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PegSolitaire/pegsolitaire">סוליטר יתדות</a><a href="/he/RiverCrossing/rivercrossing">חציית הנהר</a><a href="/he/Hanoi/hanoi">מגדלי האנוי</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
