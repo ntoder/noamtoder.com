@@ -1,0 +1,115 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="כל פס מנגן תו כשמקישים עליו. הקשיבו היטב וגררו את הפסים לפי הסדר, מהתו הנמוך משמאל ועד הגבוה מימין!">
+    <title>מיון צלילים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/PitchSort/pitchsort"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PitchSort/pitchsort"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PitchSort/pitchsort"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PitchSort/pitchsort">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">מיון צלילים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>מיון צלילים</h2>
+                <p id="startText">כל הפסים נראים אותו דבר, אז צריך להשתמש באוזניים. הקישו על פס כדי לשמוע את התו שלו, וגררו אותו שמאלה או ימינה כדי להזיז אותו. שימו את התו הנמוך ביותר משמאל ואת הגבוה ביותר מימין, ואז לחצו בדיקת סדר. אם זה נכון, התווים מתנגנים לפי הסדר כמו סולם עולה. כל סיבוב מוסיף תווים, ובסיבובים מאוחרים התווים קרובים יותר זה לזה. שמונה סיבובים; הצלחה בניסיון הראשון שווה הכי הרבה.</p>
+                <button class="btn" id="startBtn">🎚️ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">מצאו קודם את התו הנמוך ביותר, אחר כך את הגבוה, ואז מלאו את האמצע.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Pitch Sort: each bar plays a note when you tap it. Listen carefully and drag the bars into order, from the lowest note on the left to the highest on the right!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "pitchsortBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+        let AC = null; const ac = () => (AC = AC || new (window.AudioContext || window.webkitAudioContext)()); const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
+        function note(m, dur = 0.4, type = "triangle", vol = 0.12) { if (Kit.muted) return; try { const a = ac(), t0 = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = mf(m); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.05); } catch (e) {} }
+        function drum(k, vol = 0.3) { if (Kit.muted) return; try { const a = ac(), t0 = a.currentTime; if (k === 0) { const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(150, t0); o.frequency.exponentialRampToValueAtTime(40, t0 + 0.25); g.gain.setValueAtTime(vol * 1.6, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.32); return; } const len = k === 3 ? 0.9 : k === 1 ? 0.2 : 0.06, b = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, k === 3 ? 1.5 : 3); const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; f.type = k === 1 ? "bandpass" : "highpass"; f.frequency.value = k === 1 ? 1800 : 7000; g.gain.value = vol * (k === 2 ? 0.6 : 1); s.connect(f).connect(g).connect(a.destination); s.start(t0); if (k === 1) note(50, 0.12, "triangle", vol * 0.4); } catch (e) {} }
+        const NN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const SONGS = [[TT("Twinkle, Twinkle, Little Star", "נצנץ נצנץ כוכב קטן"), [60, 60, 67, 67, 69, 69, 67, 0, 65, 65, 64, 64, 62, 62, 60]], [TT("Ode to Joy", "האודה לשמחה"), [64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62]], [TT("Mary Had a Little Lamb", "למרי היה כבש קטן"), [64, 62, 60, 62, 64, 64, 64, 0, 62, 62, 62, 0, 64, 67, 67]], [TT("Frère Jacques", "האח יעקב"), [60, 62, 64, 60, 60, 62, 64, 60, 64, 65, 67, 0, 64, 65, 67]], [TT("Jingle Bells", "ג׳ינגל בלס"), [64, 64, 64, 0, 64, 64, 64, 0, 64, 67, 60, 62, 64]], [TT("London Bridge", "גשר לונדון"), [67, 69, 67, 65, 64, 65, 67, 0, 62, 64, 65, 0, 64, 65, 67]], [TT("Row, Row, Row Your Boat", "שוט, שוט את הסירה"), [60, 60, 60, 62, 64, 0, 64, 62, 64, 65, 67]], [TT("Old MacDonald", "לדוד משה הייתה חווה"), [67, 67, 67, 62, 64, 64, 62, 0, 71, 71, 69, 69, 67]], [TT("Hot Cross Buns", "לחמניות חמות"), [64, 62, 60, 0, 64, 62, 60, 0, 60, 60, 60, 60, 62, 62, 62, 62, 64, 62, 60]], [TT("When the Saints Go Marching In", "כשהקדושים צועדים"), [60, 64, 65, 67, 0, 60, 64, 65, 67, 0, 60, 64, 65, 67, 64, 60, 64, 62]], [TT("Au Clair de la Lune", "לאור הירח"), [60, 60, 60, 62, 64, 0, 62, 0, 60, 64, 62, 62, 60]], [TT("Itsy Bitsy Spider", "העכביש הקטנטן"), [55, 60, 60, 60, 62, 64, 64, 0, 64, 62, 60, 62, 64, 60]]];
+
+        let state = "ready", t = 0, bars = [], round = 0, score = 0, tries = 0, drag = null, msg = null, wait = 0, lit = -1, litT = 0, dx0 = 0;
+        const COLS = ["#ef476f", "#f78c6b", "#ffd166", "#06d6a0", "#118ab2", "#073b4c", "#8338ec"];
+        function newRound() { round++; const n = Math.min(7, 3 + Math.floor((round - 1) / 2)), gap = round > 5 ? 1 : round > 3 ? 2 : 3; const base = 57 + ((Math.random() * 6) | 0); const ms = []; while (ms.length < n) { const m = base + ((Math.random() * (n * gap + 4)) | 0); if (!ms.some((x) => Math.abs(x - m) < gap)) ms.push(m); } bars = ms.map((m, i) => ({ m, c: COLS[i % COLS.length] })).sort(() => Math.random() - 0.5); if (bars.every((b, i) => i === 0 || bars[i - 1].m < b.m)) bars.reverse(); tries = 0; msg = { s: TT(`Round ${round}: ${n} notes`, `סיבוב ${round}: ${n} תווים`), a: 1.5 }; }
+        function start() { round = 0; score = 0; newRound(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const bw = () => Math.min(80, (W - 40) / bars.length - 8), bx = (i) => W / 2 - (bars.length * (bw() + 8)) / 2 + i * (bw() + 8) + 4;
+        function playBar(i) { note(bars[i].m, 0.6, "triangle", 0.15); lit = i; litT = 0.5; }
+        function check() { if (state !== "play" || wait > 0) return; tries++; const ok = bars.every((b, i) => i === 0 || bars[i - 1].m < b.m); if (ok) { const p = 30 + bars.length * 15 - (tries - 1) * 10; score += Math.max(10, p); Kit.stat("score", score); msg = { s: TT("Perfect order! Listen…", "סדר מושלם! הקשיבו…"), a: 2 }; bars.forEach((b, i) => setTimeout(() => { note(b.m, 0.3, "triangle", 0.14); lit = i; litT = 0.3; }, 200 + i * 260)); wait = 2.4; } else { const wrong = bars.findIndex((b, i) => i > 0 && bars[i - 1].m > b.m); msg = { s: TT("Not yet: something is out of order", "עדיין לא: משהו לא בסדר"), a: 1.4 }; beep(160, 0.12, "square", 0.03); } }
+        function update(dt) { if (msg) msg.a -= dt; litT -= dt; if (litT <= 0) lit = -1; if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0) { if (round >= 8) { state = "over"; over(`${TT("Eight rounds sorted!", "שמונה סיבובים מוינו!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newRound(); } } }
+        function draw() { ctx.fillStyle = "#2b2d42"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, TT("low", "נמוך"), 30, 360, 13, "#8d99ae", "center", undefined, 900); Kit.text(ctx, TT("high", "גבוה"), W - 30, 360, 13, "#8d99ae", "center", undefined, 900); bars.forEach((b, i) => { if (drag && drag.i === i) return; const x = bx(i); ctx.fillStyle = b.c; ctx.globalAlpha = lit === i ? 1 : 0.85; Kit.rr(ctx, x, 150 - (lit === i ? 8 : 0), bw(), 190, 14); ctx.fill(); ctx.globalAlpha = 1; Kit.text(ctx, lit === i ? "🔊" : "♪", x + bw() / 2, 245, 26, "#fff"); }); if (drag) { const b = bars[drag.i]; ctx.fillStyle = b.c; Kit.rr(ctx, drag.x - bw() / 2, 140, bw(), 190, 14); ctx.fill(); Kit.text(ctx, "♪", drag.x, 235, 26, "#fff"); }
+            ctx.fillStyle = "#06d6a0"; Kit.rr(ctx, W / 2 - 90, 400, 180, 54, 16); ctx.fill(); Kit.text(ctx, TT("✓ Check order", "✓ בדיקת סדר"), W / 2, 427, 17, "#fff", "center", undefined, 900); Kit.text(ctx, TT("Tap a bar to hear it · drag to move it", "הקישו על פס כדי לשמוע · גררו כדי להזיז"), W / 2, 480, 12, "#8d99ae");
+            Kit.text(ctx, `${TT("Round", "סיבוב")} ${round}/8`, 16, 30, 16, "#fff", "left", undefined, 900); Kit.text(ctx, String(score), W - 16, 30, 18, "#fff", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 90, 16, "#ffd166", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || wait > 0) return; const p = Kit.point(cv, e); if (p.y > 396 && p.y < 458 && Math.abs(p.x - W / 2) < 94) return check(); for (let i = 0; i < bars.length; i++) { const x = bx(i); if (p.x > x && p.x < x + bw() && p.y > 140 && p.y < 345) { playBar(i); drag = { i, x: p.x, sx: p.x, moved: false }; return; } } }); cv.addEventListener("pointermove", (e) => { if (!drag) return; const p = Kit.point(cv, e); drag.x = p.x; if (Math.abs(p.x - drag.sx) > 8) drag.moved = true; }); addEventListener("pointerup", () => { if (!drag) return; if (drag.moved) { let j = 0, bd = 1e9; for (let k = 0; k < bars.length; k++) { const d = Math.abs(bx(k) + bw() / 2 - drag.x); if (d < bd) { bd = d; j = k; } } const [b] = bars.splice(drag.i, 1); bars.splice(j, 0, b); beep(400, 0.03, "triangle", 0.02); } drag = null; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ps2 = { get s() { return { state, round, score }; }, ai() { if (state !== "play" || wait > 0) return; const i = bars.findIndex((b, k) => k > 0 && bars[k - 1].m > b.m); if (i < 0) return check(); [bars[i - 1], bars[i]] = [bars[i], bars[i - 1]]; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על מיון צלילים</h2><p>גובה צליל הוא כמה הצליל גבוה או נמוך. הוא תלוי בכמה מהר משהו רוטט: ככל שהרטט מהיר יותר, התו גבוה יותר. תווים נמוכים מגיעים מרטטים גדולים ואיטיים, כמו תוף בס או טובה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על פס</td><td>שמיעת התו</td></tr><tr><td>גרירה</td><td>הזזה</td></tr><tr><td>בדיקת סדר</td><td>בדיקה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>השוו שני פסים בכל פעם.</li><li>זמזום התווים יכול לעזור.</li><li>בסיבובים מאוחרים התווים רחוקים רק צעד אחד.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Pitch Sort</h3><p>Wrong checks cost a few points.</p><p>Eight rounds per game.</p><p>Headphones make it easier.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PitchEar/pitchear">אוזן מוזיקלית</a><a href="/he/PitchSlide/pitchslide">החלקת צלילים</a><a href="/he/BottleTuner/bottletuner">כיוון בקבוקים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

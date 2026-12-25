@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Melody Run: a free musical runner game. Jump to grab note blocks and play famous old tunes as you run.">
+    <title>Melody Run · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/MelodyRun/melodyrun"><link rel="alternate" hreflang="en" href="https://noamtoder.com/MelodyRun/melodyrun"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/MelodyRun/melodyrun"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/MelodyRun/melodyrun"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Melody <span>Run</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Melody Run</h2>
+                <p id="startText">The runner keeps going by itself. Coloured note blocks float at three heights: low notes sit on the ground, middle notes need a small jump and high notes need a big one. Tap for a small jump, or hold and let go for a big jump (Space works too). Grabbing a block plays its note, so catching them all plays the song. Finish a song without missing a block for a bonus. Four songs per run, and you speed up after each one.</p>
+                <button class="btn" id="startBtn">🎶 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Higher blocks are higher notes, just like on a stave.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Melody Run: your runner dashes along and every note block you grab plays the next note of a song. Tap to jump to high notes, stay low for low ones, and play the whole tune!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "melodyrunBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+        let AC = null; const ac = () => (AC = AC || new (window.AudioContext || window.webkitAudioContext)()); const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
+        function note(m, dur = 0.4, type = "triangle", vol = 0.12) { if (Kit.muted) return; try { const a = ac(), t0 = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = mf(m); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.05); } catch (e) {} }
+        function drum(k, vol = 0.3) { if (Kit.muted) return; try { const a = ac(), t0 = a.currentTime; if (k === 0) { const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(150, t0); o.frequency.exponentialRampToValueAtTime(40, t0 + 0.25); g.gain.setValueAtTime(vol * 1.6, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.32); return; } const len = k === 3 ? 0.9 : k === 1 ? 0.2 : 0.06, b = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, k === 3 ? 1.5 : 3); const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; f.type = k === 1 ? "bandpass" : "highpass"; f.frequency.value = k === 1 ? 1800 : 7000; g.gain.value = vol * (k === 2 ? 0.6 : 1); s.connect(f).connect(g).connect(a.destination); s.start(t0); if (k === 1) note(50, 0.12, "triangle", vol * 0.4); } catch (e) {} }
+        const NN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const SONGS = [[TT("Twinkle, Twinkle, Little Star", "נצנץ נצנץ כוכב קטן"), [60, 60, 67, 67, 69, 69, 67, 0, 65, 65, 64, 64, 62, 62, 60]], [TT("Ode to Joy", "האודה לשמחה"), [64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62]], [TT("Mary Had a Little Lamb", "למרי היה כבש קטן"), [64, 62, 60, 62, 64, 64, 64, 0, 62, 62, 62, 0, 64, 67, 67]], [TT("Frère Jacques", "האח יעקב"), [60, 62, 64, 60, 60, 62, 64, 60, 64, 65, 67, 0, 64, 65, 67]], [TT("Jingle Bells", "ג׳ינגל בלס"), [64, 64, 64, 0, 64, 64, 64, 0, 64, 67, 60, 62, 64]], [TT("London Bridge", "גשר לונדון"), [67, 69, 67, 65, 64, 65, 67, 0, 62, 64, 65, 0, 64, 65, 67]], [TT("Row, Row, Row Your Boat", "שוט, שוט את הסירה"), [60, 60, 60, 62, 64, 0, 64, 62, 64, 65, 67]], [TT("Old MacDonald", "לדוד משה הייתה חווה"), [67, 67, 67, 62, 64, 64, 62, 0, 71, 71, 69, 69, 67]], [TT("Hot Cross Buns", "לחמניות חמות"), [64, 62, 60, 0, 64, 62, 60, 0, 60, 60, 60, 60, 62, 62, 62, 62, 64, 62, 60]], [TT("When the Saints Go Marching In", "כשהקדושים צועדים"), [60, 64, 65, 67, 0, 60, 64, 65, 67, 0, 60, 64, 65, 67, 64, 60, 64, 62]], [TT("Au Clair de la Lune", "לאור הירח"), [60, 60, 60, 62, 64, 0, 62, 0, 60, 64, 62, 62, 60]], [TT("Itsy Bitsy Spider", "העכביש הקטנטן"), [55, 60, 60, 60, 62, 64, 64, 0, 64, 62, 60, 62, 64, 60]]];
+
+        const GY = H - 120, RX = 120; let state = "ready", t = 0, wx = 0, sp = 210, y = 0, vy = 0, air = false, blocks = [], songI = 0, got = 0, miss = 0, played = 0, score = 0, msg = null, bot = null, title = "", notesUp = [], hold = false;
+        function lvl(m) { return m >= 67 ? 2 : m >= 63 ? 1 : 0; }
+        function newSong() { const s = SONGS[songI % SONGS.length]; title = s[0]; let x = wx + 500; blocks = []; for (const m of s[1]) { if (m) blocks.push({ m, x, h: lvl(m), got: false, gone: false }); x += 150; } }
+        function start() { wx = 0; sp = 210; y = 0; vy = 0; air = false; songI = (Math.random() * SONGS.length) | 0; got = 0; miss = 0; played = 0; score = 0; notesUp = []; newSong(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: title, a: 2 }; }
+        const BH = [0, 95, 175];
+        function jump(big) { if (air || state !== "play") return; air = true; vy = big ? -720 : -560; }
+        function update(dt) { if (msg) msg.a -= dt; notesUp.forEach((n) => (n.a -= dt)); notesUp = notesUp.filter((n) => n.a > 0); if (state !== "play") return; wx += sp * dt; if (air) { vy += 1700 * dt; y += vy * dt; if (y >= 0) { y = 0; air = false; } } if (!air && (hold || Kit.keys.has("j"))) holdT += dt; if (bot) bot();
+            for (const b of blocks) { if (b.got || b.gone) continue; const bx = b.x - wx; if (Math.abs(bx - RX) < 26) { const ry = -y; const by = BH[b.h]; if (Math.abs(ry + 30 - (by + 30)) < 44) { b.got = true; got++; note(b.m, 0.5, "triangle", 0.14); note(b.m - 12, 0.5, "sine", 0.06); score += 20; Kit.stat("score", score); notesUp.push({ x: RX, y: GY - by - 60, s: NN[b.m % 12], a: 0.8 }); } } if (bx < RX - 40 && !b.got) { b.gone = true; miss++; beep(160, 0.08, "square", 0.02); } }
+            if (blocks.every((b) => b.got || b.gone) && blocks.length) { played++; const perfect = blocks.every((b) => b.got); if (perfect) score += 150; Kit.stat("score", score); msg = { s: perfect ? TT("Perfect song! +150", "שיר מושלם! ‎+150") : TT("Song done!", "השיר הסתיים!"), a: 1.6 }; if (played >= 4 || miss >= 12) { state = "over"; over(`${TT("Songs played", "שירים שנוגנו")}: ${played}<br>${TT("Notes caught", "תווים שנתפסו")}: ${got}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } songI++; sp += 20; newSong(); setTimeout(() => state === "play" && (msg = { s: title, a: 2 }), 1400); } }
+        let holdT = 0;
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#3a0ca3"); g.addColorStop(1, "#7209b7"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 5; k++) { ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 120 + k * 22); ctx.lineTo(W, 120 + k * 22); ctx.stroke(); } for (let k = 0; k < 8; k++) Kit.text(ctx, "♪", ((k * 97 - wx * 0.2) % W + W) % W, 130 + (k % 5) * 22, 18, "rgba(255,255,255,.25)"); ctx.fillStyle = "#4cc9f0"; ctx.fillRect(0, GY, W, H - GY); ctx.fillStyle = "#4895ef"; for (let x = -(wx % 40); x < W; x += 40) ctx.fillRect(x, GY, 20, 6);
+            for (const b of blocks) { if (b.got) continue; const bx = b.x - wx; if (bx < -40 || bx > W + 40) continue; const by = GY - BH[b.h] - 30; ctx.globalAlpha = b.gone ? 0.3 : 1; ctx.fillStyle = `hsl(${(b.m % 12) * 30},80%,62%)`; Kit.rr(ctx, bx - 22, by - 22, 44, 44, 10); ctx.fill(); Kit.text(ctx, "♪", bx, by - 2, 24, "#fff", "center", undefined, 900); Kit.text(ctx, NN[b.m % 12], bx, by + 14, 10, "#fff", "center", undefined, 900); ctx.globalAlpha = 1; }
+            const ry = GY + y; ctx.save(); ctx.translate(RX, ry); ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = 6; ctx.lineCap = "round"; const a = air ? 0.8 : Math.sin(wx / 14); ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(Math.sin(a) * 12, 0); ctx.moveTo(0, -22); ctx.lineTo(-Math.sin(a) * 12, 0); ctx.moveTo(0, -22); ctx.lineTo(0, -46); ctx.moveTo(0, -42); ctx.lineTo(-Math.sin(a) * 14, -28); ctx.moveTo(0, -42); ctx.lineTo(Math.sin(a) * 14, -28); ctx.stroke(); ctx.fillStyle = "#ffd60a"; ctx.beginPath(); ctx.arc(0, -56, 9, 0, 7); ctx.fill(); ctx.restore();
+            for (const n of notesUp) Kit.text(ctx, n.s, n.x, n.y - (0.8 - n.a) * 50, 18, "#fff", "center", undefined, 900);
+            Kit.text(ctx, String(score), W - 16, 28, 18, "#fff", "right", undefined, 900); Kit.text(ctx, `🎵 ${played}/4`, 16, 28, 16, "#fff", "left", undefined, 900); Kit.text(ctx, `${TT("Missed", "פספוסים")} ${miss}`, 16, 52, 12, "#f72585", "left", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 80, 18, "#ffd60a", "center", undefined, 900); Kit.text(ctx, TT("Tap = small jump · hold & let go = big jump", "הקשה = קפיצה קטנה · החזקה ושחרור = קפיצה גדולה"), W / 2, H - 22, 12, "#fff"); }
+        cv.addEventListener("pointerdown", () => { hold = true; holdT = 0; }); addEventListener("pointerup", () => { if (hold) jump(holdT > 0.12); hold = false; }); Kit.onKeys({ Space: "j", ArrowUp: "j" }); addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "ArrowUp") { if (!e.repeat) holdT = 0; } }); addEventListener("keyup", (e) => { if (e.code === "Space" || e.code === "ArrowUp") jump(holdT > 0.12); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.mr = { get s() { return { state, played, got }; }, ai() { bot = () => { const b = blocks.find((b) => !b.got && !b.gone && b.x - wx > RX - 10); if (!b || air || !b.h) return; const d = b.x - wx - RX, tt = b.h === 2 ? 0.27 : 0.2; if (d < sp * tt + 6 && d > sp * tt - 8) jump(b.h === 2); }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Melody Run</h2><p>Music is written with high notes higher up and low notes lower down, so a melody is really a picture of notes going up and down. This game turns that picture into a path to run along.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / Space</td><td>Small jump</td></tr><tr><td>Hold & let go</td><td>Big jump</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Ground-level notes are caught by running into them.</li><li>Big jumps take longer: start early.</li><li>Each note shows its letter name.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Melody Run</h3><p>Perfect songs earn 150 bonus points.</p><p>The run ends after four songs.</p><p>Turn the sound on to hear the tunes.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PianoPlay/pianoplay">Piano Play</a><a href="/Xylophone/xylophone">Xylophone</a><a href="/PogoJump/pogojump">Pogo Jump</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
