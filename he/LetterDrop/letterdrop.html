@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="אריחי אותיות ממשיכים ליפול לבאר. גררו דרך אותיות סמוכות כדי לאיית מילים באנגלית ולנקות אותן. מילים ארוכות שוות הרבה, אבל אל תתנו לאריחים להגיע למעלה!">
+    <title>אותיות נופלות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/LetterDrop/letterdrop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/LetterDrop/letterdrop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/LetterDrop/letterdrop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/LetterDrop/letterdrop">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">אותיות נופלות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>אותיות נופלות</h2>
+                <p id="startText">אריחי אותיות חדשים נופלים לבאר כל שנייה או שתיים. לחצו על אות וגררו דרך אריחים שנוגעים זה בזה (לצדדים, למעלה, למטה או באלכסון) כדי לאיית מילה של שלוש אותיות או יותר, ואז שחררו. אם זו מילה אמיתית באנגלית, האריחים נעלמים ואלה שמעליהם יורדים. כל אריח מראה את הנקודות שלו: אותיות נדירות שוות יותר, והסכום מוכפל באורך המילה. אם לאריח חדש אין איפה לנחות למעלה, המשחק נגמר.</p>
+                <button class="btn" id="startBtn">🔤 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">נקו קודם את העמודות הגבוהות.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Letter Drop: letter tiles keep falling into the well. Drag across touching letters to spell English words and clear them away. Long words score big, but don't let the tiles reach the top!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "letterdropBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+        let DICT = null; fetch("/vendor/words-en.txt").then((r) => r.text()).then((x) => { DICT = new Set(x.split("\n").filter((w) => w && w[0] !== "#")); }).catch(() => (DICT = new Set()));
+        let COMMON = null; fetch("/vendor/words-common.txt").then((r) => r.text()).then((x) => { COMMON = x.split("\n").filter((w) => w && w[0] !== "#"); }).catch(() => (COMMON = []));
+
+        const C = 7, R = 9, S = 58, OX = (W - C * S) / 2, OY = 22; let state = "ready", t = 0, g = [], chain = [], drag = false, score = 0, spawn = 0, rate = 2.6, msg = null, waiting = false, PRE = null, pops = [], words = 0, longest = "";
+        const BAG = "eeeeeeeeeeeeaaaaaaaaaiiiiiiiiioooooooonnnnnnrrrrrrttttttllllssssuuuuddddgggbbccmmppffhhvvwwyykjxqz", VAL = { a: 1, e: 1, i: 1, o: 1, u: 1, l: 1, n: 1, r: 1, s: 1, t: 1, d: 2, g: 2, b: 3, c: 3, m: 3, p: 3, f: 4, h: 4, v: 4, w: 4, y: 4, k: 5, j: 8, x: 8, q: 10, z: 10 };
+        function rl() { const vow = g.flat().filter((c) => c && "aeiou".includes(c.l)).length, tot = g.flat().filter(Boolean).length; if (tot > 3 && vow / tot < 0.3) return "aeiou"[(Math.random() * 5) | 0]; return BAG[(Math.random() * BAG.length) | 0]; }
+        function start() { if (!DICT) { waiting = true; Kit.hide("start"); return; } waiting = false; if (!PRE) { PRE = new Set(); for (const w of DICT) for (let i = 1; i <= w.length; i++) PRE.add(w.slice(0, i)); } g = Array.from({ length: R }, () => Array(C).fill(null)); for (let y = R - 3; y < R; y++) for (let x = 0; x < C; x++) g[y][x] = { l: rl(), fy: y }; chain = []; score = 0; spawn = 1.5; rate = 2.6; words = 0; longest = ""; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Drag through letters to make words", "גררו דרך אותיות כדי ליצור מילים"), a: 2 }; }
+        const word = () => chain.map(([x, y]) => g[y][x].l).join("");
+        function settle() { for (let x = 0; x < C; x++) { const col = []; for (let y = R - 1; y >= 0; y--) if (g[y][x]) col.push(g[y][x]); for (let y = R - 1, k = 0; y >= 0; y--, k++) g[y][x] = col[k] || null; } }
+        function submit() { const w = word(); if (w.length >= 3 && DICT.has(w)) { const p = w.split("").reduce((a, c) => a + VAL[c], 0) * w.length * 5; score += p; words++; if (w.length > longest.length) longest = w; Kit.stat("score", score); for (const [x, y] of chain) { pops.push({ x: OX + x * S + S / 2, y: OY + y * S + S / 2, l: g[y][x].l, a: 0.5 }); g[y][x] = null; } settle(); msg = { s: `${w.toUpperCase()} +${p}`, a: 1.1 }; Kit.tune(w.length >= 5 ? [523, 659, 784, 1046] : [660, 880], 0.05, "triangle", 0.04); rate = Math.max(1.1, 2.6 - words * 0.04); } else if (w.length >= 2) { beep(160, 0.08, "square", 0.02); msg = { s: w.length < 3 ? TT("Words need 3+ letters", "מילים צריכות 3 אותיות לפחות") : TT(`${w.toUpperCase()}? Not a word`, `${w.toUpperCase()}? לא מילה`), a: 0.9 }; } chain = []; }
+        function drop() { const cols = [...Array(C).keys()].filter((x) => !g[0][x]); if (!cols.length) { state = "done"; setTimeout(() => { state = "over"; over(`${TT("Words made", "מילים שנוצרו")}: ${words}${longest ? `<br>${TT("Longest", "הארוכה ביותר")}: <b>${longest.toUpperCase()}</b>` : ""}<br>${TT("Score", "ניקוד")}: ${score}`, score); }, 500); beep(120, 0.4, "sawtooth", 0.05); return; } const x = cols[(Math.random() * cols.length) | 0]; g[0][x] = { l: rl(), fy: -1 }; settle(); }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (waiting && DICT) start(); for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const c = g[y] && g[y][x]; if (c) c.fy += (y - c.fy) * Math.min(1, dt * 10); } if (state !== "play") return; spawn -= dt; if (spawn <= 0) { spawn = rate; drop(); } }
+        function draw() { ctx.fillStyle = "#3d405b"; ctx.fillRect(0, 0, W, H); if (waiting) { Kit.text(ctx, TT("Loading words…", "טוען מילים…"), W / 2, H / 2, 18, "#fff"); return; } ctx.fillStyle = "#2b2d42"; Kit.rr(ctx, OX - 6, OY - 6, C * S + 12, R * S + 12, 12); ctx.fill(); ctx.fillStyle = "rgba(230,57,70,.18)"; ctx.fillRect(OX, OY, C * S, S); if (chain.length > 1) { ctx.strokeStyle = "rgba(255,209,102,.7)"; ctx.lineWidth = 10; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath(); chain.forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, OX + x * S + S / 2, OY + y * S + S / 2)); ctx.stroke(); }
+            for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const c = g[y] && g[y][x]; if (!c) continue; const px = OX + x * S, py = OY + c.fy * S, inC = chain.some((q) => q[0] === x && q[1] === y); ctx.fillStyle = inC ? "#ffd166" : "#f4f1de"; Kit.rr(ctx, px + 3, py + 3, S - 6, S - 6, 9); ctx.fill(); Kit.text(ctx, c.l.toUpperCase(), px + S / 2, py + S / 2 + 1, 26, "#3d405b", "center", undefined, 900); Kit.text(ctx, String(VAL[c.l]), px + S - 12, py + S - 12, 10, "#81b29a", "center", undefined, 900); }
+            for (const p of pops) Kit.text(ctx, p.l.toUpperCase(), p.x, p.y - (0.5 - p.a) * 60, 26 * (1 + (0.5 - p.a)), `rgba(255,209,102,${p.a * 2})`, "center", undefined, 900);
+            const by = OY + R * S + 10; Kit.text(ctx, chain.length ? word().toUpperCase() : msg && msg.a > 0 ? msg.s : "", W / 2, by + 10, 18, "#ffd166", "center", undefined, 900); Kit.text(ctx, String(score), W - 16, by + 10, 16, "#fff", "right", undefined, 900); Kit.text(ctx, `${words} ${TT("words", "מילים")}`, 16, by + 10, 14, "#f2cc8f", "left", undefined, 800); }
+        function cellAt(p) { const x = Math.floor((p.x - OX) / S), y = Math.floor((p.y - OY) / S); if (x < 0 || y < 0 || x >= C || y >= R || !g[y][x]) return null; const cx = OX + x * S + S / 2, cy = OY + y * S + S / 2; return Math.hypot(p.x - cx, p.y - cy) < S * 0.42 ? [x, y] : null; }
+        function add(c) { if (!c) return; if (chain.length >= 2) { const pr = chain[chain.length - 2]; if (pr[0] === c[0] && pr[1] === c[1]) { chain.pop(); return; } } if (chain.some((q) => q[0] === c[0] && q[1] === c[1])) return; const l = chain[chain.length - 1]; if (l && Math.max(Math.abs(l[0] - c[0]), Math.abs(l[1] - c[1])) !== 1) return; chain.push(c); beep(400 + chain.length * 40, 0.025, "triangle", 0.015); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; drag = true; chain = []; add(cellAt(Kit.point(cv, e))); }); cv.addEventListener("pointermove", (e) => drag && add(cellAt(Kit.point(cv, e)))); addEventListener("pointerup", () => { if (drag && state === "play") submit(); drag = false; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ld = { get s() { return { state, words, score }; }, ai() { if (state !== "play" || Math.random() < 0.6) return; let best = null; const dfs = (path, s) => { if (s.length >= 3 && DICT.has(s) && (!best || s.length > best.length)) best = path.slice(); if (path.length >= 6 || (best && best.length >= 5)) return; const [x, y] = path[path.length - 1]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= C || ny >= R || !g[ny][nx] || path.some((q) => q[0] === nx && q[1] === ny)) continue; const ns = s + g[ny][nx].l; if (!PRE.has(ns)) continue; path.push([nx, ny]); dfs(path, ns); path.pop(); } }; for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (g[y][x]) dfs([[x, y]], g[y][x].l); if (best) { chain = best; submit(); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על אותיות נופלות</h2><p>משחקי מילים כאלה משלבים שתי מיומנויות בבת אחת: זיהוי דפוסים של אותיות ותכנון איפה האריחים הבאים ינחתו. הפס האדום למעלה מסמן את אזור הסכנה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גרירה</td><td>איות מילה</td></tr><tr><td>גרירה אחורה</td><td>הסרת האות האחרונה</td></tr><tr><td>שחרור</td><td>שליחה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>אלכסונים נחשבים.</li><li>רבים עם ‎-s הם דרך קלה להאריך.</li><li>Q ו-Z שוות 10 נקודות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Letter Drop</h3><p>Tiles fall faster as you make more words.</p><p>Short words are fine in an emergency.</p><p>Your longest word is shown at the end.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/WordSearch/wordsearch">תפזורת</a><a href="/he/TypingRain/typingrain">גשם של מילים</a><a href="/Tetris/tetris">Tetris</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

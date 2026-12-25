@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="אתמול, היום או מחר? קראו כל משפט באנגלית, חפשו את רמז הזמן ובחרו את הפועל שמתאים. went,‏ go או will go?">
+    <title>זמני הפועל · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/VerbTime/verbtense"><link rel="alternate" hreflang="en" href="https://noamtoder.com/VerbTime/verbtense"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/VerbTime/verbtense"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/VerbTime/verbtense">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">זמני הפועל</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>זמני הפועל</h2>
+                <p id="startText">בכל משפט באנגלית יש רווח. חפשו רמז זמן כמו yesterday,‏ every morning,‏ right now או next week, והקישו על הפועל שמתאים: עבר (went), הווה (goes, is going) או עתיד (will go). יש לכם 12 שניות לכל משפט; תשובות מהירות ורצפים שווים יותר. אחרי שעונים, המשפט המלא מופיע עם הרמז מתחת. שנים עשר משפטים במשחק.</p>
+                <button class="btn" id="startBtn">⏰ התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">yesterday ו-last week פירושם עבר; tomorrow ו-next week פירושם עתיד.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Verb Time: yesterday, today or tomorrow? Read each English sentence, look for the time clue, and pick the verb that fits. Went, go or will go?
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "verbtenseBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const Q = [["Yesterday I ___ to the park.", ["went", "go", "will go"], 0], ["Tomorrow we ___ our grandma.", ["will visit", "visited", "visits"], 0], ["Every morning she ___ her teeth.", ["brushes", "brushed", "will brush"], 0], ["Last night it ___ a lot.", ["rained", "rains", "will rain"], 0], ["Next week they ___ a new car.", ["will buy", "bought", "buys"], 0], ["Right now he ___ a book.", ["is reading", "read", "will read"], 0], ["Two days ago we ___ pizza.", ["ate", "eat", "will eat"], 0], ["He usually ___ the bus to school.", ["takes", "took", "will take"], 0], ["Last summer I ___ to swim.", ["learned", "learn", "will learn"], 0], ["Look! The baby ___.", ["is sleeping", "slept", "sleeps"], 0], ["In 2050 people ___ to Mars.", ["will travel", "travelled", "travel"], 0], ["Yesterday my dog ___ my shoe.", ["chewed", "chews", "will chew"], 0], ["She ___ football every Saturday.", ["plays", "played", "will play"], 0], ["This morning I ___ my keys.", ["lost", "lose", "will lose"], 0], ["Tonight we ___ a film.", ["will watch", "watched", "watch"], 0], ["Listen! Someone ___ the piano.", ["is playing", "played", "plays"], 0], ["Last year she ___ ten years old.", ["was", "is", "will be"], 0], ["My birthday ___ next Tuesday.", ["will be", "was", "were"], 0], ["Fish ___ in water.", ["live", "lived", "will live"], 0], ["Yesterday they ___ a big cake.", ["made", "make", "will make"], 0], ["Soon the train ___.", ["will arrive", "arrived", "arrives"], 0], ["At the moment I ___ my homework.", ["am doing", "did", "do"], 0], ["Long ago dinosaurs ___ on Earth.", ["lived", "live", "will live"], 0], ["Water ___ at 100 degrees.", ["boils", "boiled", "will boil"], 0], ["Last week we ___ a castle.", ["saw", "see", "will see"], 0], ["After lunch I ___ you.", ["will call", "called", "call"], 0], ["Every night the owl ___.", ["hoots", "hooted", "will hoot"], 0], ["Yesterday he ___ his bike.", ["rode", "rides", "will ride"], 0], ["Next year I ___ eleven.", ["will be", "was", "am"], 0], ["Shh! The teacher ___.", ["is talking", "talked", "talks"], 0]];
+        let state = "ready", t = 0, deck = [], cur = null, opts = [], n = 0, score = 0, right = 0, streak = 0, pick = -1, msg = null, wait = 0, time = 0;
+        function next() { n++; cur = deck.pop(); opts = cur[1].map((o, i) => ({ o, ok: i === cur[2] })).sort(() => Math.random() - 0.5); pick = -1; time = 12; }
+        function start() { deck = Q.slice().sort(() => Math.random() - 0.5); n = 0; score = 0; right = 0; streak = 0; next(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function choose(i) { if (state !== "play" || wait > 0) return; pick = i; if (opts[i].ok) { right++; streak++; const p = 10 + Math.ceil(time) + Math.min(20, streak * 3); score += p; Kit.stat("score", score); Kit.tune([660, 880], 0.06, "triangle", 0.04); msg = { s: `+${p}`, a: 1 }; } else { streak = 0; beep(160, 0.15, "square", 0.03); msg = { s: TT("Look for the time clue!", "חפשו את רמז הזמן!"), a: 1.2 }; } wait = 1.5; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0) { if (n >= 12) { state = "over"; const stars = right >= 11 ? 3 : right >= 8 ? 2 : 1; score += stars * 50; over(`${"⭐".repeat(stars)}<br>${TT("Right answers", "תשובות נכונות")}: ${right}/12<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } next(); } return; } time -= dt; if (time <= 0) { pick = -2; streak = 0; msg = { s: TT("Time's up!", "הזמן נגמר!"), a: 1 }; wait = 1.5; } }
+        const CLUE = /(yesterday|tomorrow|every \w+|last \w+|next \w+|right now|ago|usually|look!|listen!|shh!|tonight|soon|at the moment|long ago|this morning|after lunch|in 2050|now)/i;
+        function draw() { ctx.fillStyle = "#f8f4ff"; ctx.fillRect(0, 0, W, H); if (!cur) return; const shown = pick >= 0 || pick === -2 ? cur[0].replace("___", cur[1][cur[2]]) : cur[0]; ctx.fillStyle = "#fff"; Kit.rr(ctx, 24, 90, W - 48, 150, 20); ctx.fill(); const m = shown.match(CLUE); ctx.font = "800 22px system-ui"; const words = shown.split(" "); let line = "", lines = []; for (const w of words) { if (ctx.measureText(line + w).width > W - 90) { lines.push(line.trim()); line = ""; } line += w + " "; } lines.push(line.trim()); lines.forEach((l, i) => Kit.text(ctx, l, W / 2, 150 + i * 34 - (lines.length - 1) * 17, 22, "#3c096c", "center", undefined, 800)); if (m && (pick !== -1 || n <= 2)) Kit.text(ctx, `⏰ ${m[0]}`, W / 2, 222, 14, "#9d4edd", "center", undefined, 900);
+            opts.forEach((o, i) => { const y = 280 + i * 74; ctx.fillStyle = pick === -1 ? "#7b2cbf" : o.ok ? "#06d6a0" : i === pick ? "#ef476f" : "#c8b6ff"; Kit.rr(ctx, 60, y, W - 120, 60, 16); ctx.fill(); Kit.text(ctx, o.o, W / 2, y + 30, 22, "#fff", "center", undefined, 900); });
+            ctx.fillStyle = "rgba(0,0,0,.1)"; Kit.rr(ctx, 60, 512, W - 120, 10, 5); ctx.fill(); ctx.fillStyle = "#ffbe0b"; Kit.rr(ctx, 60, 512, (W - 120) * Math.max(0, time) / 12, 10, 5); ctx.fill();
+            Kit.text(ctx, `${Math.min(12, n)}/12`, 16, 34, 16, "#3c096c", "left", undefined, 900); Kit.text(ctx, String(score), W - 16, 34, 18, "#3c096c", "right", undefined, 900); if (streak > 1) Kit.text(ctx, `🔥 ${streak}`, W / 2, 34, 16, "#f77f00", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 66, 16, "#9d4edd", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); for (let i = 0; i < 3; i++) { const y = 280 + i * 74; if (p.y > y && p.y < y + 60 && p.x > 60 && p.x < W - 60) return choose(i); } }); Kit.onKeys({ Digit1: "0", Digit2: "1", Digit3: "2" }, (k) => choose(+k));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.vt = { get s() { return { state, n, right }; }, ai() { if (state !== "play" || wait > 0 || time > 10) return; choose(Math.random() < 0.85 ? opts.findIndex((o) => o.ok) : 0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על זמני הפועל</h2><p>באנגלית מילות זמן קטנות הן רמזים לאיזה פועל להשתמש. "every day" מצביע על הווה פשוט, "right now" על הווה מתמשך (‎-ing), ו-"ago" תמיד פירושו עבר.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / 1 2 3</td><td>בחירת פועל</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>Look! ו-Listen! פירושם שזה קורה עכשיו.</li><li>עובדות שתמיד נכונות משתמשות בהווה.</li><li>רצפים מוסיפים נקודות בונוס.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Verb Time</h3><p>The yellow bar is your time.</p><p>The clue is shown after you answer.</p><p>Twelve sentences per game.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PartsOfSpeech/partsofspeech">חלקי דיבר</a><a href="/he/SentenceBuilder/sentencebuilder">בונים משפטים</a><a href="/he/Plurals/plurals">רבים באנגלית</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="נווטו את הנחש כדי לבלוע אותיות בסדר הנכון ולאיית את המילה. כל אות נכונה מאריכה אתכם! אות לא נכונה מקצרת.">
+    <title>נחש האיות · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SpellSnake/spellsnake"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SpellSnake/spellsnake"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SpellSnake/spellsnake"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SpellSnake/spellsnake">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">נחש האיות</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>נחש האיות</h2>
+                <p id="startText">התמונה והתיבות למעלה מראות את המילה באנגלית שצריך לאיית; התיבה הצהובה היא האות הבאה שצריך. נווטו את הנחש עם החיצים, WASD או בהחלקה, ואכלו את האות הזו. האות הנכונה מאריכה את הנחש; אות לא נכונה מקצרת אותו וקופצת למקום אחר. אייתו את כל המילה בשביל נקודות בונוס ומילה חדשה, שמתארכת קצת ככל שמתקדמים. אל תתנגשו בקירות או בזנב שלכם!</p>
+                <button class="btn" id="startBtn">🐍 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">תכננו מסלול שמתחמק מאותיות ההטעיה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Spell Snake: steer your snake to gobble up letters in the right order and spell the word. Each correct letter makes you longer! Eat the wrong letter and you shrink.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "spellsnakeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const WORDS = [["cat", "🐱"], ["dog", "🐶"], ["sun", "☀️"], ["bus", "🚌"], ["cup", "☕"], ["hat", "🎩"], ["pig", "🐷"], ["bee", "🐝"], ["cow", "🐄"], ["egg", "🥚"], ["fish", "🐟"], ["frog", "🐸"], ["cake", "🎂"], ["star", "⭐"], ["moon", "🌙"], ["tree", "🌳"], ["ball", "⚽"], ["boat", "⛵"], ["duck", "🦆"], ["book", "📖"], ["apple", "🍎"], ["horse", "🐴"], ["mouse", "🐭"], ["snake", "🐍"], ["train", "🚂"], ["pizza", "🍕"], ["clock", "⏰"], ["tiger", "🐯"], ["house", "🏠"], ["robot", "🤖"], ["rocket", "🚀"], ["banana", "🍌"], ["rabbit", "🐰"], ["turtle", "🐢"], ["flower", "🌸"], ["guitar", "🎸"], ["penguin", "🐧"], ["dolphin", "🐬"]];
+        const G = 15, CS = 30, OX = (W - G * CS) / 2, OY = 100; let state = "ready", t = 0, snake = [], dir = [1, 0], nd = [1, 0], step = 0, spd = 0.17, word = null, idx = 0, tiles = [], score = 0, done = 0, msg = null, bot = null, flash = 0;
+        function free(x, y) { return !snake.some((s) => s[0] === x && s[1] === y) && !tiles.some((q) => q.x === x && q.y === y); }
+        function spot() { for (let k = 0; k < 300; k++) { const x = (Math.random() * G) | 0, y = (Math.random() * G) | 0; if (free(x, y) && Math.abs(x - snake[0][0]) + Math.abs(y - snake[0][1]) > 2) return [x, y]; } return [0, 0]; }
+        function newWord() { const pool = WORDS.filter((w) => w[0].length <= 3 + Math.floor(done / 2)); word = pool[(Math.random() * pool.length) | 0]; idx = 0; tiles = []; for (const ch of word[0]) { const [x, y] = spot(); tiles.push({ x, y, l: ch }); } const dec = 2 + Math.min(4, done); for (let k = 0; k < dec; k++) { const [x, y] = spot(); tiles.push({ x, y, l: "abcdefghijklmnoprstuwy"[(Math.random() * 22) | 0], dec: true }); } }
+        function start() { snake = [[5, 7], [4, 7], [3, 7]]; dir = [1, 0]; nd = [1, 0]; step = 0; spd = 0.17; score = 0; done = 0; flash = 0; newWord(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Eat the letters in order!", "אכלו את האותיות לפי הסדר!"), a: 1.6 }; }
+        function turn(dx, dy) { if (dx === -dir[0] && dy === -dir[1]) return; nd = [dx, dy]; }
+        function die() { state = "done"; beep(140, 0.4, "sawtooth", 0.05); setTimeout(() => { state = "over"; over(`${TT("Words spelled", "מילים שאויתו")}: ${done}<br>${TT("Score", "ניקוד")}: ${score}`, score); }, 700); }
+        function tick() { if (bot) bot(); dir = nd; const h = [snake[0][0] + dir[0], snake[0][1] + dir[1]]; if (h[0] < 0 || h[1] < 0 || h[0] >= G || h[1] >= G || snake.slice(0, -1).some((s) => s[0] === h[0] && s[1] === h[1])) return die(); snake.unshift(h); const ti = tiles.findIndex((q) => q.x === h[0] && q.y === h[1]); let grow = false; if (ti >= 0) { const q = tiles[ti]; const want = word[0][idx]; if (q.l === want) { tiles.splice(ti, 1); const same = tiles.findIndex((r) => !r.dec && r.l === want); if (same >= 0) tiles[same].dec = true; idx++; grow = true; score += 10; Kit.stat("score", score); beep(500 + idx * 80, 0.06, "triangle", 0.04); if (idx >= word[0].length) { done++; score += word[0].length * 20; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.06, "triangle", 0.05); msg = { s: `${word[1]} ${word[0].toUpperCase()}!`, a: 1.4 }; spd = Math.max(0.09, spd - 0.008); newWord(); } } else { tiles.splice(ti, 1); flash = 0.4; beep(160, 0.15, "square", 0.04); msg = { s: TT(`Oops! Need "${want.toUpperCase()}"`, `אופס! צריך "${want.toUpperCase()}"`), a: 1 }; snake.pop(); if (snake.length > 2) snake.pop(); const [x, y] = spot(); tiles.push({ x, y, l: q.l, dec: q.dec }); } } if (!grow) snake.pop(); }
+        function update(dt) { if (msg) msg.a -= dt; flash = Math.max(0, flash - dt); if (state !== "play") return; step += dt; while (step >= spd && state === "play") { step -= spd; tick(); } }
+        function draw() { ctx.fillStyle = flash ? "#ffccd5" : "#e9f5db"; ctx.fillRect(0, 0, W, H); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { ctx.fillStyle = (x + y) % 2 ? "#cfe1b9" : "#b5c99a"; ctx.fillRect(OX + x * CS, OY + y * CS, CS, CS); } for (const q of tiles) { ctx.fillStyle = "#fff"; Kit.rr(ctx, OX + q.x * CS + 2, OY + q.y * CS + 2, CS - 4, CS - 4, 6); ctx.fill(); Kit.text(ctx, q.l.toUpperCase(), OX + q.x * CS + CS / 2, OY + q.y * CS + CS / 2 + 1, 18, "#3a5a40", "center", undefined, 900); } snake.forEach(([x, y], i) => { ctx.fillStyle = i ? (i % 2 ? "#588157" : "#3a5a40") : "#344e41"; Kit.rr(ctx, OX + x * CS + 2, OY + y * CS + 2, CS - 4, CS - 4, 8); ctx.fill(); if (!i) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(OX + x * CS + CS / 2 + dir[0] * 5 - dir[1] * 5, OY + y * CS + CS / 2 + dir[1] * 5 - dir[0] * 5, 3.5, 0, 7); ctx.arc(OX + x * CS + CS / 2 + dir[0] * 5 + dir[1] * 5, OY + y * CS + CS / 2 + dir[1] * 5 + dir[0] * 5, 3.5, 0, 7); ctx.fill(); } });
+            if (word) { Kit.text(ctx, word[1], 40, 58, 38); for (let i = 0; i < word[0].length; i++) { const x = 90 + i * 40; ctx.fillStyle = i < idx ? "#588157" : i === idx ? "#ffd166" : "#fff"; Kit.rr(ctx, x, 38, 34, 40, 8); ctx.fill(); Kit.text(ctx, i < idx || i === idx ? word[0][i].toUpperCase() : "_", x + 17, 59, 22, i < idx ? "#fff" : "#344e41", "center", undefined, 900); } } Kit.text(ctx, String(score), W - 16, 30, 20, "#344e41", "right", undefined, 900); Kit.text(ctx, `${TT("Words", "מילים")} ${done}`, W - 16, 60, 14, "#344e41", "right", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 20, 15, "#d62828", "center", undefined, 900); if (state === "play" && done === 0) Kit.text(ctx, TT("Arrows / WASD or swipe", "חיצים / WASD או החלקה"), W / 2, H - 6, 12, "#344e41"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" }, (a) => turn(...{ l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[a])); let sw = null; cv.addEventListener("pointerdown", (e) => (sw = Kit.point(cv, e))); cv.addEventListener("pointermove", (e) => { if (!sw) return; const p = Kit.point(cv, e), dx = p.x - sw.x, dy = p.y - sw.y; if (Math.hypot(dx, dy) > 22) { Math.abs(dx) > Math.abs(dy) ? turn(Math.sign(dx), 0) : turn(0, Math.sign(dy)); sw = p; } }); addEventListener("pointerup", () => (sw = null));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ss = { get s() { return { state, done, score }; }, ai() { bot = () => { const want = word[0][idx], tg = tiles.find((q) => q.l === want && !q.dec) || tiles.find((q) => q.l === want); const bad = (x, y) => x < 0 || y < 0 || x >= G || y >= G || snake.slice(0, -1).some((s) => s[0] === x && s[1] === y) || tiles.some((q) => q.x === x && q.y === y && q !== tg); let best = null, bs = 1e9; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (a === -dir[0] && b === -dir[1]) continue; const x = snake[0][0] + a, y = snake[0][1] + b; if (bad(x, y)) continue; let room = 0; for (const [c, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!bad(x + c, y + d)) room++; const s = (tg ? Math.abs(x - tg.x) + Math.abs(y - tg.y) : 0) - room * 0.6; if (s < bs) { bs = s; best = [a, b]; } } if (best) nd = best; }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על נחש האיות</h2><p>איות מילה אות אחרי אות לפי הסדר עוזר לזכור אותה, כי צריך לחשוב על כל צליל. לומר את האותיות בקול תוך כדי משחק עוזר עוד יותר.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>חיצים / WASD</td><td>פנייה</td></tr><tr><td>החלקה</td><td>פנייה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>התיבה הצהובה מראה את האות הבאה.</li><li>אותיות לא נכונות מקצרות את הנחש.</li><li>הנחש מאיץ קצת עם כל מילה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Spell Snake</h3><p>Longer words come later.</p><p>Leave yourself room to turn.</p><p>Every word earns a bonus.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Snake/snake">האיות</a><a href="/he/SpellIt/spellit">איות באנגלית</a><a href="/he/Hangman/hangman">תלוי בבלונים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

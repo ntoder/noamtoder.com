@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Word Wheel: a free English word-finding game. Make words from seven letters, always using the centre letter.">
+    <title>Word Wheel · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/WordWheel/wordwheel"><link rel="alternate" hreflang="en" href="https://noamtoder.com/WordWheel/wordwheel"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/WordWheel/wordwheel"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/WordWheel/wordwheel"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Word <span>Wheel</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Word Wheel</h2>
+                <p id="startText">Tap the letters (or type them) to build a word, then press Enter. Words must be at least three letters long and must include the yellow letter in the middle; each outer letter can be used once per word. Longer words score more, and one word uses all seven letters for a big bonus. Every word you find adds a few seconds to the clock. Shuffle moves the letters around to give you new ideas. The game ends when time runs out or you find every word.</p>
+                <button class="btn" id="startBtn">🎡 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Try adding endings like -s, -ed and -er to words you've found.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Word Wheel: seven letters sit around a wheel. Make as many English words as you can, and every word must use the letter in the middle. Can you find the word that uses all seven?
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "wordwheelBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+        let DICT = null; fetch("/vendor/words-en.txt").then((r) => r.text()).then((x) => { DICT = new Set(x.split("\n").filter((w) => w && w[0] !== "#")); }).catch(() => (DICT = new Set()));
+        let COMMON = null; fetch("/vendor/words-common.txt").then((r) => r.text()).then((x) => { COMMON = x.split("\n").filter((w) => w && w[0] !== "#"); }).catch(() => (COMMON = []));
+
+        const CX = W / 2, CY = 250, RR = 92; let state = "ready", t = 0, letters = [], center = "", target = "", all = [], found = [], cur = [], time = 0, score = 0, msg = null, waiting = false, shake = 0;
+        function makePuzzle() { const sevens = COMMON.filter((w) => w.length === 7 && new Set(w).size >= 6); for (let k = 0; k < 60; k++) { const word = sevens[(Math.random() * sevens.length) | 0], c = word[(Math.random() * 7) | 0]; const cnt = {}; for (const ch of word) cnt[ch] = (cnt[ch] || 0) + 1; const subs = [...DICT].filter((w) => { if (w.length < 3 || w.length > 7 || !w.includes(c)) return false; const m = {}; for (const ch of w) { m[ch] = (m[ch] || 0) + 1; if (m[ch] > (cnt[ch] || 0)) return false; } return true; }); if (subs.length >= 14 && subs.length <= 70) { target = word; center = c; all = subs; const rest = word.split(""); rest.splice(rest.indexOf(c), 1); letters = rest.sort(() => Math.random() - 0.5); return; } } }
+        function start() { if (!DICT || !COMMON) { waiting = true; Kit.hide("start"); return; } waiting = false; makePuzzle(); found = []; cur = []; time = 150; score = 0; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT(`${all.length} words to find`, `${all.length} מילים למצוא`), a: 1.8 }; }
+        const pts = (w) => (w.length === 3 ? 10 : w.length === 4 ? 20 : w.length === 5 ? 40 : w.length === 6 ? 60 : 100);
+        function word() { return cur.map((i) => (i < 0 ? center : letters[i])).join(""); }
+        function submit() { if (state !== "play") return; const w = word(); cur = []; if (w.length < 3) return; if (!w.includes(center)) { msg = { s: TT("Use the middle letter!", "השתמשו באות האמצעית!"), a: 1 }; shake = 0.3; beep(160, 0.1, "square", 0.03); return; } if (found.includes(w)) { msg = { s: TT("Already found!", "כבר נמצאה!"), a: 1 }; beep(300, 0.06, "square", 0.02); return; } if (!all.includes(w)) { msg = { s: TT("Not in the word list", "לא ברשימת המילים"), a: 1 }; shake = 0.3; beep(160, 0.1, "square", 0.03); return; } found.push(w); found.sort(); const p = pts(w) + (w === target || (w.length === 7) ? 100 : 0); score += p; Kit.stat("score", score); time += w.length >= 5 ? 5 : 2; msg = { s: w.length === 7 ? TT(`All seven! +${p}`, `כל השבע! ‎+${p}`) : `+${p}`, a: 1.2 }; Kit.tune(w.length >= 6 ? [523, 659, 784, 1046] : [660, 880], 0.05, "triangle", 0.04); if (found.length === all.length) end(); }
+        function end() { state = "done"; const miss = all.filter((w) => !found.includes(w) && COMMON.includes(w)).sort((a, b) => b.length - a.length).slice(0, 6); setTimeout(() => { state = "over"; over(`${TT("Words found", "מילים שנמצאו")}: ${found.length}/${all.length}<br>${TT("The 7-letter word", "המילה בת 7 האותיות")}: <b>${target.toUpperCase()}</b>${miss.length ? `<br>${TT("You could also try", "אפשר גם")}: ${miss.join(", ")}` : ""}<br>${TT("Score", "ניקוד")}: ${score}`, score); }, 300); }
+        function pos(i) { if (i < 0) return [CX, CY]; const a = (i / 6) * Math.PI * 2 - Math.PI / 2; return [CX + Math.cos(a) * RR, CY + Math.sin(a) * RR]; }
+        function update(dt) { if (msg) msg.a -= dt; shake = Math.max(0, shake - dt); if (waiting && DICT && COMMON) start(); if (state !== "play") return; time -= dt; if (time <= 0) end(); }
+        function btn(x, y, w, h, l, c) { ctx.fillStyle = c; Kit.rr(ctx, x, y, w, h, 12); ctx.fill(); Kit.text(ctx, l, x + w / 2, y + h / 2, 15, "#fff", "center", undefined, 900); }
+        function draw() { ctx.fillStyle = "#14213d"; ctx.fillRect(0, 0, W, H); if (waiting) { Kit.text(ctx, TT("Loading words…", "טוען מילים…"), W / 2, H / 2, 18, "#fff"); return; } if (!letters.length) return; ctx.fillStyle = "#1d3557"; ctx.beginPath(); ctx.arc(CX, CY, RR + 46, 0, 7); ctx.fill(); for (let i = -1; i < 6; i++) { const [x, y] = pos(i), used = cur.includes(i); ctx.fillStyle = i < 0 ? "#ffb703" : used ? "#457b9d" : "#f1faee"; ctx.beginPath(); ctx.arc(x, y, 36, 0, 7); ctx.fill(); Kit.text(ctx, (i < 0 ? center : letters[i]).toUpperCase(), x, y + 2, 30, i < 0 ? "#14213d" : used ? "#a8dadc" : "#14213d", "center", undefined, 900); }
+            const w = word().toUpperCase(); ctx.fillStyle = "rgba(255,255,255,.1)"; Kit.rr(ctx, 40, 82, W - 80, 48, 12); ctx.fill(); Kit.text(ctx, w || "…", W / 2 + (shake ? Math.sin(t * 70) * 6 : 0), 107, 28, "#fff", "center", undefined, 900);
+            btn(30, 380, 110, 44, TT("⌫ Delete", "⌫ מחיקה"), "#e63946"); btn(W / 2 - 55, 380, 110, 44, TT("🔀 Shuffle", "🔀 ערבוב"), "#6c757d"); btn(W - 140, 380, 110, 44, TT("✓ Enter", "✓ אישור"), "#2a9d8f");
+            ctx.textAlign = "left"; const cols = 4; found.slice(-16).forEach((f, i) => Kit.text(ctx, f, 30 + (i % cols) * 108, 452 + Math.floor(i / cols) * 22, 14, f.length === 7 ? "#ffb703" : "#a8dadc", "left", undefined, 800));
+            Kit.text(ctx, `${found.length}/${all.length}`, 16, 30, 18, "#fff", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#fff", "center", undefined, 900); Kit.text(ctx, `⏱ ${Math.max(0, Math.ceil(time))}`, W - 16, 30, 18, time < 15 ? "#ff6b6b" : "#fff", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 62, 15, "#ffd166", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); for (let i = -1; i < 6; i++) { const [x, y] = pos(i); if (Math.hypot(p.x - x, p.y - y) < 38) { if (i >= 0 && cur.includes(i)) return; if (cur.length < 7) { cur.push(i); beep(400 + cur.length * 50, 0.03, "triangle", 0.02); } return; } } if (p.y > 376 && p.y < 428) { if (p.x < 145) cur.pop(); else if (p.x > W - 145) submit(); else letters.sort(() => Math.random() - 0.5), (cur = []); } });
+        addEventListener("keydown", (e) => { if (state !== "play") return; const k = e.key.toLowerCase(); if (k === "enter") return submit(); if (k === "backspace") return cur.pop(); if (k === " ") { letters.sort(() => Math.random() - 0.5); cur = []; e.preventDefault(); return; } if (/^[a-z]$/.test(k)) { if (k === center && !cur.includes(-1)) return cur.push(-1); const i = letters.findIndex((l, j) => l === k && !cur.includes(j)); if (i >= 0) cur.push(i); else if (k === center) cur.push(-1); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ww = { get s() { return { state, found: found.length, n: all.length }; }, ai() { if (state !== "play") return; const w = all.find((w) => !found.includes(w)); if (!w || Math.random() < 0.5) return; cur = []; const used = new Set(); for (const ch of w) { if (ch === center && !cur.includes(-1)) { cur.push(-1); continue; } const i = letters.findIndex((l, j) => l === ch && !used.has(j)); if (i >= 0) { used.add(i); cur.push(i); } else cur.push(-1); } submit(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Word Wheel</h2><p>The word list comes from SCOWL, a free set of English word lists made for spell checkers. Every puzzle is built from a real seven-letter word, so the long answer always exists.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap / type</td><td>Add a letter</td></tr><tr><td>Enter</td><td>Submit the word</td></tr><tr><td>Delete / Backspace</td><td>Remove a letter</td></tr><tr><td>Shuffle / Space</td><td>Shuffle the wheel</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Every word needs the middle letter.</li><li>Short words add up fast.</li><li>Five-letter words and longer add 5 seconds.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Word Wheel</h3><p>The counter shows how many words exist.</p><p>The seven-letter word is worth 200.</p><p>Words you missed are shown at the end.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/LetterHive/letterhive">Letter Hive</a><a href="/AnagramRush/anagramrush">Anagram Rush</a><a href="/WordScramble/wordscramble">Word Scramble</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

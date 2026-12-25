@@ -1,0 +1,109 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="המילים של משפט באנגלית מעורבבות. הקישו עליהן בסדר הנכון כדי לבנות את המשפט מחדש. התחילו במילה עם האות הגדולה!">
+    <title>בונים משפטים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SentenceBuilder/sentencebuilder"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SentenceBuilder/sentencebuilder"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SentenceBuilder/sentencebuilder"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SentenceBuilder/sentencebuilder">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">בונים משפטים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>בונים משפטים</h2>
+                <p id="startText">אריחי המילים למטה יוצרים משפט אחד באנגלית. הקישו עליהם לפי הסדר, מהמילה הראשונה עד האחרונה, והם עולים לשורות. המילה הראשונה מתחילה באות גדולה, והמילה האחרונה נגמרת בנקודה או בסימן שאלה, וזה רמז טוב. אם מקישים על מילה במקום הלא נכון, היא מתנענעת ונשארת. בנו עשרה משפטים; פחות טעויות מרוויחות יותר כוכבים.</p>
+                <button class="btn" id="startBtn">📝 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">מצאו על מי או על מה המשפט, ואז מה הם עושים.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sentence Builder: the words of an English sentence are all mixed up. Tap them in the right order to build the sentence again. Start with the word that has a capital letter!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "sentencebuilderBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const SENT = ["The cat is sleeping on the sofa.", "My brother likes to play football.", "We eat breakfast in the morning.", "The sun is shining today.", "She has a red bike.", "Birds can fly very high.", "I am reading a funny book.", "The dog is chasing the ball.", "Please close the door.", "They are swimming in the pool.", "My teacher is very kind.", "Fish live in the water.", "He drinks milk every day.", "The baby is crying loudly.", "We went to the beach yesterday.", "Can you help me please?", "The flowers smell lovely.", "It is raining outside.", "My mum makes great pancakes.", "The train leaves at six.", "Elephants have long trunks.", "I like apples and bananas.", "Where is my blue pencil?", "The children are playing in the park.", "Our class has a pet hamster.", "He is taller than his sister.", "Turn off the light before bed.", "Snow falls in the winter.", "The moon is bright tonight.", "Do you want some water?", "I brush my teeth twice a day.", "The shop opens at nine.", "Grandpa tells the best stories.", "A spider has eight legs.", "We planted a tree in the garden.", "The bus is late again.", "My favourite colour is green.", "Bees make sweet honey.", "Lions sleep for most of the day.", "The water in the lake is cold."];
+        let state = "ready", t = 0, order = [], words = [], tiles = [], built = [], n = 0, score = 0, mistakes = 0, msg = null, wait = 0, deck = [], shake = -1, time = 0;
+        function layout() { const rows = []; let row = [], wsum = 0; ctx.font = "800 20px system-ui"; for (const tl of tiles) { const wd = ctx.measureText(tl.w).width + 26; if (wsum + wd > W - 40 && row.length) { rows.push(row); row = []; wsum = 0; } row.push(tl); tl.wd = wd; wsum += wd + 10; } if (row.length) rows.push(row); rows.forEach((r, ri) => { let x = (W - r.reduce((a, q) => a + q.wd + 10, -10)) / 2; for (const q of r) { q.x = x; q.y = 360 + ri * 56; x += q.wd + 10; } }); }
+        function next() { n++; const s = deck.pop(); words = s.split(" "); order = words.slice(); tiles = words.map((w, i) => ({ w, i, used: false })).sort(() => Math.random() - 0.5); if (tiles.every((q, k) => q.i === k)) tiles.reverse(); built = []; layout(); }
+        function start() { deck = SENT.slice().sort(() => Math.random() - 0.5); n = 0; score = 0; mistakes = 0; time = 0; next(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Tap the words in order", "הקישו על המילים לפי הסדר"), a: 1.6 }; }
+        function tap(k) { if (state !== "play" || wait > 0) return; const q = tiles[k]; if (!q || q.used) return; if (q.w === order[built.length]) { q.used = true; built.push(q.w); beep(500 + built.length * 40, 0.04, "triangle", 0.03); if (built.length === order.length) { score += 30 + order.length * 5; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.06, "triangle", 0.05); msg = { s: TT("Perfect sentence!", "משפט מושלם!"), a: 1.2 }; wait = 1.4; } } else { mistakes++; shake = k; setTimeout(() => (shake = -1), 300); beep(160, 0.1, "square", 0.03); } }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; time += dt; if (wait > 0) { wait -= dt; if (wait <= 0) { if (n >= 10) { state = "over"; const stars = mistakes <= 3 ? 3 : mistakes <= 10 ? 2 : 1; score += stars * 50; over(`${"⭐".repeat(stars)}<br>${TT("Ten sentences built!", "עשרה משפטים נבנו!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } next(); } } }
+        function draw() { ctx.fillStyle = "#fdf0d5"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#fff"; Kit.rr(ctx, 20, 90, W - 40, 220, 16); ctx.fill(); ctx.strokeStyle = "#e9c46a"; ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(40, 150 + k * 46); ctx.lineTo(W - 40, 150 + k * 46); ctx.stroke(); } ctx.font = "800 20px system-ui"; let x = 40, y = 140; for (const w of built) { const wd = ctx.measureText(w).width + 8; if (x + wd > W - 40) { x = 40; y += 46; } Kit.text(ctx, w, x, y, 20, "#264653", "left", undefined, 800); x += wd; } if (state === "play" && !wait) { ctx.fillStyle = "#e76f51"; ctx.fillRect(x, y - 13, 3, 26 * (Math.floor(t * 2) % 2)); }
+            for (let k = 0; k < tiles.length; k++) { const q = tiles[k]; if (q.used) continue; const dx = shake === k ? Math.sin(t * 70) * 5 : 0; ctx.fillStyle = "#2a9d8f"; Kit.rr(ctx, q.x + dx, q.y - 20, q.wd, 42, 12); ctx.fill(); Kit.text(ctx, q.w, q.x + dx + q.wd / 2, q.y + 1, 20, "#fff", "center", undefined, 800); }
+            Kit.text(ctx, `${TT("Sentence", "משפט")} ${Math.min(10, n)}/10`, 20, 34, 16, "#264653", "left", undefined, 900); Kit.text(ctx, String(score), W - 20, 34, 18, "#264653", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 66, 16, "#e76f51", "center", undefined, 900); Kit.text(ctx, TT("English sentences · capital letter first, full stop last", "משפטים באנגלית · אות גדולה בהתחלה, נקודה בסוף"), W / 2, H - 20, 12, "#6c757d"); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); const k = tiles.findIndex((q) => !q.used && p.x > q.x && p.x < q.x + q.wd && Math.abs(p.y - q.y) < 22); if (k >= 0) tap(k); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.sn = { get s() { return { state, n, score }; }, ai() { if (state !== "play" || wait > 0) return; const k = tiles.findIndex((q) => !q.used && q.w === order[built.length]); if (k >= 0) tap(k); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על בונים משפטים</h2><p>באנגלית סדר המילים הוא בדרך כלל נושא, פועל, מושא: "The dog chases the ball". בעברית הסדר דומה לעתים קרובות, וזה עוזר, אבל באנגלית מילות תיאור באות לפני שם העצם: "a red bike".</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על מילה</td><td>הוספה למשפט</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>אות גדולה = מילה ראשונה.</li><li>נקודה או ? = מילה אחרונה.</li><li>מילות תיאור באות לפני הדבר שהן מתארות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Sentence Builder</h3><p>Ten sentences per game.</p><p>Wrong taps count as mistakes.</p><p>Every game picks different sentences.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PartsOfSpeech/partsofspeech">חלקי דיבר</a><a href="/he/WordScramble/wordscramble">ערבוב מילים</a><a href="/he/ABCOrder/abcorder">סדר אלפביתי</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
