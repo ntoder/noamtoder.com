@@ -1,0 +1,131 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="התקדמו, נסוגו, התקיפו וחסמו בדו-קרב חרבות מהיר. תקפו כשהיריב בטווח, חסמו את ההתקפות שלו, והשיגו 5 פגיעות כדי לנצח! שחקו נגד המחשב או נגד חבר.">
+    <title>סיוף · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Fencing/fencing"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Fencing/fencing"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Fencing/fencing"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Fencing/fencing">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">סיוף</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>סיוף</h2>
+                <p id="startText">זוזו לאורך המסלול, תקפו כדי להתקיף וחסמו כדי להגן. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך. הכחול משתמש ב-A/D לתנועה, W (או רווח) להתקפה ו-S לחסימה; הוורוד משתמש בחצים. במסך מגע לכל שחקן יש כפתורים: ◀ ▶ לתנועה, ⚔️ להתקפה ו-🛡️ לחסימה. התקפה שמגיעה ליריב נחשבת פגיעה, אלא אם הוא חוסם ברגע הנכון: אז אתם נשארים המומים ופגיעים. הראשון ל-5 פגיעות מנצח.</p>
+                <button class="btn" id="startBtn">🤺 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">חסמו רק כשהיריב תוקף: לחסימה יש זמן המתנה קצר.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Fencing: advance, retreat, lunge and parry in a fast sword duel. Score 5 touches to win! Play the computer or a friend.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "fencingBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const BT = []; function mkBtns() { BT.length = 0; const sides = mode === 1 ? [0] : [0, 1]; for (const s of sides) { const x0 = mode === 1 ? 20 : s ? W / 2 + 6 : 6, w = mode === 1 ? (W - 40) / 4 : (W / 2 - 12) / 4; ["back", "fwd", "atk", "def"].forEach((k, j) => BT.push({ s, k, x: x0 + j * w, y: H - 74, w: w - 6, h: 62, l: { back: "◀", fwd: "▶", atk: "⚔️", def: "🛡️" }[k] })); } }
+        const held = [new Set(), new Set()], ptr = new Map(); const btnAt = (p) => BT.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        function syncBtns() { held[0].clear(); held[1].clear(); for (const p of ptr.values()) { const b = btnAt(p); if (b) held[b.s].add(b.k); } }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); ptr.set(e.pointerId, p); const b = btnAt(p); if (b && (b.k === "atk" || b.k === "def")) press(b.s, b.k); syncBtns(); }); cv.addEventListener("pointermove", (e) => { if (ptr.has(e.pointerId)) { ptr.set(e.pointerId, Kit.point(cv, e)); syncBtns(); } }); const pu = (e) => { ptr.delete(e.pointerId); syncBtns(); }; addEventListener("pointerup", pu); addEventListener("pointercancel", pu);
+        function drawBtns() { for (const b of BT) { ctx.fillStyle = held[b.s].has(b.k) ? "rgba(255,255,255,.35)" : "rgba(255,255,255,.14)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, b.l, b.x + b.w / 2, b.y + b.h / 2, 20, "#fff"); } }
+
+        const GY = H - 150, RNG = 112; let state = "ready", t = 0, f = [], sc = [0, 0], phase = "play", wait = 0, msg = null, round = 0;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; sc = [0, 0]; round = 0; mkBtns(); state = "play"; Kit.stat("score", 0); reset(); }
+        function reset() { round++; f = [0, 1].map((i) => ({ i, x: i ? W / 2 + 90 : W / 2 - 90, lunge: 0, parry: 0, cd: 0, stun: 0, dir: i ? -1 : 1, aiT: 0 })); phase = "count"; wait = 1; }
+        function press(i, k) { const p = f[i]; if (!p || phase !== "play" || p.cd > 0 || p.stun > 0) return; if (k === "atk") { p.lunge = 0.32; p.cd = 0.62; beep(700, 0.04, "square", 0.02); } else { p.parry = 0.3; p.cd = 0.5; beep(400, 0.04, "triangle", 0.02); } }
+        addEventListener("keydown", (e) => { if (state !== "play" || e.repeat) return; const m = { KeyW: [0, "atk"], KeyS: [0, "def"], ArrowUp: [1, "atk"], ArrowDown: [1, "def"], Space: [0, "atk"] }[e.code]; if (m) { if (mode === 1 && m[0] === 1) m[0] = 0; if (m[0] === 1 || mode === 1 || e.code !== "Space") press(m[0], m[1]); } });
+        Kit.onKeys({ KeyA: "l1", KeyD: "r1", ArrowLeft: "l2", ArrowRight: "r2" });
+        function move(p) { const s = p.i; let mv = 0; if (mode === 1 && s === 1) return aiMove(p); const K = (k) => Kit.keys.has(k); if (s === 0) { mv = (K("r1") ? 1 : 0) - (K("l1") ? 1 : 0); if (mode === 1) mv += (K("r2") ? 1 : 0) - (K("l2") ? 1 : 0); } else mv = (K("r2") ? 1 : 0) - (K("l2") ? 1 : 0); if (held[s].has("fwd")) mv = p.dir; if (held[s].has("back")) mv = -p.dir; if (botMv !== null && s === 0) mv = botMv; return mv; }
+        let botMv = null;
+        function aiMove(p) { const o = f[1 - p.i], d = Math.abs(o.x - p.x); p.aiT -= 1 / 60; if (o.lunge > 0.2 && d < RNG + 30 && p.cd <= 0 && Math.random() < 0.06 + round * 0.004) press(p.i, "def"); if (d < RNG - 6 && p.cd <= 0 && o.parry <= 0 && Math.random() < 0.05) press(p.i, "atk"); return d > RNG - 10 ? p.dir : o.cd > 0.3 ? p.dir : Math.sin(t * 2 + round) > 0.3 ? -p.dir : 0; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (phase === "count") { wait -= dt; if (wait <= 0) { phase = "play"; beep(900, 0.08, "square", 0.04); } return; }
+            if (phase === "end") { wait -= dt; if (wait <= 0) { if (sc[0] >= 5 || sc[1] >= 5) { state = "over"; const s = mode === 1 ? sc[0] * 100 + (sc[0] >= 5 ? 500 : 0) : 0; Kit.stat("score", s); over(mode === 1 ? `${sc[0] >= 5 ? TT("You win the bout!", "ניצחתם בקרב!") : TT("The computer wins the bout.", "המחשב ניצח בקרב.")} ${sc[0]}–${sc[1]}<br>${TT("Score", "ניקוד")}: ${s}` : `${sc[0] >= 5 ? TT("Blue wins!", "הכחול ניצח!") : TT("Pink wins!", "הוורוד ניצח!")} ${sc[0]}–${sc[1]}`, s); } else reset(); } return; }
+            for (const p of f) { p.cd -= dt; p.stun -= dt; p.parry -= dt; const wasL = p.lunge > 0; p.lunge -= dt; if (p.stun <= 0) { const mv = move(p); p.x += mv * (p.lunge > 0 ? 0 : 150) * dt; } p.x = Math.max(40, Math.min(W - 40, p.x)); }
+            if (f[0].x > f[1].x - 40) { const m = (f[0].x + f[1].x) / 2; f[0].x = m - 20; f[1].x = m + 20; }
+            for (const p of f) { const o = f[1 - p.i], d = Math.abs(o.x - p.x); if (p.lunge > 0.12 && p.lunge < 0.22 && !p.hitDone && d < RNG) { p.hitDone = true; if (o.parry > 0) { p.stun = 0.6; p.lunge = 0; beep(1200, 0.06, "square", 0.04); msg = { s: TT("Parried!", "נחסם!"), a: 0.8 }; } else { sc[p.i]++; if (mode === 1) Kit.stat("score", sc[0] * 100); phase = "end"; wait = 1.3; msg = { s: TT("Touché!", "פגיעה!"), a: 1.3 }; Kit.tune([660, 880], 0.07, "triangle", 0.05); } } if (p.lunge <= 0) p.hitDone = false; }
+ }
+        function fencer(p) { const y = GY, x = p.x, d = p.dir, lu = p.lunge > 0 ? Math.sin(Math.min(1, (0.32 - p.lunge) / 0.16) * Math.PI / 2) : 0; ctx.save(); ctx.translate(x + d * lu * 26, y); ctx.scale(d, 1); ctx.strokeStyle = "#f8f9fa"; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(0, -95); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(-16 - lu * 14, 0); ctx.moveTo(0, -40); ctx.lineTo(18 + lu * 22, 0); ctx.stroke(); ctx.fillStyle = "#343a40"; ctx.beginPath(); ctx.arc(0, -110, 15, 0, 7); ctx.fill(); ctx.fillStyle = p.i ? "#ff006e" : "#3a86ff"; ctx.fillRect(-5, -88, 10, 30);
+            const ar = p.parry > 0 ? -0.9 : -0.15 + lu * 0.15; ctx.strokeStyle = "#f8f9fa"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(0, -85); const hx = 30 + lu * 18, hy = -80 + ar * 20; ctx.lineTo(hx, hy); ctx.stroke(); ctx.strokeStyle = "#ced4da"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(ar) * 70, hy + Math.sin(ar) * 70); ctx.stroke(); ctx.restore(); if (p.stun > 0) Kit.text(ctx, "💫", x, y - 140, 18); }
+        function draw() { ctx.fillStyle = "#1d3557"; ctx.fillRect(0, 0, W, H); if (state === "mode") return drawModes(TT("Fencing", "סיוף")); if (!f.length) return; ctx.fillStyle = "#457b9d"; ctx.fillRect(0, GY, W, 14); ctx.fillStyle = "#e63946"; ctx.fillRect(30, GY, 6, 14); ctx.fillRect(W - 36, GY, 6, 14); ctx.fillStyle = "#a8dadc"; ctx.fillRect(W / 2 - 2, GY, 4, 14);
+            f.forEach(fencer); Kit.text(ctx, String(sc[0]), 60, 50, 40, "#3a86ff", "center", undefined, 900); Kit.text(ctx, String(sc[1]), W - 60, 50, 40, "#ff006e", "center", undefined, 900); Kit.text(ctx, TT("First to 5", "הראשון ל-5"), W / 2, 40, 13, "#a8dadc"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 140, 28, "#ffd166", "center", undefined, 900); if (phase === "count") Kit.text(ctx, TT("En garde!", "היכון!"), W / 2, 140, 28, "#fff", "center", undefined, 900);
+            drawBtns(); if (round === 1 && phase !== "end") Kit.text(ctx, mode === 1 ? TT("A/D move · W or Space lunge · S parry", "A/D תנועה · W או רווח התקפה · S חסימה") : TT("Blue: A/D, W, S · Pink: ← →, ↑, ↓", "כחול: A/D, W, S · ורוד: ← →, ↑, ↓"), W / 2, H - 86, 11, "#fff"); }
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.fe = { get s() { return { state, sc: sc.join("-") }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || !f.length) return; const p = f[0], o = f[1], d = o.x - p.x; if (o.lunge > 0.2 && d < RNG + 30) press(0, "def"); if (d < RNG - 6 && o.parry <= 0 && Math.random() < 0.3) press(0, "atk"); botMv = d > RNG - 10 ? 1 : o.cd > 0.3 ? 1 : 0; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על סיוף</h2><p>סיוף הוא ענף אולימפי שמופיע בכל המשחקים המודרניים מאז 1896. סייפים אומרים שזה כמו 'שחמט פיזי': הטעיות, מרחק ותזמון חשובים יותר ממהירות.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>A / D · ← →</td><td>תנועה</td></tr><tr><td>W · ↑ / רווח</td><td>התקפה</td></tr><tr><td>S · ↓</td><td>חסימה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>צעדו אחורה מחוץ לטווח, ואז תקפו כשהוא מתקרב.</li><li>התקפה שנחסמה משאירה אתכם המומים.</li><li>אל תתקפו ממרחק גדול מדי.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Fencing</h3><p>Watch the distance between the blades.</p><p>Mix up attacks and parries.</p><p>The first touch often goes to the patient fencer.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PillowFight/pillowfight">קרב כריות</a><a href="/he/BoxingRing/boxingring">זירת איגרוף</a><a href="/he/SkyJoust/skyjoust">דו-קרב בשמיים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

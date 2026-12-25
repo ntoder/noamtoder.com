@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Boxing Ring: a free reaction boxing game. Read your rival&#x27;s punches, dodge or block at the right moment and counter-punch to win.">
+    <title>Boxing Ring · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/BoxingRing/boxingring"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BoxingRing/boxingring"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BoxingRing/boxingring"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BoxingRing/boxingring"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Boxing <span>Ring</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Boxing Ring</h2>
+                <p id="startText">Your rival pulls back a glove before each punch. A red glove is a normal punch: dodge to the opposite side (if he punches from the left, dodge right). A yellow glove is a fast punch: block it. Get it right and he's left dizzy for a moment: punch with L or R as fast as you can! Punching when he's not dizzy mostly hits his guard. Use the buttons, or ← → to dodge, ↓ to block and A / D to punch. Knock him down three times to win, but if your health runs out, you lose.</p>
+                <button class="btn" id="startBtn">🥊 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Wait until the glove is fully pulled back, then dodge.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Boxing Ring: dodge your opponent's punches, block the fast ones, and counter-punch when they're open. Knock them down three times to win the bout!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "boxingringBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let state = "ready", t = 0, me = null, op = null, phase = "fight", wait = 0, msg = null, round = 1, kds = 0, score = 0, flash = 0, bot = null, combo = 0;
+        function start() { round = 1; kds = 0; score = 0; me = { hp: 100, dodge: 0, dside: 0, block: 0, punch: 0, side: 0, cd: 0 }; newOpp(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Fight!", "קרב!"), a: 1.2 }; }
+        function newOpp() { op = { hp: 100, state: "idle", t: 1 + Math.random(), side: 0, open: 0, hurt: 0, spd: Math.max(0.42, 0.85 - (kds + round) * 0.07), down: 0 }; }
+        function act(k) { if (state !== "play" || phase !== "fight" || me.cd > 0) return; if (k === "dl" || k === "dr") { me.dodge = 0.42; me.dside = k === "dl" ? -1 : 1; me.cd = 0.5; } else if (k === "bl") { me.block = 0.45; me.cd = 0.35; } else { me.punch = 0.2; me.side = k === "pl" ? -1 : 1; me.cd = 0.3; if (op.state === "open" || op.state === "idle" && Math.random() < 0.25) { const dmg = op.state === "open" ? 14 : 5; op.hp -= dmg; op.hurt = 0.25; combo++; score += dmg * (1 + Math.floor(combo / 3)); Kit.stat("score", score); beep(180, 0.08, "square", 0.05); if (op.state === "idle") { op.state = "guard"; op.t = 0.4; } } else { beep(500, 0.04, "triangle", 0.02); combo = 0; } } }
+        function update(dt) { if (msg) msg.a -= dt; flash = Math.max(0, flash - dt); if (state !== "play") return; for (const k of ["dodge", "block", "punch", "cd"]) me[k] = Math.max(0, me[k] - dt); op.hurt -= dt;
+            if (phase === "down") { wait -= dt; if (wait <= 0) { kds++; if (kds >= 3) { state = "over"; score += 1000 + me.hp * 5; Kit.stat("score", score); over(`${TT("You win by knockout!", "ניצחתם בנוקאאוט!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newOpp(); phase = "fight"; msg = { s: TT(`Knockdown ${kds}! Round ${kds + 1}`, `הפלה ${kds}! סיבוב ${kds + 1}`), a: 1.6 }; } return; }
+            op.t -= dt; if (op.state === "idle" && op.t <= 0) { op.state = "wind"; op.side = Math.random() < 0.5 ? -1 : 1; op.fast = Math.random() < 0.25; op.t = op.fast ? op.spd * 0.45 : op.spd; } else if (op.state === "wind" && op.t <= 0) { op.state = "hit"; op.t = 0.15; const dodged = me.dodge > 0 && me.dside === op.side * -1 * -1 ? false : me.dodge > 0 && me.dside !== op.side; if (op.fast ? me.block > 0 : me.dodge > 0 && me.dside !== op.side) { op.state = "open"; op.t = 1.0; msg = { s: TT("Counter now!", "עכשיו להחזיר!"), a: 0.6 }; beep(900, 0.04, "triangle", 0.03); } else if (me.block > 0) { me.hp -= 4; op.state = "idle"; op.t = 0.8; } else { me.hp -= op.fast ? 10 : 14; flash = 0.25; combo = 0; beep(120, 0.2, "sawtooth", 0.05); op.state = "idle"; op.t = 0.9 + Math.random() * 0.6; if (me.hp <= 0) { state = "over"; over(`${TT("You were knocked out!", "הופלתם בנוקאאוט!")}<br>${TT("Knockdowns", "הפלות")}: ${kds}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } } }
+            else if ((op.state === "open" || op.state === "guard") && op.t <= 0) { op.state = "idle"; op.t = 0.6 + Math.random() * 0.8; } else if (op.state === "hit" && op.t <= 0) { op.state = "idle"; op.t = 0.8; }
+            if (op.hp <= 0) { phase = "down"; wait = 1.6; Kit.tune([392, 523, 659], 0.1, "triangle", 0.05); msg = { s: TT("DOWN!", "הפלה!"), a: 1.6 }; } }
+        function glove(x, y, s, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 26 * s, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.3)"; ctx.beginPath(); ctx.arc(x - 8 * s, y - 8 * s, 8 * s, 0, 7); ctx.fill(); }
+        function draw() { ctx.fillStyle = flash ? "#7f1d1d" : "#3c096c"; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = "#ff006e"; ctx.lineWidth = 6; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(0, 230 + k * 30); ctx.lineTo(W, 230 + k * 30); ctx.stroke(); } ctx.fillStyle = "#5a189a"; ctx.fillRect(0, 330, W, H); if (!op) return;
+            const ox = W / 2 + (op.hurt > 0 ? Math.sin(t * 60) * 6 : 0), oy = 220, down = phase === "down"; ctx.save(); ctx.translate(ox, oy + (down ? 90 : 0)); if (down) ctx.rotate(0.6); ctx.fillStyle = "#e76f51"; Kit.rr(ctx, -60, 40, 120, 130, 30); ctx.fill(); Kit.text(ctx, op.state === "open" ? "😵" : op.state === "wind" ? "😠" : "😤", 0, 0, 90);
+            const wl = op.state === "wind" ? 1 - op.t / (op.fast ? op.spd * 0.45 : op.spd) : 0; glove(-80 + (op.side < 0 ? wl * 30 : 0), 60 - (op.side < 0 ? wl * 40 : 0) + (op.state === "hit" && op.side < 0 ? 120 : 0), op.state === "hit" && op.side < 0 ? 1.8 : 1, op.fast && op.state === "wind" && op.side < 0 ? "#ffd166" : "#d62828"); glove(80 - (op.side > 0 ? wl * 30 : 0), 60 - (op.side > 0 ? wl * 40 : 0) + (op.state === "hit" && op.side > 0 ? 120 : 0), op.state === "hit" && op.side > 0 ? 1.8 : 1, op.fast && op.state === "wind" && op.side > 0 ? "#ffd166" : "#d62828"); ctx.restore();
+            const mx = W / 2 + me.dodge * me.dside * 260; glove(mx - 90 + (me.punch > 0 && me.side < 0 ? 40 : 0), H - 190 - (me.punch > 0 && me.side < 0 ? 140 : 0) - (me.block > 0 ? 40 : 0), 1.5, "#3a86ff"); glove(mx + 90 - (me.punch > 0 && me.side > 0 ? 40 : 0), H - 190 - (me.punch > 0 && me.side > 0 ? 140 : 0) - (me.block > 0 ? 40 : 0), 1.5, "#3a86ff");
+            const bar = (x, v, c, l) => { ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(x, 20, 180, 14); ctx.fillStyle = c; ctx.fillRect(x, 20, 1.8 * Math.max(0, v), 14); Kit.text(ctx, l, x + 90, 46, 11, "#fff", "center", undefined, 900); }; bar(14, me.hp, "#3a86ff", TT("YOU", "אתם")); bar(W - 194, op.hp, "#e76f51", `${TT("RIVAL", "יריב")} · ${"🥊".repeat(kds)}`);
+            BT.forEach((b) => { ctx.fillStyle = "rgba(255,255,255,.14)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, b.l, b.x + b.w / 2, b.y + b.h / 2, 15, "#fff", "center", undefined, 900); }); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 110, 24, "#ffd166", "center", undefined, 900);
+            if (state === "play" && kds === 0 && t < 10) Kit.text(ctx, TT("Dodge red punches, block yellow ones, punch when he's dizzy", "התחמקו מאגרופים אדומים, חסמו צהובים, תנו אגרוף כשהוא מסוחרר"), W / 2, H - 88, 11, "#fff"); }
+        const BT = [{ k: "dl", l: TT("⬅ Dodge", "⬅ התחמקות"), x: 6, y: H - 72, w: 88, h: 64 }, { k: "pl", l: "👊 L", x: 100, y: H - 72, w: 88, h: 64 }, { k: "bl", l: TT("🛡 Block", "🛡 חסימה"), x: 194, y: H - 72, w: 92, h: 64 }, { k: "pr", l: "R 👊", x: 292, y: H - 72, w: 88, h: 64 }, { k: "dr", l: TT("Dodge ➡", "התחמקות ➡"), x: 386, y: H - 72, w: 88, h: 64 }];
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e), b = BT.find((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h); if (b) act(b.k); }); addEventListener("keydown", (e) => { if (e.repeat) return; const k = { ArrowLeft: "dl", ArrowRight: "dr", ArrowDown: "bl", KeyS: "bl", KeyA: "pl", KeyD: "pr", KeyZ: "pl", KeyX: "pr" }[e.code]; if (k) act(k); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.bx = { get s() { return { state, kds, hp: me && me.hp, score }; }, ai() { if (state !== "play" || !op) return; if (op.state === "wind" && op.t < 0.25) act(op.fast ? "bl" : op.side < 0 ? "dr" : "dl"); else if (op.state === "open") act(Math.random() < 0.5 ? "pl" : "pr"); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Boxing Ring</h2><p>Boxers train to 'read' their opponent: the shoulders and feet move just before a punch. This game is all about that skill: watch for the wind-up and react at the right moment.</p></section>
+        <section><h3>How to play</h3><table><tr><td>← →</td><td>Dodge</td></tr><tr><td>↓ / S</td><td>Block</td></tr><tr><td>A / D</td><td>Left / right punch</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Dodge away from the punching glove.</li><li>Yellow means block, not dodge!</li><li>A combo of hits scores extra.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Boxing Ring</h3><p>Don't panic-punch: wait for the dizzy face.</p><p>He gets faster after each knockdown.</p><p>Blocking a red punch still costs a little health.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Fencing/fencing">Fencing</a><a href="/QuickDraw/quickdraw">Quick Draw</a><a href="/ReactionTest/reaction">Reaction Test</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

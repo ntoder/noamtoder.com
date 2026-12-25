@@ -1,0 +1,123 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הקישו הכי מהר שאפשר כדי להוריד את היד של היריב לשולחן. הקשות בקצב דוחפות חזק במיוחד! שחקו נגד המחשב או נגד חבר.">
+    <title>הורדת ידיים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ArmWrestle/armwrestle"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ArmWrestle/armwrestle"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ArmWrestle/armwrestle"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ArmWrestle/armwrestle">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">הורדת ידיים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>הורדת ידיים</h2>
+                <p id="startText">הקישו הכי מהר שאפשר כדי לדחוף את הידיים לצד שלכם. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך. נגד המחשב, הקישו בכל מקום או לחצו רווח. עם חבר, השחקן השמאלי מקיש בחצי השמאלי (או A) והימני בחצי הימני (או L). כשנורת הקצב הצהובה מהבהבת, כל הקשה דוחפת חזק יותר. הצמידו את היד השנייה לשולחן כדי לנצח בסיבוב; הטוב מ-3 מנצח.</p>
+                <button class="btn" id="startBtn">💪 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הקישו בקצב של הנורה הצהובה בשביל כוח כפול.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Arm Wrestle: tap as fast as you can to push your rival's arm down to the table. Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "armwrestleBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const tapKeys = (fn) => { addEventListener("keydown", (e) => { if (e.repeat || state !== "play") return; if (e.code === "KeyA" || (mode === 1 && (e.code === "Space" || e.code === "KeyL"))) fn(0); else if (mode === 2 && (e.code === "KeyL" || e.code === "Enter")) fn(1); }); cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); fn(mode === 1 ? 0 : p.x < W / 2 ? 0 : 1); }); };
+
+        let state = "ready", t = 0, ang = 0, vel = 0, round = 0, wins = [0, 0], phase = "play", wait = 0, msg = null, taps = [0, 0], aiRate = 7, shake = 0, beat = 0;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; wins = [0, 0]; round = 0; state = "play"; Kit.stat("score", 0); newRound(); }
+        function newRound() { round++; ang = 0; vel = 0; taps = [0, 0]; phase = "count"; wait = 2.2; aiRate = 6.5 + round * 1.1 + Math.random(); msg = { s: TT(`Round ${round}`, `סיבוב ${round}`), a: 1 }; }
+        function tap(i) { if (phase !== "play") return; taps[i]++; const onBeat = Math.abs(((t % 0.5) / 0.5) - 0.5) > 0.38; vel += (i === 0 ? -1 : 1) * (onBeat ? 0.075 : 0.045); shake = 0.08; beep(onBeat ? 520 : 380 + i * 60, 0.025, "square", 0.02); }
+        tapKeys(tap);
+        function update(dt) { if (msg) msg.a -= dt; shake = Math.max(0, shake - dt); if (state !== "play") return; if (phase === "count") { wait -= dt; if (wait <= 0) { phase = "play"; beep(900, 0.1, "square", 0.04); } return; }
+            if (phase === "end") { wait -= dt; if (wait <= 0) { if (wins[0] >= 2 || wins[1] >= 2) { state = "over"; const sc = mode === 1 ? wins[0] * 300 + taps[0] : 0; Kit.stat("score", sc); over(mode === 1 ? `${wins[0] >= 2 ? TT("You win!", "ניצחתם!") : TT("The computer wins.", "המחשב ניצח.")} ${wins[0]}–${wins[1]}<br>${TT("Score", "ניקוד")}: ${sc}` : `${wins[0] >= 2 ? TT("Left wins!", "השמאלי ניצח!") : TT("Right wins!", "הימני ניצח!")} ${wins[0]}–${wins[1]}`, sc); } else newRound(); } return; }
+            if (mode === 1 && Math.random() < aiRate * dt * (1 + Math.sin(t * 1.7) * 0.25)) tap(1); vel *= Math.pow(0.02, dt); ang += vel * dt * 6; ang = Math.max(-1.2, Math.min(1.2, ang));
+            if (Math.abs(ang) >= 1.2) { const w = ang < 0 ? 0 : 1; wins[w]++; phase = "end"; wait = 1.8; Kit.tune(w === 0 ? [523, 659, 784] : [392, 330], 0.08, "triangle", 0.05); msg = { s: mode === 1 ? (w === 0 ? TT("You win the round!", "ניצחתם בסיבוב!") : TT("The computer wins the round", "המחשב ניצח בסיבוב")) : w === 0 ? TT("Left wins the round!", "השמאלי ניצח בסיבוב!") : TT("Right wins the round!", "הימני ניצח בסיבוב!"), a: 1.8 }; } }
+        function draw() { ctx.fillStyle = "#3d2b1f"; ctx.fillRect(0, 0, W, H); if (state === "mode") return drawModes(TT("Arm Wrestle", "הורדת ידיים"));
+            const cx = W / 2, cy = H / 2 + 60, sx = (Math.random() - 0.5) * shake * 40; ctx.fillStyle = "#8b5e34"; Kit.rr(ctx, 30, cy + 10, W - 60, 40, 10); ctx.fill(); ctx.fillStyle = "#6f4518"; ctx.fillRect(60, cy + 50, 20, 160); ctx.fillRect(W - 80, cy + 50, 20, 160);
+            ctx.save(); ctx.translate(cx + sx, cy + 10); ctx.rotate(ang); ctx.lineCap = "round"; ctx.strokeStyle = "#f4a261"; ctx.lineWidth = 34; ctx.beginPath(); ctx.moveTo(-140, 30); ctx.lineTo(-10, -120); ctx.stroke(); ctx.strokeStyle = "#e9c46a"; ctx.beginPath(); ctx.moveTo(140, 30); ctx.lineTo(10, -120); ctx.stroke(); ctx.fillStyle = "#f4a261"; ctx.beginPath(); ctx.arc(0, -125, 26, 0, 7); ctx.fill(); ctx.restore();
+            Kit.text(ctx, "😤", 70, 120, 60); Kit.text(ctx, mode === 1 ? "🤖" : "😠", W - 70, 120, 60); Kit.text(ctx, `${wins[0]}`, 70, 180, 30, "#3a86ff", "center", undefined, 900); Kit.text(ctx, `${wins[1]}`, W - 70, 180, 30, "#ff006e", "center", undefined, 900); Kit.text(ctx, TT("Best of 3", "הטוב מ-3"), W / 2, 40, 13, "#ddb892");
+            const pulse = Math.abs(((t % 0.5) / 0.5) - 0.5) > 0.38; ctx.fillStyle = pulse ? "#ffd166" : "rgba(255,255,255,.15)"; ctx.beginPath(); ctx.arc(W / 2, 90, 14, 0, 7); ctx.fill(); Kit.text(ctx, TT("beat", "קצב"), W / 2, 116, 10, "#ddb892");
+            if (phase === "count") Kit.text(ctx, wait > 1.4 ? TT("Ready…", "מוכנים…") : wait > 0.6 ? TT("Steady…", "היכון…") : TT("GO!", "צא"), W / 2, H / 2 - 120, 34, "#fff", "center", undefined, 900); if (msg && msg.a > 0 && phase !== "count") Kit.text(ctx, msg.s, W / 2, H / 2 - 120, 22, "#ffd166", "center", undefined, 900);
+            if (state === "play" && round === 1) Kit.text(ctx, mode === 1 ? TT("Tap fast (or Space)! Taps on the yellow beat push harder.", "הקישו מהר (או רווח)! הקשות בקצב הצהוב דוחפות חזק יותר.") : TT("Left: tap left half or A · Right: tap right half or L", "שמאל: חצי שמאלי או A · ימין: חצי ימני או L"), W / 2, H - 20, 12, "#fff"); }
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.aw = { get s() { return { state, wins: wins.join("-") }; }, ai() { if (state === "mode") return begin(1); if (state === "play" && Math.random() < 0.5) tap(0); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על הורדת ידיים</h2><p>הורדת ידיים אמיתית היא עניין של טכניקה לא פחות מכוח: תנוחת שורש היד והתזמון חשובים. במשחק הזה קצב מנצח מהירות, בדיוק כמו חותר שמושך בקצב.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / רווח</td><td>דחיפה (נגד המחשב)</td></tr><tr><td>A / L</td><td>שחקן שמאלי / ימני</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>השתמשו בשתי אצבעות כדי להקיש מהר יותר.</li><li>נורת הקצב מהבהבת פעמיים בשנייה.</li><li>אל תעצרו: היד חוזרת אם נחים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Arm Wrestle</h3><p>Find a steady rhythm.</p><p>The computer gets stronger each round.</p><p>With a friend, sit side by side.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TugOfWar/tugofwar">משיכת חבל</a><a href="/he/QuickDraw/quickdraw">שליפה מהירה</a><a href="/he/SumoPush/sumo">דחיפת סומו</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

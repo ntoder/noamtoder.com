@@ -3,8 +3,8 @@
     <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="זנקו בירוק והעבירו הילוכים ברגע המושלם כדי לנצח בספרינט של 400 מטר!">
-    <title>מרוץ תאוצה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/DragRace/dragrace"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DragRace/dragrace"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DragRace/dragrace"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DragRace/dragrace">
+    <meta name="description" content="זנקו ברגע שהאורות מוריקים, ואז החליפו הילוך בדיוק בסיבובים הנכונים כדי לטוס במסלול מהר יותר מהיריב. שחקו נגד המחשב או נגד חבר!">
+    <title>מרוץ האצה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/DragRace/dragrace"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DragRace/dragrace"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DragRace/dragrace"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DragRace/dragrace">
         <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/game-shell.css">
@@ -13,92 +13,69 @@
 <body>
     <div class="gbar">
         <a class="back" href="/he/">→ משחקים</a>
-        <h1 data-i18n-done="1">מרוץ תאוצה</h1>
-        <div class="stats"><div class="stat"><b id="time">0.00s</b><small>זמן</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+        <h1 data-i18n-done="1">מרוץ האצה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
     </div>
     <div class="stage">
         <div class="playwrap">
             <div class="frame">
-            <canvas id="c" width="600" height="460"></canvas>
+            <canvas id="c" width="480" height="560"></canvas>
             <div class="overlay" id="start"><div>
-                <h2>מרוץ תאוצה</h2>
-                <p id="startText">הסתכלו על הנורות מימין. כשהאחרונה נהיית ירוקה, יוצאים! אחר כך הסתכלו על מד הסיבובים: הקישו כדי להעלות הילוך כשהמחוג באזור הירוק. העברות מושלמות נותנות דחיפה במהירות, אבל העברה מוקדמת או מאוחרת מדי עולה בזמן. זינוק לפני האור הירוק פוסל אתכם!</p>
-                <button class="btn" id="startBtn">🏁 לקו הזינוק</button>
+                <h2>מרוץ האצה</h2>
+                <p id="startText">חכו שלושת האורות האדומים יוריקו, ואז הקישו כדי לזנק; הקשה מוקדמת היא זינוק מוקדם. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך. כשמד הסיבובים מתמלא, הקישו כשהוא באזור הירוק כדי להעלות הילוך: החלפה מושלמת מאיצה, החלפה מוקדמת מאבדת מהירות, והמתנה ארוכה מדי פוגעת במגבל. חמישה הילוכים, הראשון לקו הסיום מנצח במרוץ; הטוב מ-3 מנצח.</p>
+                <button class="btn" id="startBtn">🏎️ התחלה</button>
             </div></div>
             <div class="overlay hidden" id="over"><div>
-                <h2>המרוץ הסתיים</h2>
+                <h2>המשחק נגמר</h2>
                 <p id="overText"></p>
-                <button class="btn" id="againBtn">↻ מרוץ נוסף</button>
+                <button class="btn" id="againBtn">↻ שוב</button>
             </div></div>
             </div>
         </div>
     </div>
     
-    <p class="hint">הקישו בכל מקום (או רווח) כדי להעביר הילוך. כוונו לחלק הירוק של המד.</p>
+    <p class="hint">החליפו הילוך בדיוק כשהמחוג נכנס לאזור הירוק.</p>
     <script src="/gamepad.js" defer=""></script>
     <script src="/game-kit.js"></script>
     <script>
     (() => {
-        // Drag Race: launch on green, then shift gears when the needle hits the green zone. Fastest time over 400 metres wins!
-        const { $, beep, tune } = Kit;
+        // Drag Race: launch on green and shift up at just the right moment to beat your rival down the strip. Play the computer or a friend!
+        const { $, beep } = Kit;
         const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "dragraceBest";
         const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
-        const DIST = 400, GEARS = [0, 9, 6.2, 4.5, 3.4, 2.6];
-        let state = "ready", phase = "lights", lightT = 0, lights = 0, me, rival, t = 0, msg = null, fault = false, best = 0, eng = null, ac;
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
         Kit.stat("best", Kit.best(BEST));
-        function car() { return { gear: 1, rpm: 1000, v: 0, x: 0, time: 0, shifts: [] }; }
-        function start() { me = car(); rival = car(); phase = "lights"; lightT = 0; lights = 0; fault = false; msg = null; state = "play"; Kit.hide("start"); Kit.hide("over"); Kit.stat("time", "0.00s"); engine(true); }
-        function engine(on) { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (on && !eng && !Kit.muted) { const o = ac.createOscillator(), g = ac.createGain(); o.type = "sawtooth"; g.gain.value = 0.025; o.connect(g).connect(ac.destination); o.start(); eng = { o, g }; } if (!on && eng) { eng.o.stop(); eng = null; } } catch (e) {} }
-        function shift() {
-            if (state !== "play") return;
-            if (phase === "lights") { if (lights < 4) { fault = true; msg = { s: TT("Jump start! Too early!", "זינוק מוקדם מדי!"), t: 2 }; beep(150, 0.3, "square", 0.05); end(); } return; }
-            if (phase !== "race" || me.gear >= 5) return;
-            const r = me.rpm, q = r > 6400 && r < 7400 ? "perfect" : r > 5600 && r < 7900 ? "good" : "bad";
-            me.shifts.push(q); me.gear++; me.rpm *= GEARS[me.gear] / GEARS[me.gear - 1]; if (q === "perfect") me.v += 2.2; if (q === "bad") me.v *= 0.94;
-            msg = { s: q === "perfect" ? TT("PERFECT SHIFT!", "העברה מושלמת!") : q === "good" ? TT("Good shift", "העברה טובה") : r <= 5600 ? TT("Too early", "מוקדם מדי") : TT("Too late", "מאוחר מדי"), t: 0.9, c: q === "perfect" ? "#7cff9a" : q === "good" ? "#ffe14d" : "#ff8a8a" };
-            beep(q === "perfect" ? 880 : 500, 0.05, "square", 0.04);
-        }
-        function phys(c, dt, auto) {
-            if (auto && c.gear < 5 && c.rpm > 6600 + Math.sin(c.x) * 500) { c.gear++; c.rpm *= GEARS[c.gear] / GEARS[c.gear - 1]; }
-            const torque = c.rpm < 7600 ? 1 - Math.abs(c.rpm - 6200) / 9000 : 0.25; const acc = GEARS[c.gear] * 2.0 * torque - c.v * c.v * 0.0016;
-            c.v = Math.max(0, c.v + acc * dt); c.rpm = Math.min(8200, Math.max(1500, c.v * GEARS[c.gear] * 59 + 1000)); c.x += c.v * dt; c.time += dt;
-        }
-        function update(dt) {
-            if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
-            if (state !== "play") return;
-            if (phase === "lights") { lightT += dt; lights = Math.min(4, Math.floor(lightT / 0.8)); me.rpm = 2500 + Math.sin(t * 20) * 800; if (lights >= 4) { phase = "race"; beep(1200, 0.15, "square", 0.05); } return; }
-            if (me.x < DIST) phys(me, dt, false); if (rival.x < DIST) phys(rival, dt, true);
-            if (eng) eng.o.frequency.value = 40 + me.rpm / 40;
-            Kit.stat("time", me.time.toFixed(2) + "s");
-            if (me.x >= DIST && rival.x >= DIST) end(); else if (me.x >= DIST && !me.fin) { me.fin = true; } }
-        function end() { state = "over"; engine(false); const tm = me.time, win = !fault && me.time <= rival.time; const sc = fault ? 0 : Math.max(0, Math.round(2000 - tm * 100) + (win ? 100 : 0)); if (!fault) { Kit.save(sc); Kit.setBest(BEST, sc); }
-            setTimeout(() => { $("overText").innerHTML = fault ? TT("Jump start! You left before the green light.", "זינקתם לפני האור הירוק.") : `${win ? TT("You win! 🏁", "ניצחתם! 🏁") : TT("The rival wins.", "היריב ניצח.")} ${TT("Your time", "הזמן שלכם")}: ${tm.toFixed(2)}s · ${TT("rival", "יריב")}: ${rival.time.toFixed(2)}s · ${TT("perfect shifts", "העברות מושלמות")}: ${me.shifts.filter((s) => s === "perfect").length}/4 · ${sc}`; Kit.show("over"); }, 900); }
-        function drawCar(x, y, col) { ctx.fillStyle = col; Kit.rr(ctx, x - 40, y - 12, 80, 22, 8); ctx.fill(); Kit.rr(ctx, x - 22, y - 24, 40, 16, 6); ctx.fill(); ctx.fillStyle = "#9ad8ff"; ctx.fillRect(x - 16, y - 21, 28, 10); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(x - 24, y + 11, 9, 0, 7); ctx.arc(x + 26, y + 11, 9, 0, 7); ctx.fill(); }
-        function draw() {
-            ctx.fillStyle = "#1a1f2e"; ctx.fillRect(0, 0, W, H);
-            const view = me ? me.x : 0, sx = (x) => 120 + (x - view) * 8;
-            ctx.fillStyle = "#3a3f4e"; ctx.fillRect(0, 60, W, 170); ctx.fillStyle = "#ffffff44"; for (let m = Math.floor(view / 5) * 5 - 20; m < view + 80; m += 5) { const x = sx(m); ctx.fillRect(x, 143, 20, 4); }
-            for (const m of [0, 100, 200, 300, DIST]) { const x = sx(m); if (x < -20 || x > W + 20) continue; ctx.fillStyle = m === DIST ? "#fff" : "#ffffff55"; if (m === DIST) for (let k = 0; k < 17; k++) { ctx.fillStyle = k % 2 ? "#fff" : "#111"; ctx.fillRect(x, 60 + k * 10, 10, 10); } else ctx.fillRect(x, 60, 3, 170); Kit.text(ctx, `${m}m`, x, 50, 12, "#cfd6ff"); }
-            if (me) { drawCar(sx(rival.x), 110, "#3d8bff"); drawCar(sx(me.x), 190, "#ff4d5e"); }
-            // tree lights
-            for (let i = 0; i < 4; i++) { ctx.fillStyle = phase === "lights" && lights > i ? (i === 3 ? "#3bff6a" : "#ffc61a") : phase === "race" && i === 3 ? "#3bff6a" : "#333"; ctx.beginPath(); ctx.arc(W - 40, 80 + i * 34, 12, 0, 7); ctx.fill(); }
-            // tachometer
-            const cx = W / 2, cy = H - 70, R = 110, rpm = me ? me.rpm : 1000, ang = (r) => Math.PI * (0.8 + 1.4 * (r / 8500));
-            ctx.fillStyle = "#0b0e18"; ctx.beginPath(); ctx.arc(cx, cy, R + 12, Math.PI * 0.75, Math.PI * 2.25); ctx.fill();
-            ctx.lineWidth = 14; ctx.strokeStyle = "#2a3048"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(0), ang(8500)); ctx.stroke(); ctx.strokeStyle = "#ffc61a"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(5600), ang(6400)); ctx.stroke(); ctx.strokeStyle = "#3bff6a"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(6400), ang(7400)); ctx.stroke(); ctx.strokeStyle = "#ffc61a"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(7400), ang(7900)); ctx.stroke(); ctx.strokeStyle = "#ff4d5e"; ctx.beginPath(); ctx.arc(cx, cy, R, ang(7900), ang(8500)); ctx.stroke();
-            ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang(rpm)) * (R - 6), cy + Math.sin(ang(rpm)) * (R - 6)); ctx.stroke();
-            Kit.text(ctx, me ? `${TT("Gear", "הילוך")} ${me.gear}` : "", cx, cy + 30, 18, "#fff"); Kit.text(ctx, me ? `${Math.round(me.v * 3.6)} km/h` : "", cx, cy - 30, 16, "#9aa6c8");
-            if (msg) Kit.text(ctx, msg.s, W / 2, 255, 22, msg.c || "#ff8a8a");
-            else if (state === "play" && phase === "lights") Kit.text(ctx, TT("Wait for green, then tap!", "חכו לירוק, ואז הקישו!"), W / 2, 255, 18, "#ffe14d");
-            else if (state === "play" && me.gear === 1 && me.time < 2) Kit.text(ctx, TT("Tap to shift when the needle is in the green", "הקישו כדי להעביר הילוך כשהמחוג בירוק"), W / 2, 255, 16, "#cfd6ff");
-        }
-        let launched = false;
-        cv.addEventListener("pointerdown", () => tap());
-        function tap() { if (state !== "play") return; if (phase === "race" && me.time < 0.05 && !launched) { launched = true; return; } shift(); }
-        Kit.onKeys({ Space: "s", ArrowUp: "s", Enter: "go" }, (a) => { if (state !== "play") { if (a === "go" || a === "s") start(); return; } tap(); });
-        $("startBtn").onclick = start; $("againBtn").onclick = start;
-        Kit.loop((dt) => { t += dt; update(dt); draw(); }).start();
-        if (window.__test) window.__test.dr = { get s() { return { state, phase, gear: me && me.gear, rpm: me && Math.round(me.rpm), x: me && Math.round(me.x), time: me && +me.time.toFixed(2), rival: rival && +rival.time.toFixed(2) }; }, start, shift, auto() { if (phase === "race" && me.gear < 5 && me.rpm > 6700) shift(); } };
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const tapKeys = (fn) => { addEventListener("keydown", (e) => { if (e.repeat || state !== "play") return; if (e.code === "KeyA" || (mode === 1 && (e.code === "Space" || e.code === "KeyL"))) fn(0); else if (mode === 2 && (e.code === "KeyL" || e.code === "Enter")) fn(1); }); cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); fn(mode === 1 ? 0 : p.x < W / 2 ? 0 : 1); }); };
+
+        const LEN = 1000; let state = "ready", t = 0, cars = [], phase = "lights", lt = 0, round = 0, wins = [0, 0], wait = 0, msg = null, best = 99;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; wins = [0, 0]; round = 0; best = 99; state = "play"; Kit.stat("score", 0); newRound(); }
+        function newRound() { round++; cars = [0, 1].map((i) => ({ i, d: 0, v: 0, g: 0, rpm: 0, go: false, foul: false, fin: 0, note: null, aiT: 0 })); phase = "lights"; lt = 2.4 + Math.random() * 1.2; msg = null; }
+        function tap(i) { const c = cars[i]; if (phase === "lights") { if (!c.go) { c.foul = true; c.note = { s: TT("False start!", "זינוק מוקדם!"), a: 1.2 }; beep(150, 0.3, "sawtooth", 0.04); } return; } if (phase !== "race" || c.fin) return; if (!c.go) { c.go = true; c.g = 1; c.rpm = 0.3; return; } if (c.g >= 5) return; const q = c.rpm; c.note = { s: q > 0.82 && q < 0.95 ? TT("Perfect!", "מושלם!") : q > 0.7 ? TT("Good", "טוב") : TT("Early", "מוקדם"), a: 0.7 }; c.v *= q > 0.82 && q < 0.95 ? 1.05 : q > 0.7 ? 1 : 0.85; c.g++; c.rpm = 0.35; beep(300 + c.g * 80, 0.05, "square", 0.03); }
+        tapKeys(tap);
+        function update(dt) { if (state !== "play") return; cars.forEach((c) => c.note && (c.note.a -= dt));
+            if (phase === "lights") { lt -= dt; if (mode === 1) cars[1].aiT = 0.2 + Math.random() * 0.2; if (lt <= 0) { phase = "race"; lt = 0; beep(1000, 0.15, "square", 0.05); } return; }
+            if (phase === "end") { wait -= dt; if (wait <= 0) { if (wins[0] >= 2 || wins[1] >= 2) { state = "over"; const sc = mode === 1 ? wins[0] * 300 + Math.max(0, Math.round((12 - best) * 40)) : 0; Kit.stat("score", sc); over(mode === 1 ? `${wins[0] >= 2 ? TT("You win!", "ניצחתם!") : TT("The computer wins.", "המחשב ניצח.")} ${wins[0]}–${wins[1]}<br>${TT("Best time", "הזמן הטוב ביותר")}: ${best < 99 ? best.toFixed(2) + " s" : "–"}<br>${TT("Score", "ניקוד")}: ${sc}` : `${wins[0] >= 2 ? TT("Blue wins!", "הכחול ניצח!") : TT("Pink wins!", "הוורוד ניצח!")} ${wins[0]}–${wins[1]}`, sc); } else newRound(); } return; }
+            lt += dt; for (const c of cars) { if (mode === 1 && c.i === 1) { if (!c.go && lt > c.aiT) tap(1); else if (c.go && c.rpm > 0.8 + Math.random() * 0.12 && Math.random() < 0.3) tap(1); } if (!c.go || c.fin) continue; if (c.foul) { c.v *= 0.3; c.foul = false; }
+                c.rpm += dt * (1.3 - c.g * 0.17); if (c.rpm > 1) { c.rpm = 1; if (c.g < 5) { c.v *= 1 - dt * 0.25; if (!c.note || c.note.a <= 0) c.note = { s: TT("Shift!", "החליפו הילוך!"), a: 0.4 }; } } else c.v += dt * (34 + c.g * 4) * (0.5 + c.rpm) * (1 - c.g * 0.08); c.d += c.v * dt; if (c.d >= LEN) { c.fin = lt; if (c.i === 0 || mode === 2) best = Math.min(best, lt); } }
+            if (cars.every((c) => c.fin) || (cars.some((c) => c.fin) && lt > Math.min(...cars.filter((c) => c.fin).map((c) => c.fin)) + 3)) { const w = cars.filter((c) => c.fin).sort((a, b) => a.fin - b.fin)[0].i; wins[w]++; phase = "end"; wait = 2; msg = { s: mode === 1 ? (w === 0 ? TT("You win the race!", "ניצחתם במרוץ!") : TT("The computer wins the race", "המחשב ניצח במרוץ")) : w === 0 ? TT("Blue wins the race!", "הכחול ניצח במרוץ!") : TT("Pink wins the race!", "הוורוד ניצח במרוץ!"), a: 2 }; Kit.tune([523, 659, 784], 0.07, "triangle", 0.05); } }
+        function draw() { ctx.fillStyle = "#212529"; ctx.fillRect(0, 0, W, H); if (state === "mode") return drawModes(TT("Drag Race", "מרוץ האצה")); if (!cars.length) return;
+            cars.forEach((c, i) => { const lx = i ? W / 2 + 10 : 10, lw = W / 2 - 20; ctx.fillStyle = "#343a40"; ctx.fillRect(lx, 60, lw, H - 210); ctx.strokeStyle = "#fff"; ctx.setLineDash([16, 16]); ctx.lineDashOffset = -c.d * 0.8; ctx.beginPath(); ctx.moveTo(lx + lw / 2, 60); ctx.lineTo(lx + lw / 2, H - 150); ctx.stroke(); ctx.setLineDash([]); const y = H - 200 - Math.min(1, c.d / LEN) * (H - 300); ctx.fillStyle = "#fff"; ctx.fillRect(lx, 96, lw, 4); Kit.text(ctx, "🏁", lx + lw - 16, 84, 18);
+                ctx.save(); ctx.translate(lx + lw / 2, y); ctx.fillStyle = i ? "#ff006e" : "#3a86ff"; Kit.rr(ctx, -18, -34, 36, 68, 10); ctx.fill(); ctx.fillStyle = "#111"; ctx.fillRect(-22, -26, 6, 14); ctx.fillRect(16, -26, 6, 14); ctx.fillRect(-24, 12, 8, 18); ctx.fillRect(16, 12, 8, 18); ctx.fillStyle = "#adb5bd"; ctx.fillRect(-12, -14, 24, 16); ctx.restore();
+                const gx = lx + 20, gy = H - 128; ctx.fillStyle = "#111"; Kit.rr(ctx, gx, gy, lw - 40, 22, 8); ctx.fill(); ctx.fillStyle = "#2fbf71"; ctx.fillRect(gx + (lw - 40) * 0.82, gy, (lw - 40) * 0.13, 22); ctx.fillStyle = c.rpm > 0.95 ? "#e63946" : "#ffd166"; ctx.fillRect(gx, gy + 6, (lw - 40) * c.rpm, 10);
+                Kit.text(ctx, `${TT("Gear", "הילוך")} ${c.g || "N"}`, lx + lw / 2, H - 88, 16, "#fff", "center", undefined, 900); Kit.text(ctx, `${Math.round(c.v * 0.9)} km/h`, lx + lw / 2, H - 64, 13, "#adb5bd"); if (c.note && c.note.a > 0) Kit.text(ctx, c.note.s, lx + lw / 2, y - 50, 16, "#ffd166", "center", undefined, 900); Kit.text(ctx, String(wins[i]), lx + 20, 30, 22, i ? "#ff006e" : "#3a86ff", "center", undefined, 900); });
+            if (phase === "lights") { const n = Math.min(3, Math.floor((3.6 - lt) / 0.8) + 1); for (let k = 0; k < 3; k++) { ctx.fillStyle = k < n ? "#e63946" : "#444"; ctx.beginPath(); ctx.arc(W / 2 - 40 + k * 40, 30, 13, 0, 7); ctx.fill(); } } else if (phase === "race" && lt < 1) { for (let k = 0; k < 3; k++) { ctx.fillStyle = "#2fbf71"; ctx.beginPath(); ctx.arc(W / 2 - 40 + k * 40, 30, 13, 0, 7); ctx.fill(); } }
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 24, "#fff", "center", undefined, 900); if (round === 1 && phase !== "end") Kit.text(ctx, mode === 1 ? TT("Tap on green to launch, then tap in the green zone to shift", "הקישו בירוק כדי לזנק, ואז הקישו באזור הירוק כדי להחליף הילוך") : TT("Left: A or left half · Right: L or right half", "שמאל: A או חצי שמאלי · ימין: L או חצי ימני"), W / 2, H - 20, 11, "#fff"); }
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.dr = { get s() { return { state, wins: wins.join("-") }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || phase !== "race") return; const c = cars[0]; if (!c.go) tap(0); else if (c.rpm > 0.86) tap(0); } };
     })();
     </script>
 
@@ -121,17 +98,17 @@ body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:aut
 @media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
 </style>
     <div class="gh-info">
-        <section><h2>על מרוץ תאוצה</h2><p>מרוץ תאוצה הוא ספרינט ישר בין שתי מכוניות, בדרך כלל לאורך רבע מייל, כ־400 מטר. הכול תלוי בשני דברים: זינוק טוב והעברות הילוכים טובות. במשחק הזה ארבע הנורות סופרות לאחור עד הזינוק, ויציאה לפני האור הירוק היא זינוק מוקדם שמסיים את המרוץ. ברגע שנוסעים, סיבובי המנוע עולים בכל הילוך עד שמעבירים. במד הסיבובים יש אזור ירוק שבו המנוע הכי חזק: העברה שם היא העברה מושלמת עם פרץ קטן של מהירות. העברה מוקדמת מדי מחניקה את המנוע, ומאוחרת מדי מגיעה לקו האדום והמנוע מפסיק למשוך. היריב במכונית הכחולה מעביר טוב אבל לא מושלם. ככל שהזמן שלכם מהיר יותר, הניקוד גבוה יותר.</p></section>
-        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / רווח</td><td>העלאת הילוך</td></tr></tbody></table></section>
-        <section><h3>טיפים</h3><ul><li>אל תקישו עד שהנורה התחתונה ירוקה.</li><li>הסתכלו על המחוג, לא על המכוניות: רק האזור הירוק חשוב.</li><li>בכל הילוך לוקח יותר זמן לעלות בסיבובים, אז התזמון משתנה.</li></ul></section><!-- guide --><style>
+        <section><h2>על מרוץ האצה</h2><p>מרוצי האצה ארוכים רק כ-400 מטר, ולכן זינוק טוב והחלפות הילוכים מהירות ונקיות מכריעים את רוב המרוצים. נהגים אמיתיים מסתכלים על נורית החלפה שמהבהבת ברגע המושלם, בדיוק כמו האזור הירוק כאן.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / רווח</td><td>זינוק והחלפה</td></tr><tr><td>A / L</td><td>שחקן שמאלי / ימני</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>אל תזנקו לפני האור!</li><li>הילוכים גבוהים מתמלאים לאט יותר.</li><li>החלפה מושלמת תמיד עדיפה על מוקדמת.</li></ul></section><!-- guide --><style>
 .gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
 .gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
 .gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
 .gh-guide ul{display:grid;gap:6px}
 .gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
 .gh-guide a{color:#2ee6c9}
-</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Drag Race</h3><p>Drag Race is about <b>timing</b>. Every gear has a range of engine speed where it pushes hardest. Real drivers shift just before the engine passes that peak.</p><p>Lower gears multiply the engine's force more, so the car speeds up quickly but runs out of revs fast. Higher gears are gentler but let the car go faster. That's why the needle rises quickly in first gear and slowly in fifth.</p><p>Four perfect shifts and a clean start will beat the rival almost every time.</p><p>Remember: real racing only happens on closed race tracks, never on roads!</p><p>Find out how a car turns fuel into speed in <a href="/articles/how-car-engines-and-gears-work">how car engines and gears work</a>.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
-        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TimesTables/timestables">מרוץ לוח הכפל</a><a href="/he/ParkingPro/parking">חנייה מקצועית</a><a href="/he/Crossroads/crossroads">צומת סואן</a><a href="/he/">כל המשחקים ←</a></div></section>
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Drag Race</h3><p>Keep your eyes on the rev bar.</p><p>Relax and react: the lights' timing is random.</p><p>Your best time is saved in the score.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/RetroRacer/retroracer">מרוץ רטרו</a><a href="/he/QuickDraw/quickdraw">שליפה מהירה</a><a href="/he/SlotCars/slotcars">מכוניות מסילה</a><a href="/he/">כל המשחקים ←</a></div></section>
     </div>
     <div data-ad="banner"></div>
     <script>

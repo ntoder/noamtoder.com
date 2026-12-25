@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Puck Knock: a free turn-based flicking game for one or two players. Knock your rival&#x27;s pucks off the ice floe and keep yours on.">
+    <title>Puck Knock · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/PuckKnock/puckknock"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PuckKnock/puckknock"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PuckKnock/puckknock"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PuckKnock/puckknock"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Puck <span>Knock</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Puck Knock</h2>
+                <p id="startText">Each player has four pucks on a round floe of ice. Choose to play the computer or a friend on the same screen. On your turn, drag back from one of your pucks (it glows) and let go: the further you drag, the harder you flick. Pucks slide, bounce off each other and slow down on the ice. Any puck that slides off the edge falls into the water. Keep taking turns until one side has no pucks left.</p>
+                <button class="btn" id="startBtn">🧊 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Match over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Hit softly when a rival puck is near the edge: you don't want to slide off too.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Puck Knock: take turns flicking your pucks across the ice floe to knock your rival's pucks into the water. Last team with pucks on the ice wins! Play the computer or a friend.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "puckknockBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        function stepDiscs(D, dt, walls) { for (const d of D) { if (d.out) continue; d.x += d.vx * dt; d.y += d.vy * dt; const sp = Math.hypot(d.vx, d.vy), fr = Math.max(0, sp - FR * dt) / (sp || 1); d.vx *= fr; d.vy *= fr; if (walls) walls(d); }
+            for (let a = 0; a < D.length; a++) for (let b = a + 1; b < D.length; b++) { const A = D[a], B = D[b]; if (A.out || B.out) continue; const dx = B.x - A.x, dy = B.y - A.y, dd = Math.hypot(dx, dy), rr = A.r + B.r; if (dd < rr && dd > 0) { const nx = dx / dd, ny = dy / dd, rv = (A.vx - B.vx) * nx + (A.vy - B.vy) * ny, ma = A.m || 1, mb = B.m || 1; const ov = (rr - dd) / 2; A.x -= nx * ov; A.y -= ny * ov; B.x += nx * ov; B.y += ny * ov; if (rv > 0) { const j = (1.9 * rv) / (1 / ma + 1 / mb); A.vx -= (j / ma) * nx; A.vy -= (j / ma) * ny; B.vx += (j / mb) * nx; B.vy += (j / mb) * ny; if (rv > 40) beep(600 + Math.random() * 300, 0.03, "square", 0.02); } } } }
+        const moving = (D) => D.some((d) => !d.out && Math.hypot(d.vx, d.vy) > 4);
+        let drag = null; const aimOk = () => state === "play" && phase === "aim" && !(mode === 1 && turn === 1);
+        cv.addEventListener("pointerdown", (e) => { if (!aimOk()) return; const p = Kit.point(cv, e), d = pick(p); if (d) drag = { d, x: p.x, y: p.y }; }); cv.addEventListener("pointermove", (e) => { if (drag) Object.assign(drag, Kit.point(cv, e)); });
+        addEventListener("pointerup", () => { if (drag) { const dx = drag.d.x - drag.x, dy = drag.d.y - drag.y, L = Math.min(150, Math.hypot(dx, dy)); if (L > 12) shoot(drag.d, (dx / Math.hypot(dx, dy)) * L * 5.2, (dy / Math.hypot(dx, dy)) * L * 5.2); } drag = null; });
+        function drawAim() { if (!drag) return; const d = drag.d, dx = d.x - drag.x, dy = d.y - drag.y, L = Math.min(150, Math.hypot(dx, dy)), a = Math.atan2(dy, dx); ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 3; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + Math.cos(a) * L * 1.4, d.y + Math.sin(a) * L * 1.4); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = `hsl(${120 - L * 0.8},80%,55%)`; ctx.beginPath(); ctx.arc(d.x + Math.cos(a) * L * 1.4, d.y + Math.sin(a) * L * 1.4, 6, 0, 7); ctx.fill(); }
+
+        const CX = W / 2, CY = H / 2 + 10, R = 200, FR = 260; let state = "ready", t = 0, D = [], turn = 0, phase = "aim", wait = 0, msg = null, shots = 0, splash = [];
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; D = []; for (let k = 0; k < 4; k++) { D.push({ x: CX - 80 + (k % 2) * 40 - 20, y: CY + 60 + Math.floor(k / 2) * 46, vx: 0, vy: 0, r: 17, o: 0 }); D.push({ x: CX + 60 + (k % 2) * 40 - 20, y: CY - 100 + Math.floor(k / 2) * 46, vx: 0, vy: 0, r: 17, o: 1 }); } turn = 0; shots = 0; state = "play"; Kit.stat("score", 0); newTurn(true); }
+        function newTurn(first) { if (!first) turn = 1 - turn; phase = "aim"; wait = 0.9; msg = { s: mode === 1 ? (turn === 0 ? TT("Your turn", "התור שלכם") : TT("Computer's turn", "תור המחשב")) : turn === 0 ? TT("Blue's turn", "תור הכחול") : TT("Pink's turn", "תור הוורוד"), a: 1 }; }
+        const pick = (p) => D.find((d) => !d.out && d.o === turn && Math.hypot(d.x - p.x, d.y - p.y) < 30);
+        function shoot(d, vx, vy) { d.vx = vx; d.vy = vy; phase = "move"; shots++; beep(300, 0.06, "triangle", 0.03); }
+        function sim(i, vx, vy) { const S = D.map((d) => ({ ...d })); S[i].vx = vx; S[i].vy = vy; for (let k = 0; k < 400; k++) { stepDiscs(S, 1 / 60); for (const d of S) if (!d.out && Math.hypot(d.x - CX, d.y - CY) > R) d.out = true; if (!moving(S)) break; } return S.filter((d) => !d.out && d.o === 0).length * 10 - S.filter((d) => !d.out && d.o === 1).length * 13 + (S[i].out ? 5 : 0); }
+        function update(dt) { if (msg) msg.a -= dt; splash.forEach((s) => (s.a -= dt)); splash = splash.filter((s) => s.a > 0); if (state !== "play") return;
+            if (phase === "aim" && mode === 1 && turn === 1) { wait -= dt; if (wait <= 0) { let best = null; const mine = D.map((d, i) => [d, i]).filter(([d]) => !d.out && d.o === 1); for (let k = 0; k < 70; k++) { const [d, i] = mine[(Math.random() * mine.length) | 0], tg = D.filter((q) => !q.out && q.o === 0); const g = tg[(Math.random() * tg.length) | 0], a = Math.atan2(g.y - d.y, g.x - d.x) + (Math.random() - 0.5) * 0.25, p = 350 + Math.random() * 420, v = sim(i, Math.cos(a) * p, Math.sin(a) * p) * -1 + Math.random() * 6; if (!best || v > best.v) best = { v, i, a, p }; } if (best) shoot(D[best.i], Math.cos(best.a) * best.p, Math.sin(best.a) * best.p); } }
+            if (phase === "move") { for (let k = 0; k < 3; k++) stepDiscs(D, dt / 3); for (const d of D) if (!d.out && Math.hypot(d.x - CX, d.y - CY) > R) { d.out = true; splash.push({ x: d.x, y: d.y, a: 0.8 }); beep(200, 0.2, "triangle", 0.04); } if (!moving(D)) { const a = D.filter((d) => !d.out && d.o === 0).length, b = D.filter((d) => !d.out && d.o === 1).length; if (!a || !b) { state = "over"; const w = a ? 0 : b ? 1 : -1, sc = mode === 1 && w === 0 ? 400 + a * 100 : 0; Kit.stat("score", sc); over(w < 0 ? TT("Everyone fell in: a draw!", "כולם נפלו: תיקו!") : mode === 1 ? `${w === 0 ? TT("You win!", "ניצחתם!") : TT("The computer wins.", "המחשב ניצח.")}<br>${TT("Pucks left", "דסקיות שנשארו")}: ${a}<br>${TT("Score", "ניקוד")}: ${sc}` : w === 0 ? TT("Blue wins!", "הכחול ניצח!") : TT("Pink wins!", "הוורוד ניצח!"), sc); return; } newTurn(); } } }
+        function draw() { ctx.fillStyle = "#023e8a"; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 12; k++) { ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.beginPath(); ctx.arc((k * 97 + t * 10) % W, (k * 61) % H, 30, 0, Math.PI); ctx.stroke(); } if (state === "mode") return drawModes(TT("Puck Knock", "דסקיות על הקרח"));
+            ctx.fillStyle = "#caf0f8"; ctx.beginPath(); ctx.arc(CX, CY, R, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = "rgba(0,119,182,.15)"; ctx.lineWidth = 2; for (let r = 50; r < R; r += 50) { ctx.beginPath(); ctx.arc(CX, CY, r, 0, 7); ctx.stroke(); }
+            for (const s of splash) { ctx.strokeStyle = `rgba(255,255,255,${s.a})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, 30 * (1 - s.a) + 10, 0, 7); ctx.stroke(); }
+            for (const d of D) { if (d.out) continue; ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.arc(d.x + 3, d.y + 4, d.r, 0, 7); ctx.fill(); ctx.fillStyle = d.o ? "#ff006e" : "#3a86ff"; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(d.x, d.y, d.r - 5, 0, 7); ctx.stroke(); if (phase === "aim" && d.o === turn && !(mode === 1 && turn === 1)) { ctx.strokeStyle = `rgba(255,209,102,${0.5 + Math.sin(t * 6) * 0.4})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(d.x, d.y, d.r + 5, 0, 7); ctx.stroke(); } }
+            drawAim(); const a = D.filter((d) => !d.out && d.o === 0).length, b = D.filter((d) => !d.out && d.o === 1).length; Kit.text(ctx, `🔵 ${a}`, 50, 30, 18, "#fff", "center", undefined, 900); Kit.text(ctx, `🔴 ${b}`, W - 50, 30, 18, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 40, 20, turn ? "#ffafcc" : "#8ecae6", "center", undefined, 900);
+            if (state === "play" && shots < 2 && phase === "aim") Kit.text(ctx, TT("Drag back from one of your pucks and let go", "גררו אחורה מאחת הדסקיות שלכם ושחררו"), W / 2, H - 20, 13, "#fff"); }
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.pk = { get s() { return { state, shots }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || phase !== "aim" || turn !== 0) return; const mine = D.filter((d) => !d.out && d.o === 0), tg = D.filter((d) => !d.out && d.o === 1), d = mine[(Math.random() * mine.length) | 0], g = tg[(Math.random() * tg.length) | 0], a = Math.atan2(g.y - d.y, g.x - d.x); shoot(d, Math.cos(a) * 600, Math.sin(a) * 600); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Puck Knock</h2><p>When two pucks collide, the moving one passes its momentum to the one it hits. Hit a puck head-on and you stop dead while it shoots off; hit it at an angle and you both go sideways.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag back + let go</td><td>Flick a puck</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Keep your pucks near the middle.</li><li>Head-on hits keep your puck on the ice.</li><li>One flick can knock out two pucks!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Puck Knock</h3><p>Look at the aim line before letting go.</p><p>Gentle taps are great for positioning.</p><p>With a friend, pass the device each turn.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Curling/curling">Curling</a><a href="/Pool/pool">Noam Pool</a><a href="/FlickGoal/flickgoal">Flick Goal</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
