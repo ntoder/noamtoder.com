@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Jungle Chess: the free traditional Chinese animal board game. Lead eight animals across rivers and traps to the enemy den.">
+    <title>Jungle Chess · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/JungleChess/junglechess"><link rel="alternate" hreflang="en" href="https://noamtoder.com/JungleChess/junglechess"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/JungleChess/junglechess"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/JungleChess/junglechess"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Jungle <span>Chess</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Jungle Chess</h2>
+                <p id="startText">Each animal has a strength from 1 to 8: rat, cat, dog, wolf, leopard, tiger, lion, elephant. Tap an animal and then a white dot to move one square up, down, left or right. An animal can capture an enemy of the same or lower strength, except that the rat can capture the elephant and the elephant can't capture the rat. Only the rat can swim in the river. The lion and tiger can leap across the river in a straight line, unless a rat is in the way. An enemy standing in one of your traps (🕸️) can be captured by any of your animals. Walk into the enemy den (🏠) to win. Choose to play the computer or a friend on the same screen.</p>
+                <button class="btn" id="startBtn">🐘 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Guard your traps: an enemy elephant in your trap can be eaten by your rat or cat.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Jungle Chess: a traditional Chinese board game. Eight animals, from the tiny rat to the mighty elephant, race to reach the enemy den. Bigger animals eat smaller ones, but the rat can beat the elephant! Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "junglechessBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const C = 7, R = 9, S = 54, OX = (W - C * S) / 2, OY = 60, EM = ["", "🐭", "🐱", "🐶", "🐺", "🐆", "🐯", "🦁", "🐘"], NM = [["", "Rat", "Cat", "Dog", "Wolf", "Leopard", "Tiger", "Lion", "Elephant"], ["", "עכבר", "חתול", "כלב", "זאב", "נמר", "טיגריס", "אריה", "פיל"]];
+        const water = (x, y) => y >= 3 && y <= 5 && (x === 1 || x === 2 || x === 4 || x === 5), den = (x, y) => (x === 3 && y === 0 ? 2 : x === 3 && y === 8 ? 1 : 0), trap = (x, y) => ((y === 0 && (x === 2 || x === 4)) || (y === 1 && x === 3) ? 2 : (y === 8 && (x === 2 || x === 4)) || (y === 7 && x === 3) ? 1 : 0);
+        let state = "ready", t = 0, b = [], turn = 1, sel = null, msg = null, think = 0, last = null, plies = 0, winner = 0;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; b = Array.from({ length: R }, () => Array(C).fill(null)); const set = [[0, 0, 7], [6, 0, 6], [1, 1, 3], [5, 1, 2], [0, 2, 1], [2, 2, 5], [4, 2, 4], [6, 2, 8]]; for (const [x, y, r] of set) { b[y][x] = { p: 2, r }; b[R - 1 - y][C - 1 - x] = { p: 1, r }; } turn = 1; sel = null; last = null; plies = 0; winner = 0; state = "play"; Kit.stat("score", 0); msg = { s: TT("Reach the enemy den!", "הגיעו למאורת האויב!"), a: 1.6 }; }
+        function canEat(B, a, ax, ay, d, dx, dy) { if (!d) return true; if (d.p === a.p) return false; if (water(ax, ay) !== water(dx, dy)) return false; if (trap(dx, dy) === a.p) return true; if (a.r === 1 && d.r === 8) return true; if (a.r === 8 && d.r === 1) return false; return a.r >= d.r; }
+        function moves(B, p) { const out = []; for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const a = B[y][x]; if (!a || a.p !== p) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= C || ny >= R) continue; if (den(nx, ny) === p) continue; if (water(nx, ny)) { if (a.r === 1) { if (canEat(B, a, x, y, B[ny][nx], nx, ny)) out.push([x, y, nx, ny]); continue; } if (a.r === 6 || a.r === 7) { let blocked = false; while (water(nx, ny)) { if (B[ny][nx]) blocked = true; nx += dx; ny += dy; } if (blocked) continue; } else continue; } if (canEat(B, a, x, y, B[ny][nx], nx, ny)) out.push([x, y, nx, ny]); } } return out; }
+        function apply(B, [x, y, nx, ny]) { const nb = B.map((r) => r.slice()); nb[ny][nx] = nb[y][x]; nb[y][x] = null; return nb; }
+        function won(B, p) { const o = 3 - p; for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (B[y][x] && B[y][x].p === p && den(x, y) === o) return true; return !B.flat().some((q) => q && q.p === o); }
+        const VAL = [0, 5, 2, 3, 4, 5, 8, 9, 10];
+        function evalB(B, me) { let s = 0; for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const q = B[y][x]; if (!q) continue; const dy = q.p === 1 ? y : R - 1 - y, dist = dy + Math.abs(x - 3); const v = VAL[q.r] * 10 + (9 - dist) * (q.r === 1 ? 0.6 : 1) + (trap(x, y) === 3 - q.p ? 4 : 0); s += q.p === me ? v : -v; } return s; }
+        function mm(B, p, me, d, al, be) { if (won(B, 3 - p)) return [p === me ? -9999 - d : 9999 + d, null]; if (!d) return [evalB(B, me), null]; const ms = moves(B, p); if (!ms.length) return [evalB(B, me), null]; let best = null; if (p === me) { let v = -1e9; for (const m of ms) { const sc = mm(apply(B, m), 3 - p, me, d - 1, al, be)[0] + Math.random() * 0.5; if (sc > v) { v = sc; best = m; } al = Math.max(al, v); if (al >= be) break; } return [v, best]; } let v = 1e9; for (const m of ms) { const sc = mm(apply(B, m), 3 - p, me, d - 1, al, be)[0]; if (sc < v) { v = sc; best = m; } be = Math.min(be, v); if (al >= be) break; } return [v, best]; }
+        function doMove(m) { const cap = b[m[3]][m[2]]; b = apply(b, m); last = m; sel = null; plies++; beep(cap ? 300 : 520, cap ? 0.15 : 0.05, cap ? "sawtooth" : "triangle", 0.04); if (cap) msg = { s: TT(`${NM[0][b[m[3]][m[2]].r]} ate the ${NM[0][cap.r]}!`, `ה${NM[1][b[m[3]][m[2]].r]} אכל את ה${NM[1][cap.r]}!`), a: 1.1 }; if (won(b, turn)) return end(turn); if (plies >= 300) return end(0); turn = 3 - turn; if (!moves(b, turn).length) end(3 - turn); }
+        function end(p) { winner = p; state = "done"; const left = b.flat().filter((q) => q && q.p === 1).length, sc = mode === 1 ? (p === 1 ? 400 : 0) + left * 10 : 0; Kit.stat("score", sc); Kit.tune(p === 1 || (mode === 2 && p) ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(mode === 1 ? `${p === 1 ? TT("You win!", "ניצחתם!") : p === 2 ? TT("The computer wins.", "המחשב ניצח.") : TT("It's a draw!", "תיקו!")}<br>${TT("Score", "ניקוד")}: ${sc}` : `${p === 1 ? TT("Orange wins!", "הכתום ניצח!") : p === 2 ? TT("Blue wins!", "הכחול ניצח!") : TT("It's a draw!", "תיקו!")}`, sc); }, 1100); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (mode === 1 && turn === 2) { think += dt; if (think > 0.5) { think = 0; doMove(mm(b, 2, 2, 3, -1e9, 1e9)[1] || moves(b, 2)[0]); } } }
+        function draw() { ctx.fillStyle = "#386641"; ctx.fillRect(0, 0, W, H); if (b.length) { for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const px = OX + x * S, py = OY + y * S; ctx.fillStyle = water(x, y) ? "#48cae4" : (x + y) % 2 ? "#a7c957" : "#b5d16b"; ctx.fillRect(px, py, S, S); if (water(x, y)) { ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.beginPath(); ctx.moveTo(px + 8, py + S / 2 + Math.sin(t * 2 + x) * 3); ctx.quadraticCurveTo(px + S / 2, py + S / 2 - 8, px + S - 8, py + S / 2 + Math.sin(t * 2 + x) * 3); ctx.stroke(); } if (trap(x, y)) Kit.text(ctx, "🕸️", px + S / 2, py + S / 2, 26); if (den(x, y)) { ctx.fillStyle = den(x, y) === 1 ? "#f4a261" : "#4ea8de"; ctx.fillRect(px + 4, py + 4, S - 8, S - 8); Kit.text(ctx, "🏠", px + S / 2, py + S / 2, 26); } }
+            if (last) { ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.strokeRect(OX + last[0] * S + 3, OY + last[1] * S + 3, S - 6, S - 6); ctx.strokeRect(OX + last[2] * S + 3, OY + last[3] * S + 3, S - 6, S - 6); }
+            const tg = sel ? moves(b, turn).filter((m) => m[0] === sel[0] && m[1] === sel[1]) : []; for (const m of tg) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.arc(OX + m[2] * S + S / 2, OY + m[3] * S + S / 2, 9, 0, 7); ctx.fill(); }
+            for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const q = b[y][x]; if (!q) continue; const px = OX + x * S + S / 2, py = OY + y * S + S / 2; ctx.fillStyle = q.p === 1 ? "#f77f00" : "#1d4e89"; ctx.beginPath(); ctx.arc(px, py, S * 0.43, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(px, py, S * 0.35, 0, 7); ctx.fill(); Kit.text(ctx, EM[q.r], px, py + 1, 24); ctx.fillStyle = q.p === 1 ? "#f77f00" : "#1d4e89"; ctx.beginPath(); ctx.arc(px + S * 0.3, py - S * 0.3, 9, 0, 7); ctx.fill(); Kit.text(ctx, String(q.r), px + S * 0.3, py - S * 0.3, 11, "#fff", "center", undefined, 900); if (sel && sel[0] === x && sel[1] === y) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, S * 0.47, 0, 7); ctx.stroke(); } }
+            Kit.text(ctx, msg && msg.a > 0 ? msg.s : state === "play" ? (mode === 1 ? (turn === 1 ? TT("Your turn (orange)", "התור שלכם (כתום)") : TT("Computer thinking…", "המחשב חושב…")) : turn === 1 ? TT("Orange's turn", "תור הכתום") : TT("Blue's turn", "תור הכחול")) : "", W / 2, 30, 17, "#fff", "center", undefined, 900); }
+            if (state === "mode") drawModes(TT("Jungle Chess", "שחמט הג׳ונגל")); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || (mode === 1 && turn === 2)) return; const p = Kit.point(cv, e), x = Math.floor((p.x - OX) / S), y = Math.floor((p.y - OY) / S); if (x < 0 || y < 0 || x >= C || y >= R) return; if (b[y][x] && b[y][x].p === turn) { sel = [x, y]; beep(400, 0.03, "triangle", 0.02); return; } if (sel) { const m = moves(b, turn).find((m) => m[0] === sel[0] && m[1] === sel[1] && m[2] === x && m[3] === y); if (m) doMove(m); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.jc = { get s() { return { state, plies, winner }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || turn !== 1) return; doMove(mm(b, 1, 1, 2, -1e9, 1e9)[1] || moves(b, 1)[0]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Jungle Chess</h2><p>Jungle Chess, called Dou Shou Qi ("animal fighting chess") in Chinese, is a traditional game from China. Its rules about which animal beats which have been taught to children for generations.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap an animal</td><td>Select it</td></tr><tr><td>Tap a dot</td><td>Move there</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The number on each animal is its strength.</li><li>Use your rat to guard against the elephant.</li><li>Lions and tigers leap the river.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Jungle Chess</h3><p>A rat in the water blocks the leap.</p><p>Don't leave your den unguarded.</p><p>A rat in the river can't attack land animals.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Chess/chess">Chess</a><a href="/Hexapawn/hexapawn">Hexapawn</a><a href="/FoxGeese/foxgeese">Fox and Geese</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

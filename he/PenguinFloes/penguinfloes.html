@@ -1,0 +1,127 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הפינגווינים שלכם מחליקים על משטחי קרח נמסים כדי לתפוס דגים. בכל פעם שפינגווין עוזב משטח, הוא שוקע, כך שהקרח הולך וקטן. תפסו יותר דגים מהיריב! שחקו נגד המחשב או נגד חבר!">
+    <title>פינגווינים על הקרח · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/PenguinFloes/penguinfloes"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PenguinFloes/penguinfloes"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PenguinFloes/penguinfloes"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PenguinFloes/penguinfloes">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">פינגווינים על הקרח</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>פינגווינים על הקרח</h2>
+                <p id="startText">קודם, הציבו בתורות את שלושת הפינגווינים שלכם על משטחים עם דג אחד. אחר כך, בתור שלכם, הקישו על אחד הפינגווינים שלכם והחליקו אותו בקו ישר לאחד משישת הכיוונים, כמה רחוק שתרצו, אבל לא מעל מים או פינגווינים אחרים. המשטחים הירוקים מראים לאן הוא יכול להגיע. המשטח שהוא עוזב שוקע, ואתם אוספים את הדגים שלו. פינגווין שאין לו לאן ללכת יורד מהקרח עם הדגים של המשטח שלו. כשאף פינגווין לא יכול לזוז, מי שתפס יותר דגים מנצח. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך.</p>
+                <button class="btn" id="startBtn">🐧 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">נתקו את היריב: הטבעת המשטח הנכון יכולה ללכוד את הפינגווינים שלו על אי קטן.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Penguin Floes: your penguins slide across melting ice floes to catch fish. Every time a penguin leaves a floe, the floe sinks, so the ice gets smaller and smaller. Catch more fish than your rival! Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "penguinfloesBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const RS = 29, ROWS = 8, COLS = 7, SQ = Math.sqrt(3), DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], PC = ["", "#ff6d00", "#7b2cbf"], NP = 3;
+        let state = "ready", t = 0, tiles = new Map(), pens = [], turn = 1, phase = "place", placed = 0, sel = -1, fish = [0, 0, 0], msg = null, think = 0, sink = [];
+        const K = (q, r) => q + "," + r, px = (q, r) => (W - (COLS * SQ * RS + SQ * RS / 2)) / 2 + SQ * RS * (q + r / 2) + SQ * RS / 2, py = (q, r) => 120 + 1.5 * RS * r + RS;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; tiles = new Map(); for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS + (r % 2 ? 0 : 0); c++) { const q = c - ((r - (r & 1)) >> 1), f = Math.random(); tiles.set(K(q, r), { q, r, f: f < 0.5 ? 1 : f < 0.83 ? 2 : 3 }); } pens = []; turn = 1; phase = "place"; placed = 0; sel = -1; fish = [0, 0, 0]; sink = []; state = "play"; Kit.stat("score", 0); msg = { s: TT("Place your penguins on 1-fish floes", "הציבו את הפינגווינים על משטחים עם דג אחד"), a: 2 }; }
+        const penAt = (q, r) => pens.find((p) => !p.gone && p.q === q && p.r === r);
+        function dests(p) { const out = []; for (const [dq, dr] of DIRS) { let q = p.q + dq, r = p.r + dr; while (tiles.has(K(q, r)) && !penAt(q, r)) { out.push([q, r]); q += dq; r += dr; } } return out; }
+        function reach(p, depth = 2) { const seen = new Set(); let front = [[p.q, p.r]]; for (let d = 0; d < depth; d++) { const nf = []; for (const [q, r] of front) for (const [dq, dr] of DIRS) { let a = q + dq, b = r + dr; while (tiles.has(K(a, b)) && !penAt(a, b)) { const k = K(a, b); if (!seen.has(k)) { seen.add(k); nf.push([a, b]); } a += dq; b += dr; } } front = nf; } return [...seen].reduce((s, k) => s + tiles.get(k).f, 0); }
+        function placeAt(q, r) { const tl = tiles.get(K(q, r)); if (!tl || tl.f !== 1 || penAt(q, r)) return false; pens.push({ o: turn, q, r, gone: false }); placed++; beep(600, 0.05, "triangle", 0.03); if (placed >= NP * 2) { phase = "move"; turn = 1; msg = { s: TT("Slide in a straight line!", "החליקו בקו ישר!"), a: 1.5 }; prep(); } else turn = 3 - turn; return true; }
+        function moveTo(i, q, r) { const p = pens[i]; if (!dests(p).some(([a, b]) => a === q && b === r)) return false; const tl = tiles.get(K(p.q, p.r)); fish[p.o] += tl.f; sink.push({ ...tl, a: 0.6 }); tiles.delete(K(p.q, p.r)); p.q = q; p.r = r; sel = -1; beep(500 + tl.f * 120, 0.06, "triangle", 0.04); if (mode === 1) Kit.stat("score", fish[1] * 10); turn = 3 - turn; prep(); return true; }
+        function prep() { for (let loop = 0; loop < 3; loop++) { for (const p of pens) if (!p.gone && p.o === turn && !dests(p).length) { const tl = tiles.get(K(p.q, p.r)); if (tl) { fish[p.o] += tl.f; sink.push({ ...tl, a: 0.6 }); tiles.delete(K(p.q, p.r)); } p.gone = true; } const has = (o) => pens.some((p) => !p.gone && p.o === o); if (!has(1) && !has(2)) return end(); if (!has(turn)) { turn = 3 - turn; continue; } return; } }
+        function end() { state = "done"; const p = fish[1] > fish[2] ? 1 : fish[2] > fish[1] ? 2 : 0, sc = mode === 1 ? (p === 1 ? 300 : 0) + fish[1] * 10 : 0; Kit.stat("score", sc); Kit.tune(p === 1 || (mode === 2 && p) ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(mode === 1 ? `${p === 1 ? TT("You win!", "ניצחתם!") : p === 2 ? TT("The computer wins.", "המחשב ניצח.") : TT("It's a draw!", "תיקו!")} 🐟 ${fish[1]}–${fish[2]}<br>${TT("Score", "ניקוד")}: ${sc}` : `${p === 1 ? TT("Orange wins!", "הכתום ניצח!") : p === 2 ? TT("Purple wins!", "הסגול ניצח!") : TT("It's a draw!", "תיקו!")} 🐟 ${fish[1]}–${fish[2]}`, sc); }, 1200); }
+        function aiAct(o) { if (phase === "place") { let best = null, bs = -1e9; for (const tl of tiles.values()) if (tl.f === 1 && !penAt(tl.q, tl.r)) { const s = reach({ q: tl.q, r: tl.r }, 1) + Math.random(); if (s > bs) { bs = s; best = tl; } } if (best) placeAt(best.q, best.r); return; } let best = null, bs = -1e9; pens.forEach((p, i) => { if (p.gone || p.o !== o) return; const from = tiles.get(K(p.q, p.r)); for (const [q, r] of dests(p)) { const oq = p.q, or = p.r; tiles.delete(K(oq, or)); p.q = q; p.r = r; let s = from.f * 3 + tiles.get(K(q, r)).f * 1.5; for (const pp of pens) if (!pp.gone) s += (pp.o === o ? 0.5 : -0.4) * reach(pp, 1); s += Math.random() * 0.5; p.q = oq; p.r = or; tiles.set(K(oq, or), from); if (s > bs) { bs = s; best = [i, q, r]; } } }); if (best) moveTo(...best); }
+        function update(dt) { if (msg) msg.a -= dt; sink.forEach((s) => (s.a -= dt)); sink = sink.filter((s) => s.a > 0); if (state !== "play") return; if (mode === 1 && turn === 2) { think += dt; if (think > 0.55) { think = 0; aiAct(2); } } }
+        function hex(x, y, r) { ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + (k * Math.PI) / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#023e8a"); g.addColorStop(1, "#03045e"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); if (state === "mode" && !tiles.size) { drawModes(TT("Penguin Floes", "פינגווינים על הקרח")); return; }
+            for (const s of sink) { ctx.globalAlpha = s.a / 0.6; ctx.fillStyle = "#90e0ef"; hex(px(s.q, s.r), py(s.q, s.r) + (0.6 - s.a) * 20, RS - 2); ctx.fill(); ctx.globalAlpha = 1; }
+            const ds = sel >= 0 ? dests(pens[sel]) : []; for (const tl of tiles.values()) { const x = px(tl.q, tl.r), y = py(tl.q, tl.r); ctx.fillStyle = "#caf0f8"; hex(x, y + 3, RS - 2); ctx.fill(); ctx.fillStyle = ds.some(([q, r]) => q === tl.q && r === tl.r) ? "#b7e4c7" : phase === "place" && tl.f === 1 && !penAt(tl.q, tl.r) && state === "play" ? "#e0fbfc" : "#f1faff"; hex(x, y, RS - 2); ctx.fill(); if (!penAt(tl.q, tl.r)) for (let k = 0; k < tl.f; k++) Kit.text(ctx, "🐟", x + (k - (tl.f - 1) / 2) * 13, y + (k % 2 ? 6 : -4), 13); }
+            pens.forEach((p, i) => { if (p.gone) return; const x = px(p.q, p.r), y = py(p.q, p.r); ctx.fillStyle = PC[p.o]; ctx.beginPath(); ctx.arc(x, y + 6, 15, 0, 7); ctx.fill(); Kit.text(ctx, "🐧", x, y - 2, 26); if (i === sel) { ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = 3; hex(x, y, RS - 4); ctx.stroke(); } });
+            Kit.text(ctx, `🐟 ${fish[1]}`, 18, 34, 22, PC[1], "left", undefined, 900); Kit.text(ctx, `${fish[2]} 🐟`, W - 18, 34, 22, "#c77dff", "right", undefined, 900); if (state === "play") Kit.text(ctx, mode === 1 ? (turn === 1 ? TT("Your turn (orange)", "התור שלכם (כתום)") : TT("Computer thinking…", "המחשב חושב…")) : turn === 1 ? TT("Orange's turn", "תור הכתום") : TT("Purple's turn", "תור הסגול"), W / 2, 34, 16, turn === 1 ? PC[1] : "#c77dff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 76, 15, "#ffd166", "center", undefined, 900); Kit.text(ctx, phase === "place" ? TT("Tap a floe with one fish to place a penguin", "הקישו על משטח עם דג אחד כדי להציב פינגווין") : TT("Tap your penguin, then a green floe in a straight line", "הקישו על פינגווין שלכם, ואז על משטח ירוק בקו ישר"), W / 2, H - 24, 12, "#90e0ef");
+            if (state === "mode") drawModes(TT("Penguin Floes", "פינגווינים על הקרח")); }
+        function hexAt(p) { let best = null, bd = RS; for (const tl of tiles.values()) { const d = Math.hypot(px(tl.q, tl.r) - p.x, py(tl.q, tl.r) - p.y); if (d < bd) { bd = d; best = tl; } } return best; }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || (mode === 1 && turn === 2)) return; const tl = hexAt(Kit.point(cv, e)); if (!tl) return; if (phase === "place") { if (!placeAt(tl.q, tl.r)) beep(160, 0.06, "square", 0.02); return; } const pi = pens.findIndex((p) => !p.gone && p.q === tl.q && p.r === tl.r); if (pi >= 0 && pens[pi].o === turn) { sel = pi; beep(400, 0.03, "triangle", 0.02); return; } if (sel >= 0) moveTo(sel, tl.q, tl.r); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.pf = { get s() { return { state, f1: fish[1], f2: fish[2] }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || turn !== 1) return; aiAct(1); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על פינגווינים על הקרח</h2><p>פינגווינים אמיתיים הם שחיינים מצוינים אבל לא יכולים לעוף. על יבשה ועל קרח הם מחליקים לעתים קרובות על הבטן, מה שנקרא טובוגנינג, כי זה מהיר יותר וחוסך אנרגיה לעומת הליכה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על משטח</td><td>הצבת פינגווין</td></tr><tr><td>הקשה על פינגווין ואז משטח</td><td>החלקה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>משטחים עם 3 דגים הם הפרס.</li><li>השאירו את הפינגווינים ליד הרבה קרח.</li><li>אזורים פתוחים גדולים שווים יותר מדג גדול אחד.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Penguin Floes</h3><p>A stuck penguin still scores its floe.</p><p>Penguins block each other's slides.</p><p>Plan your last few moves carefully.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Isolation/isolation">בידוד</a><a href="/he/Amazons/amazons">אמזונות</a><a href="/he/Mancala/mancala">מנקלה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

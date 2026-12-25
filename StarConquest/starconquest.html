@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Star Conquest: a free real-time space strategy game. Drag to send ships between planets and conquer the galaxy.">
+    <title>Star Conquest · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/StarConquest/starconquest"><link rel="alternate" hreflang="en" href="https://noamtoder.com/StarConquest/starconquest"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/StarConquest/starconquest"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/StarConquest/starconquest"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Star <span>Conquest</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Star Conquest</h2>
+                <p id="startText">You start with one blue planet; two rival empires, pink and yellow, start elsewhere. The number on each planet is its ships. Drag from one of your planets to any other planet to send half its ships there. Ships arriving at your own planet join it; ships arriving at another planet fight its ships one for one, and if any are left over, the planet becomes yours. Your planets build new ships all the time, and bigger planets build faster. Grey planets are neutral and don't grow. Wipe out both rival empires to win.</p>
+                <button class="btn" id="startBtn">🪐 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Grab nearby neutral planets early: each one builds ships for you.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Star Conquest: send fleets of ships from planet to planet to take over the galaxy! Bigger planets build ships faster. Capture the grey neutral planets and defeat both rival empires.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "starconquestBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const PC = ["#adb5bd", "#4cc9f0", "#f72585", "#ffbe0b"]; let state = "ready", t = 0, pl = [], fl = [], drag = null, hover = -1, msg = null, aiT = [0, 0, 0, 0], time = 0, stars = [], sent = 0;
+        function start() { pl = []; fl = []; time = 0; sent = 0; const spots = []; for (let k = 0; k < 600 && pl.length < 16; k++) { const r = 14 + Math.random() * 18, x = 40 + Math.random() * (W - 80), y = 80 + Math.random() * (H - 130); if (pl.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + r + 26)) continue; pl.push({ x, y, r, o: 0, n: Math.round(5 + r * 0.6 + Math.random() * 10) }); } const far = (a) => pl.reduce((b, p) => (Math.hypot(p.x - a.x, p.y - a.y) > Math.hypot(b.x - a.x, b.y - a.y) ? p : b)); const homes = []; let h1 = pl.reduce((b, p) => (p.y > b.y ? p : b)); homes.push(h1); let h2 = far(h1); homes.push(h2); let h3 = pl.filter((p) => !homes.includes(p)).reduce((b, p) => (Math.min(...homes.map((h) => Math.hypot(h.x - p.x, h.y - p.y))) > Math.min(...homes.map((h) => Math.hypot(h.x - b.x, h.y - b.y))) ? p : b)); homes.push(h3); homes.forEach((h, i) => { h.o = i + 1; h.r = 26; h.n = i ? 25 : 40; }); stars = Array.from({ length: 70 }, () => [Math.random() * W, Math.random() * H, Math.random()]); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Drag from your blue planet to send ships", "גררו מהכוכב הכחול שלכם כדי לשלוח ספינות"), a: 2.5 }; aiT = [0, 0, 7, 8]; }
+        function send(a, b, frac = 0.5) { const A = pl[a]; const n = Math.floor(A.n * frac); if (n < 1 || a === b) return; A.n -= n; const B = pl[b]; fl.push({ o: A.o, n, x: A.x, y: A.y, to: b, sp: 90 }); if (A.o === 1) { sent += n; beep(520, 0.05, "triangle", 0.03); } }
+        function planetAt(p) { return pl.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < q.r + 10); }
+        function ai(o) { const mine = pl.map((p, i) => [p, i]).filter(([p]) => p.o === o); if (!mine.length) return; const [src, si] = mine.reduce((b, c) => (c[0].n > b[0].n ? c : b)); if (src.n < 12) return; let best = -1, bs = -1e9; pl.forEach((p, i) => { if (p.o === o) return; const d = Math.hypot(p.x - src.x, p.y - src.y), incoming = fl.filter((f) => f.to === i && f.o === o).reduce((a, f) => a + f.n, 0); const need = p.n + (p.o ? (d / 90) * p.r * 0.06 : 0) + 2 - incoming; if (need > src.n * 0.65) return; const s = p.r * 2 - d * 0.08 - need * 0.8 + (p.o === 0 && time < 40 ? 5 : 0) + Math.random() * 4; if (s > bs) { bs = s; best = i; } }); if (best >= 0) send(si, best, 0.65); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; time += dt; for (const p of pl) if (p.o) p.n += p.r * 0.06 * dt; for (const f of fl) { const B = pl[f.to], dx = B.x - f.x, dy = B.y - f.y, d = Math.hypot(dx, dy); if (d < B.r) { f.done = true; if (B.o === f.o) B.n += f.n; else { B.n -= f.n; if (B.n < 0) { B.n = -B.n; const was = B.o; B.o = f.o; if (f.o === 1) { Kit.tune([660, 880], 0.06, "triangle", 0.04); Kit.stat("score", score()); } else if (was === 1) beep(160, 0.2, "sawtooth", 0.04); } } continue; } f.x += (dx / d) * f.sp * dt; f.y += (dy / d) * f.sp * dt; } fl = fl.filter((f) => !f.done);
+            for (const o of [2, 3]) { aiT[o] -= dt; if (aiT[o] <= 0) { ai(o); aiT[o] = 2.4 + Math.random() * 1.8 - Math.min(1.2, time / 100); } } if (botOn) { aiT[1] -= dt; if (aiT[1] <= 0) { ai(1); aiT[1] = 1.2; } }
+            const alive = (o) => pl.some((p) => p.o === o) || fl.some((f) => f.o === o); if (!alive(1)) return finish(false); if (!alive(2) && !alive(3)) finish(true); }
+        let botOn = false;
+        const score = () => pl.filter((p) => p.o === 1).length * 20 + Math.floor(pl.filter((p) => p.o === 1).reduce((a, p) => a + p.n, 0));
+        function finish(win) { state = "done"; const sc = (win ? 500 + Math.max(0, 300 - Math.floor(time)) : 0) + score(); Kit.stat("score", sc); Kit.tune(win ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(`${win ? TT("The galaxy is yours!", "הגלקסיה שלכם!") : TT("Your empire has fallen.", "האימפריה שלכם נפלה.")}<br>${TT("Time", "זמן")}: ${Math.floor(time)} s<br>${TT("Score", "ניקוד")}: ${sc}`, sc); }, 1200); }
+        function draw() { ctx.fillStyle = "#03071e"; ctx.fillRect(0, 0, W, H); for (const [x, y, b] of stars) { ctx.fillStyle = `rgba(255,255,255,${0.3 + b * 0.5 * (0.7 + Math.sin(t * 2 + x) * 0.3)})`; ctx.fillRect(x, y, 2, 2); }
+            if (drag && drag.from >= 0) { const A = pl[drag.from]; ctx.strokeStyle = "rgba(76,201,240,.7)"; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(A.x, A.y); const h = hover >= 0 ? pl[hover] : drag; ctx.lineTo(h.x, h.y); ctx.stroke(); ctx.setLineDash([]); }
+            for (const f of fl) { const B = pl[f.to], a = Math.atan2(B.y - f.y, B.x - f.x); ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(a); ctx.fillStyle = PC[f.o]; ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -5); ctx.lineTo(-3, 0); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill(); ctx.restore(); Kit.text(ctx, String(f.n), f.x, f.y - 11, 10, PC[f.o], "center", undefined, 900); }
+            pl.forEach((p, i) => { const g = ctx.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.3, 2, p.x, p.y, p.r); g.addColorStop(0, "#fff"); g.addColorStop(0.3, PC[p.o]); g.addColorStop(1, p.o ? PC[p.o] + "88" : "#495057"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); if ((drag && drag.from === i) || hover === i) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 5, 0, 7); ctx.stroke(); } Kit.text(ctx, String(Math.floor(p.n)), p.x, p.y + 1, 14, "#03071e", "center", undefined, 900); });
+            const cnt = (o) => pl.filter((p) => p.o === o).length; Kit.text(ctx, `● ${cnt(1)}`, 16, 28, 18, PC[1], "left", undefined, 900); Kit.text(ctx, `● ${cnt(2)}   ● ${cnt(3)}`, W - 16, 28, 18, "#fff", "right", undefined, 900); Kit.text(ctx, `⏱ ${Math.floor(time)}`, W / 2, 28, 15, "#adb5bd", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H - 22, 14, "#ffd166", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e), i = planetAt(p); if (i >= 0 && pl[i].o === 1) drag = { from: i, x: p.x, y: p.y }; else drag = null; }); cv.addEventListener("pointermove", (e) => { if (!drag) return; const p = Kit.point(cv, e); drag.x = p.x; drag.y = p.y; hover = planetAt(p); if (hover === drag.from) hover = -1; }); addEventListener("pointerup", () => { if (drag && hover >= 0) send(drag.from, hover); drag = null; hover = -1; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.sq = { get s() { return { state, mine: pl.filter((p) => p.o === 1).length, time: Math.floor(time) }; }, ai() { botOn = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Star Conquest</h2><p>Strategy games where you send units between bases test two things at once: how quickly you can grow, and when to stop growing and attack. Sending too few ships wastes them; waiting too long lets your rivals catch up.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Send half the ships</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Send enough ships to beat the number on the target.</li><li>Big planets are worth more.</li><li>Rivals also fight each other.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Star Conquest</h3><p>Neutral planets don't grow, so they never get harder.</p><p>Don't leave your home planet empty.</p><p>Ships in flight show their count.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/TowerDefense/towerdefense">Tower Defense</a><a href="/CastleDefense/castledefense">Castle Defense</a><a href="/PaintTerritory/paintland">Paint Territory</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

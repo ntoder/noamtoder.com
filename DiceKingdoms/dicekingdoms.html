@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Dice Kingdoms: a free dice strategy game against three computer kingdoms. Attack, connect your lands and conquer the map.">
+    <title>Dice Kingdoms · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/DiceKingdoms/dicekingdoms"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DiceKingdoms/dicekingdoms"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DiceKingdoms/dicekingdoms"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DiceKingdoms/dicekingdoms"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Dice <span>Kingdoms</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Dice Kingdoms</h2>
+                <p id="startText">You're blue; the other three kingdoms are played by the computer. The number on each land is how many dice it has. On your turn, tap one of your lands with at least two dice, then an enemy land next to it. Both sides roll all their dice: if your total is higher, you capture the land and move all but one of your dice into it. If not, your land drops to one die. Attack as many times as you like, then tap End turn. You then get extra dice equal to the size of your biggest group of connected lands. Conquer every land to win.</p>
+                <button class="btn" id="startBtn">🎲 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Attack with more dice than the defender, and keep your lands joined up.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Dice Kingdoms: four kingdoms battle for the map. Attack a neighbouring land by rolling your dice against theirs: the higher total wins. Connect your lands to earn more dice each turn and conquer them all!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "dicekingdomsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const GC = 14, GR = 14, CS = 32, OX = (W - GC * CS) / 2, OY = 58, PC = ["#3a86ff", "#ef476f", "#06d6a0", "#ffb703"], NM = [TT("You", "אתם"), TT("Red", "אדום"), TT("Green", "ירוק"), TT("Gold", "זהב")];
+        let state = "ready", t = 0, map = [], terr = [], turn = 0, sel = -1, msg = null, think = 0, battle = null, alive = [true, true, true, true], turns = 0, captured = 0;
+        function gen() { for (let tries = 0; tries < 50; tries++) { map = Array.from({ length: GR }, () => Array(GC).fill(-1)); terr = []; const want = 28; const sx = (GC / 2) | 0, sy = (GR / 2) | 0; const grow = (id, x, y, size) => { const cells = [[x, y]]; map[y][x] = id; for (let k = 0; k < 200 && cells.length < size; k++) { const [cx, cy] = cells[(Math.random() * cells.length) | 0], [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][(Math.random() * 4) | 0], nx = cx + dx, ny = cy + dy; if (nx >= 0 && ny >= 0 && nx < GC && ny < GR && map[ny][nx] < 0) { map[ny][nx] = id; cells.push([nx, ny]); } } return cells; }; terr.push({ cells: grow(0, sx, sy, 6 + ((Math.random() * 4) | 0)) }); for (let k = 0; k < 2000 && terr.length < want; k++) { const x = (Math.random() * GC) | 0, y = (Math.random() * GR) | 0; if (map[y][x] >= 0) continue; if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => map[y + dy] && map[y + dy][x + dx] >= 0)) continue; const c = grow(terr.length, x, y, 5 + ((Math.random() * 5) | 0)); if (c.length < 3) { for (const [a, b] of c) map[b][a] = -1; continue; } terr.push({ cells: c }); } if (terr.length < want) continue; terr.forEach((tr, i) => { const n = new Set(); for (const [x, y] of tr.cells) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const v = map[y + dy] && map[y + dy][x + dx]; if (v >= 0 && v !== i) n.add(v); } tr.nb = [...n]; const cx = tr.cells.reduce((a, c) => a + c[0], 0) / tr.cells.length, cy = tr.cells.reduce((a, c) => a + c[1], 0) / tr.cells.length; const c0 = tr.cells.reduce((b, c) => (Math.hypot(c[0] - cx, c[1] - cy) < Math.hypot(b[0] - cx, b[1] - cy) ? c : b)); tr.cx = OX + c0[0] * CS + CS / 2; tr.cy = OY + c0[1] * CS + CS / 2; }); const order = [...terr.keys()].sort(() => Math.random() - 0.5); order.forEach((id, k) => { terr[id].o = k % 4; terr[id].d = 1; }); for (let p = 0; p < 4; p++) { const mine = terr.filter((q) => q.o === p); for (let k = 0; k < mine.length * 2; k++) { const q = mine[(Math.random() * mine.length) | 0]; if (q.d < 8) q.d++; } } return; } }
+        function start() { gen(); turn = 0; sel = -1; battle = null; alive = [true, true, true, true]; turns = 0; captured = 0; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("You are blue. Attack!", "אתם הכחולים. תקפו!"), a: 1.6 }; }
+        function biggest(p) { const mine = new Set(terr.map((q, i) => (q.o === p ? i : -1)).filter((i) => i >= 0)), seen = new Set(); let best = 0; for (const s of mine) { if (seen.has(s)) continue; let n = 0; const st = [s]; seen.add(s); while (st.length) { const c = st.pop(); n++; for (const nb of terr[c].nb) if (mine.has(nb) && !seen.has(nb)) { seen.add(nb); st.push(nb); } } best = Math.max(best, n); } return best; }
+        function attack(a, d) { const A = terr[a], D = terr[d]; const ra = Array.from({ length: A.d }, () => 1 + ((Math.random() * 6) | 0)), rd = Array.from({ length: D.d }, () => 1 + ((Math.random() * 6) | 0)); const sa = ra.reduce((x, y) => x + y, 0), sd = rd.reduce((x, y) => x + y, 0); battle = { a, d, ra, rd, sa, sd, win: sa > sd, ap: A.o, dp: D.o, tm: 1.4 }; if (sa > sd) { const lost = D.o; D.o = A.o; D.d = A.d - 1; A.d = 1; if (A.o === 0) { captured++; Kit.stat("score", captured * 10); } beep(700, 0.12, "triangle", 0.05); if (!terr.some((q) => q.o === lost)) { alive[lost] = false; msg = { s: lost === 0 ? TT("You've been conquered!", "נכבשתם!") : TT(`${NM[lost]} is out!`, `${NM[lost]} בחוץ!`), a: 1.6 }; } } else { A.d = 1; beep(180, 0.15, "sawtooth", 0.04); } sel = -1; checkEnd(); }
+        function checkEnd() { if (!alive[0]) return finish(false); if (terr.every((q) => q.o === 0)) finish(true); }
+        function finish(win) { state = "done"; const mine = terr.filter((q) => q.o === 0).length, sc = (win ? 500 : 0) + captured * 10 + mine * 5; Kit.stat("score", sc); Kit.tune(win ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(`${win ? TT("You conquered the whole map!", "כבשתם את כל המפה!") : TT("Your kingdom has fallen.", "הממלכה שלכם נפלה.")}<br>${TT("Lands captured", "ארצות שנכבשו")}: ${captured}<br>${TT("Score", "ניקוד")}: ${sc}`, sc); }, 1300); }
+        function endTurn() { if (state !== "play") return; const p = turn, n = biggest(p); let give = n; const mine = terr.filter((q) => q.o === p); for (let k = 0; k < 200 && give > 0; k++) { const q = mine[(Math.random() * mine.length) | 0]; if (q.d < 8) { q.d++; give--; } if (mine.every((q) => q.d >= 8)) break; } if (p === 0) msg = { s: TT(`+${n} dice for your biggest group`, `‎+${n} קוביות לקבוצה הגדולה שלכם`), a: 1.4 }; sel = -1; do { turn = (turn + 1) % 4; } while (!alive[turn]); if (turn === 0) turns++; think = 0; }
+        function aiStep(p) { let best = null, bs = 0; terr.forEach((q, i) => { if (q.o !== p || q.d < 2) return; for (const nb of q.nb) { const e = terr[nb]; if (e.o === p) continue; let s = q.d - e.d; if (q.d === 8) s += 1; if (s > bs || (s === bs && s > 0 && Math.random() < 0.5)) { bs = s; best = [i, nb]; } } }); if (best && (bs >= 1 || (bs === 0 && terr[best[0]].d >= 6 && Math.random() < 0.5))) { attack(...best); return true; } return false; }
+        function update(dt) { if (msg) msg.a -= dt; if (battle) { battle.tm -= dt; if (battle.tm <= 0) battle = null; } if (state !== "play") return; if (turn !== 0 || botOn) { think += dt; if (think > (botOn && turn === 0 ? 0.15 : 0.45) && !battle) { think = 0; if (!aiStep(turn)) endTurn(); } } }
+        let botOn = false;
+        function draw() { ctx.fillStyle = "#14213d"; ctx.fillRect(0, 0, W, H); if (!terr.length) return; for (let y = 0; y < GR; y++) for (let x = 0; x < GC; x++) { const id = map[y][x]; if (id < 0) continue; const q = terr[id]; ctx.fillStyle = PC[q.o]; ctx.globalAlpha = id === sel ? 1 : sel >= 0 && terr[sel].nb.includes(id) && q.o !== 0 ? 0.95 : 0.78; ctx.fillRect(OX + x * CS, OY + y * CS, CS, CS); ctx.globalAlpha = 1; ctx.strokeStyle = "#14213d"; ctx.lineWidth = 3; ctx.beginPath(); if (map[y][x + 1] !== id) { ctx.moveTo(OX + (x + 1) * CS, OY + y * CS); ctx.lineTo(OX + (x + 1) * CS, OY + (y + 1) * CS); } if (!map[y + 1] || map[y + 1][x] !== id) { ctx.moveTo(OX + x * CS, OY + (y + 1) * CS); ctx.lineTo(OX + (x + 1) * CS, OY + (y + 1) * CS); } if (x === 0 || map[y][x - 1] !== id) { ctx.moveTo(OX + x * CS, OY + y * CS); ctx.lineTo(OX + x * CS, OY + (y + 1) * CS); } if (y === 0 || map[y - 1][x] !== id) { ctx.moveTo(OX + x * CS, OY + y * CS); ctx.lineTo(OX + (x + 1) * CS, OY + y * CS); } ctx.stroke(); }
+            terr.forEach((q, i) => { ctx.fillStyle = "#fff"; Kit.rr(ctx, q.cx - 15, q.cy - 12, 30, 24, 6); ctx.fill(); if (i === sel) { ctx.strokeStyle = "#14213d"; ctx.lineWidth = 3; ctx.stroke(); } Kit.text(ctx, String(q.d), q.cx, q.cy + 1, 16, "#14213d", "center", undefined, 900); if (battle && (battle.a === i || battle.d === i)) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(q.cx, q.cy, 22 + Math.sin(t * 10) * 2, 0, 7); ctx.stroke(); } });
+            for (let p = 0; p < 4; p++) { const x = 20 + p * 112; ctx.globalAlpha = alive[p] ? 1 : 0.3; ctx.fillStyle = PC[p]; Kit.rr(ctx, x, 12, 100, 30, 8); ctx.fill(); if (p === turn && state === "play") { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke(); } Kit.text(ctx, `${NM[p]} ${terr.filter((q) => q.o === p).length}`, x + 50, 27, 13, "#14213d", "center", undefined, 900); ctx.globalAlpha = 1; }
+            const by = OY + GR * CS + 14, TX = (W - 136) / 2 + 4; if (battle) { Kit.text(ctx, `${battle.ra.join(" ")} = ${battle.sa}`, TX - 12, by + 8, 14, PC[battle.ap], "right", undefined, 900); Kit.text(ctx, "vs", TX, by + 8, 12, "#fff"); Kit.text(ctx, `${battle.sd} = ${battle.rd.join(" ")}`, TX + 12, by + 8, 14, PC[battle.dp], "left", undefined, 900); } else if (msg && msg.a > 0) Kit.text(ctx, msg.s, TX, by + 8, 13, "#ffd166", "center", undefined, 900); else if (state === "play" && turn === 0) Kit.text(ctx, sel < 0 ? TT("Tap your land (2+ dice), then an enemy neighbour", "הקישו על ארץ שלכם (2+ קוביות), ואז על שכן אויב") : TT("Now tap an enemy land next to it", "עכשיו הקישו על ארץ אויב לידה"), TX, by + 8, 11, "#adb5bd");
+            if (state === "play" && turn === 0) { ctx.fillStyle = "#ffd166"; Kit.rr(ctx, W - 130, H - 44, 116, 34, 10); ctx.fill(); Kit.text(ctx, TT("End turn ⏭", "סיום תור ⏭"), W - 72, H - 27, 14, "#14213d", "center", undefined, 900); } }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || turn !== 0 || battle) return; const p = Kit.point(cv, e); if (p.x > W - 134 && p.y > H - 44) return endTurn(); const x = Math.floor((p.x - OX) / CS), y = Math.floor((p.y - OY) / CS); if (x < 0 || y < 0 || x >= GC || y >= GR) return; const id = map[y][x]; if (id < 0) return; if (terr[id].o === 0) { sel = terr[id].d >= 2 ? id : -1; if (terr[id].d < 2) msg = { s: TT("Needs at least 2 dice to attack", "צריך לפחות 2 קוביות כדי לתקוף"), a: 1 }; return; } if (sel >= 0 && terr[sel].nb.includes(id)) attack(sel, id); });
+        Kit.onKeys({ Enter: "e", KeyE: "e" }, () => state === "play" && turn === 0 && !battle && endTurn());
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.dk = { get s() { return { state, mine: terr.filter((q) => q.o === 0).length, turns }; }, ai() { botOn = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Dice Kingdoms</h2><p>With more dice, your total tends to be bigger, but not always. Eight dice against two win almost every time, while equal numbers are close to a coin flip, with ties going to the defender.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap your land</td><td>Choose attacker</td></tr><tr><td>Tap enemy land</td><td>Attack</td></tr><tr><td>End turn / Enter</td><td>Collect new dice</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A land holds at most 8 dice.</li><li>Joining two groups of lands boosts your income.</li><li>A failed attack leaves a weak spot.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Dice Kingdoms</h3><p>Ties go to the defender.</p><p>It's fine to end your turn without attacking.</p><p>Watch which kingdom is getting strong.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/SeaBattle/seabattle">Sea Battle</a><a href="/PaintTerritory/paintland">Paint Territory</a><a href="/CastleDefense/castledefense">Castle Defense</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="גדלו את התאים שלכם על פני הלוח! שכפלו למשבצת שכנה או קפצו שתי משבצות, וכל תא אויב שאתם נוחתים לידו הופך לצבע שלכם. שחקו נגד המחשב או נגד חבר!">
+    <title>מלחמת התאים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/CellWar/cellwar"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CellWar/cellwar"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CellWar/cellwar"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CellWar/cellwar">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">מלחמת התאים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>מלחמת התאים</h2>
+                <p id="startText">הקישו על אחד התאים שלכם, ואז על משבצת ריקה. משבצת ירוקה רחוקה צעד אחד: התא שלכם מגדל שם עותק. משבצת צהובה רחוקה שני צעדים: התא קופץ לשם ומשאיר את המשבצת הישנה ריקה. בכל מקום שנוחתים, כל תא אויב שנוגע במשבצת החדשה (כולל באלכסון) הופך לצבע שלכם. אם אין לכם מהלך, התור שלכם מדולג. כשהלוח מתמלא או שאף אחד לא יכול לזוז, מי שיש לו יותר תאים מנצח. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך.</p>
+                <button class="btn" id="startBtn">🦠 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">לגדול בדרך כלל עדיף על לקפוץ: קפיצה משאירה חור שהיריב יכול לנצל.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Cell War: grow your cells across the board! Clone into a neighbouring square or jump two squares away, and every enemy cell you land next to turns your colour. Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "cellwarBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const N = 7, S = 60, OX = (W - N * S) / 2, OY = 110, PC = ["", "#3a86ff", "#ff006e"]; let state = "ready", t = 0, b = [], turn = 1, sel = null, msg = null, think = 0, fx = [], done = false, last = null;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; b = Array.from({ length: N }, () => Array(N).fill(0)); b[0][0] = b[N - 1][N - 1] = 1; b[0][N - 1] = b[N - 1][0] = 2; const blocks = [[[3, 3]], [[2, 2], [4, 4], [2, 4], [4, 2]], [[3, 1], [3, 5], [1, 3], [5, 3]], [[3, 2], [3, 4]]][(Math.random() * 4) | 0]; for (const [x, y] of blocks) b[y][x] = -1; turn = 1; sel = null; fx = []; done = false; last = null; state = "play"; Kit.stat("score", 0); msg = { s: mode === 1 ? TT("You are blue", "אתם הכחולים") : TT("Blue goes first", "הכחול מתחיל"), a: 1.4 }; }
+        const count = (bd, p) => bd.flat().filter((v) => v === p).length;
+        function movesFor(bd, p) { const out = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (bd[y][x] === p) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const nx = x + dx, ny = y + dy; if ((dx || dy) && nx >= 0 && ny >= 0 && nx < N && ny < N && bd[ny][nx] === 0) out.push([x, y, nx, ny, Math.max(Math.abs(dx), Math.abs(dy)) === 2]); } return out; }
+        function apply(bd, [x, y, nx, ny, jump], p, live) { const nb = bd.map((r) => r.slice()); if (jump) nb[y][x] = 0; nb[ny][nx] = p; let conv = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const cx = nx + dx, cy = ny + dy; if (cx >= 0 && cy >= 0 && cx < N && cy < N && nb[cy][cx] === 3 - p) { nb[cy][cx] = p; conv++; if (live) fx.push({ x: cx, y: cy, a: 0.4 }); } } return nb; }
+        function doMove(mv) { b = apply(b, mv, turn, true); last = mv; beep(mv[4] ? 520 : 660, 0.06, "triangle", 0.04); turn = 3 - turn; sel = null; checkEnd(); }
+        function checkEnd() { const c1 = count(b, 1), c2 = count(b, 2); const m1 = movesFor(b, 1).length, m2 = movesFor(b, 2).length; if (!c1 || !c2 || (!m1 && !m2)) { if (!m1 && !m2) { const free = count(b, 0); if (free) { if (c1 > c2) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!b[y][x]) b[y][x] = 1; } } end(); return; } if (!movesFor(b, turn).length) { msg = { s: TT("No moves: turn passes", "אין מהלכים: התור עובר"), a: 1.2 }; turn = 3 - turn; } }
+        function end() { done = true; state = "done"; const c1 = count(b, 1), c2 = count(b, 2), sc = mode === 1 ? (c1 > c2 ? 300 : 0) + c1 * 5 : 0; Kit.stat("score", sc); Kit.tune(c1 > c2 ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(mode === 1 ? `${c1 > c2 ? TT("You win!", "ניצחתם!") : c1 === c2 ? TT("It's a draw!", "תיקו!") : TT("The computer wins.", "המחשב ניצח.")} ${c1}–${c2}<br>${TT("Score", "ניקוד")}: ${sc}` : `${c1 > c2 ? TT("Blue wins!", "הכחול ניצח!") : c1 === c2 ? TT("It's a draw!", "תיקו!") : TT("Pink wins!", "הוורוד ניצח!")} ${c1}–${c2}`, sc); }, 900); }
+        function aiMove(p) { const ms = movesFor(b, p); let best = null, bs = -1e9; for (const m of ms) { const nb = apply(b, m, p, false); let s = count(nb, p) - count(nb, 3 - p); const opp = movesFor(nb, 3 - p); let worst = 0; for (const o of opp) { const ob = apply(nb, o, 3 - p, false); worst = Math.max(worst, (count(ob, 3 - p) - count(ob, p)) - (count(nb, 3 - p) - count(nb, p))); } s = s * 1.0 - worst * 0.8 - (m[4] ? 0.4 : 0) + Math.random() * 0.3; if (s > bs) { bs = s; best = m; } } return best; }
+        function update(dt) { if (msg) msg.a -= dt; fx.forEach((f) => (f.a -= dt)); fx = fx.filter((f) => f.a > 0); if (state !== "play") return; if (mode === 1 && turn === 2) { think += dt; if (think > 0.55) { think = 0; const m = aiMove(2); if (m) doMove(m); } } }
+        function draw() { ctx.fillStyle = "#1b1b2f"; ctx.fillRect(0, 0, W, H); if (b.length) { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const px = OX + x * S, py = OY + y * S, v = b[y][x]; ctx.fillStyle = v === -1 ? "#0d0d1a" : (x + y) % 2 ? "#2e2e4a" : "#35355a"; ctx.fillRect(px, py, S, S); if (sel && v === 0) { const d = Math.max(Math.abs(x - sel[0]), Math.abs(y - sel[1])); if (d === 1 || d === 2) { ctx.fillStyle = d === 1 ? "rgba(6,214,160,.45)" : "rgba(255,209,102,.35)"; ctx.fillRect(px + 4, py + 4, S - 8, S - 8); } } if (last && x === last[2] && y === last[3]) { ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 2; ctx.strokeRect(px + 2, py + 2, S - 4, S - 4); } if (v > 0) { const f = fx.find((q) => q.x === x && q.y === y), sc = f ? 1 - Math.sin((f.a / 0.4) * Math.PI) * 0.4 : 1; ctx.fillStyle = PC[v]; ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, S * 0.36 * sc, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.arc(px + S / 2 - 7, py + S / 2 - 8, S * 0.1 * sc, 0, 7); ctx.fill(); if (sel && sel[0] === x && sel[1] === y) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, S * 0.42, 0, 7); ctx.stroke(); } } }
+            const c1 = count(b, 1), c2 = count(b, 2); Kit.text(ctx, `● ${c1}`, 20, 34, 24, PC[1], "left", undefined, 900); Kit.text(ctx, `${c2} ●`, W - 20, 34, 24, PC[2], "right", undefined, 900); if (state === "play") Kit.text(ctx, mode === 1 ? (turn === 1 ? TT("Your turn", "התור שלכם") : TT("Computer thinking…", "המחשב חושב…")) : turn === 1 ? TT("Blue's turn", "תור הכחול") : TT("Pink's turn", "תור הוורוד"), W / 2, 34, 17, PC[turn], "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 74, 16, "#ffd166", "center", undefined, 900); Kit.text(ctx, TT("Green: grow a copy · Yellow: jump (leaves your square)", "ירוק: גדילה של עותק · צהוב: קפיצה (עוזבת את המשבצת)"), W / 2, H - 22, 12, "#9a9ab0"); }
+            if (state === "mode") drawModes(TT("Cell War", "מלחמת התאים")); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || (mode === 1 && turn === 2)) return; const p = Kit.point(cv, e), x = Math.floor((p.x - OX) / S), y = Math.floor((p.y - OY) / S); if (x < 0 || y < 0 || x >= N || y >= N) return; if (b[y][x] === turn) { sel = [x, y]; beep(400, 0.03, "triangle", 0.02); return; } if (sel && b[y][x] === 0) { const d = Math.max(Math.abs(x - sel[0]), Math.abs(y - sel[1])); if (d <= 2) doMove([sel[0], sel[1], x, y, d === 2]); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.cw = { get s() { return { state, b1: count(b, 1), b2: count(b, 2) }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || turn !== 1) return; const m = aiMove(1); if (m) doMove(m); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על מלחמת התאים</h2><p>משחקים כאלה עוסקים בשטח ובקצב. מהלך אחד יכול להפוך הרבה תאים בבת אחת, כך שההובלה יכולה להתהפך פתאום עד הסוף.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על תא שלכם</td><td>בחירה</td></tr><tr><td>הקשה על משבצת</td><td>גדילה או קפיצה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>מלאו חורים באזור שלכם כדי שלא יפלשו אליהם.</li><li>חפשו משבצות שנוגעות בהרבה תאי אויב.</li><li>משבצות כהות חסומות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Cell War</h3><p>Count what your rival could take back next turn.</p><p>Corners are safe places.</p><p>A pass happens when you have no moves.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Reversi/reversi">רברסי</a><a href="/he/PaintTerritory/paintland">צביעת שטח</a><a href="/he/Isolation/isolation">בידוד</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

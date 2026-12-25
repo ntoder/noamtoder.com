@@ -1,0 +1,125 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="איקס עיגול שבו חלקים גדולים יכולים לבלוע קטנים! לכל שחקן יש חלקים קטנים, בינוניים וגדולים. כסו חלק של היריב בחלק גדול יותר, והשיגו שלושה בשורה. שחקו נגד המחשב או נגד חבר!">
+    <title>איקס עיגול בולע · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/NestingNoughts/nestingnoughts"><link rel="alternate" hreflang="en" href="https://noamtoder.com/NestingNoughts/nestingnoughts"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/NestingNoughts/nestingnoughts"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/NestingNoughts/nestingnoughts">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">איקס עיגול בולע</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>איקס עיגול בולע</h2>
+                <p id="startText">לכל שחקן יש שישה חלקים: שניים קטנים, שניים בינוניים ושניים גדולים, בשורה בצד שלכם של המסך. בתור שלכם, הקישו על חלק מהשורה ואז על משבצת, או הקישו על חלק שלכם שכבר על הלוח והזיזו אותו. חלק יכול להיכנס למשבצת ריקה או מעל כל חלק קטן יותר, שלכם או של היריב. רק החלק העליון בכל משבצת נחשב. השיגו שלושה בצבע שלכם בשורה כדי לנצח. זהירות: הזזת חלק יכולה לחשוף חלק של היריב מתחתיו! בחרו לשחק נגד המחשב או נגד חבר על אותו מסך.</p>
+                <button class="btn" id="startBtn">🪆 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">שמרו חלק גדול: אי אפשר לכסות אותו לעולם.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Nesting Noughts: noughts and crosses where big pieces can swallow small ones! Each player has small, medium and large pieces. Cover your rival's piece with a bigger one, and get three in a row. Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "nestingnoughtsBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const CS = 108, BX = (W - CS * 3) / 2, BY = 150, PC = ["", "#ff9f1c", "#2ec4b6"]; let state = "ready", t = 0, bd = [], res = [], turn = 1, sel = null, win = null, msg = null, think = 0, nmoves = 0;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; bd = Array.from({ length: 9 }, () => []); res = [null, [3, 3, 2, 2, 1, 1], [3, 3, 2, 2, 1, 1]]; turn = 1; sel = null; win = null; nmoves = 0; state = "play"; Kit.stat("score", 0); msg = { s: TT("Bigger pieces cover smaller ones!", "חלקים גדולים מכסים קטנים!"), a: 1.6 }; }
+        const top = (B, i) => B[i][B[i].length - 1];
+        const LN = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+        function lineOf(B, p) { return LN.find((l) => l.every((i) => B[i].length && top(B, i).p === p)); }
+        function gen(B, R, p) { const out = []; for (const s of [...new Set(R[p])]) for (let i = 0; i < 9; i++) if (!B[i].length || top(B, i).s < s) out.push({ from: -1, s, to: i }); for (let f = 0; f < 9; f++) if (B[f].length && top(B, f).p === p) { const s = top(B, f).s; for (let i = 0; i < 9; i++) if (i !== f && (!B[i].length || top(B, i).s < s)) out.push({ from: f, s, to: i }); } return out; }
+        function apply(B, R, p, m) { const nB = B.map((st) => st.slice()), nR = [null, R[1].slice(), R[2].slice()]; if (m.from < 0) nR[p].splice(nR[p].indexOf(m.s), 1); else nB[m.from].pop(); nB[m.to].push({ p, s: m.s }); return [nB, nR]; }
+        function result(B, p) { if (lineOf(B, p)) return p; if (lineOf(B, 3 - p)) return 3 - p; return 0; }
+        function evalB(B, p) { let s = 0; for (const l of LN) { const a = l.filter((i) => B[i].length && top(B, i).p === p).length, b = l.filter((i) => B[i].length && top(B, i).p === 3 - p).length; if (!b) s += [0, 1, 8][a] || 0; if (!a) s -= [0, 1, 8][b] || 0; } for (let i = 0; i < 9; i++) if (B[i].length && top(B, i).s === 3) s += top(B, i).p === p ? 0.5 : -0.5; return s; }
+        function mm(B, R, p, me, d, al, be) { const ms = gen(B, R, p); if (!ms.length) return [evalB(B, me), null]; let best = null; if (p === me) { let v = -1e9; for (const m of ms) { const [nB, nR] = apply(B, R, p, m), r = result(nB, p); const sc = r ? (r === me ? 1000 + d : -1000 - d) : d ? mm(nB, nR, 3 - p, me, d - 1, al, be)[0] : evalB(nB, me); if (sc > v + Math.random() * 0.01) { v = sc; best = m; } al = Math.max(al, v); if (al >= be) break; } return [v, best]; } let v = 1e9; for (const m of ms) { const [nB, nR] = apply(B, R, p, m), r = result(nB, p); const sc = r ? (r === me ? 1000 + d : -1000 - d) : d ? mm(nB, nR, 3 - p, me, d - 1, al, be)[0] : evalB(nB, me); if (sc < v) { v = sc; best = m; } be = Math.min(be, v); if (al >= be) break; } return [v, best]; }
+        function doMove(m) { [bd, res] = apply(bd, res, turn, m); sel = null; nmoves++; beep(300 + m.s * 120, 0.06, "triangle", 0.04); const r = result(bd, turn); if (r) { win = lineOf(bd, r); return end(r); } if (nmoves >= 60) return end(0); turn = 3 - turn; if (!gen(bd, res, turn).length) end(0); }
+        function end(p) { state = "done"; const sc = mode === 1 ? (p === 1 ? 300 + Math.max(0, 30 - nmoves) * 5 : p === 0 ? 50 : 0) : 0; Kit.stat("score", sc); Kit.tune(p === 1 || (mode === 2 && p) ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(mode === 1 ? `${p === 1 ? TT("You win!", "ניצחתם!") : p === 2 ? TT("The computer wins.", "המחשב ניצח.") : TT("It's a draw!", "תיקו!")}<br>${TT("Score", "ניקוד")}: ${sc}` : `${p === 1 ? TT("Orange wins!", "הכתום ניצח!") : p === 2 ? TT("Teal wins!", "הטורקיז ניצח!") : TT("It's a draw!", "תיקו!")}`, sc); }, 1300); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (mode === 1 && turn === 2) { think += dt; if (think > 0.6) { think = 0; doMove(mm(bd, res, 2, 2, 2, -1e9, 1e9)[1]); } } }
+        function piece(p, s, x, y, hl) { const r = [0, 16, 27, 40][s]; ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.arc(x + 3, y + 4, r, 0, 7); ctx.fill(); ctx.fillStyle = PC[p]; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.3)"; ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.3, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, r * 0.18, 0, 7); ctx.fill(); if (hl) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 7); ctx.stroke(); } }
+        const resPos = (p, k) => [W / 2 + (k - 2.5) * 72, p === 1 ? 500 : 92];
+        function draw() { ctx.fillStyle = "#22223b"; ctx.fillRect(0, 0, W, H); if (!bd.length) { if (state === "mode") drawModes(TT("Nesting Noughts", "איקס עיגול בולע")); return; } ctx.fillStyle = "#4a4e69"; Kit.rr(ctx, BX - 8, BY - 8, CS * 3 + 16, CS * 3 + 16, 16); ctx.fill(); for (let i = 0; i < 9; i++) { const x = BX + (i % 3) * CS, y = BY + Math.floor(i / 3) * CS; ctx.fillStyle = win && win.includes(i) ? "#ffd166" : "#9a8c98"; Kit.rr(ctx, x + 4, y + 4, CS - 8, CS - 8, 12); ctx.fill(); const tp = top(bd, i); if (tp) { piece(tp.p, tp.s, x + CS / 2, y + CS / 2, sel && sel.from === i); if (bd[i].length > 1) Kit.text(ctx, "+" + (bd[i].length - 1), x + CS - 16, y + 18, 12, "#22223b", "center", undefined, 900); } if (sel && state === "play" && (!tp || tp.s < sel.s) && sel.from !== i) { ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.setLineDash([6, 6]); ctx.lineWidth = 2; ctx.strokeRect(x + 10, y + 10, CS - 20, CS - 20); ctx.setLineDash([]); } }
+            for (const p of [1, 2]) res[p].forEach((s, k) => { const [x, y] = resPos(p, k); piece(p, s, x, y, sel && sel.from === -1 && sel.p === p && sel.k === k); });
+            Kit.text(ctx, state === "play" ? (mode === 1 ? (turn === 1 ? TT("Your turn: pick a piece", "התור שלכם: בחרו חלק") : TT("Computer thinking…", "המחשב חושב…")) : turn === 1 ? TT("Orange's turn", "תור הכתום") : TT("Teal's turn", "תור הטורקיז")) : "", W / 2, 30, 17, PC[turn], "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 134, 14, "#ffd166", "center", undefined, 900); Kit.text(ctx, TT("Tap a piece from your row or the board, then a square", "הקישו על חלק מהשורה שלכם או מהלוח, ואז על משבצת"), W / 2, H - 14, 12, "#9a8c98");
+            if (state === "mode") drawModes(TT("Nesting Noughts", "איקס עיגול בולע")); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || (mode === 1 && turn === 2)) return; const p = Kit.point(cv, e); for (let k = 0; k < res[turn].length; k++) { const [x, y] = resPos(turn, k); if (Math.hypot(p.x - x, p.y - y) < 36) { sel = { from: -1, s: res[turn][k], p: turn, k }; beep(500, 0.03, "triangle", 0.02); return; } } const cx = Math.floor((p.x - BX) / CS), cy = Math.floor((p.y - BY) / CS); if (cx < 0 || cy < 0 || cx > 2 || cy > 2) return; const i = cy * 3 + cx, tp = top(bd, i); if (sel && sel.from !== i && (!tp || tp.s < sel.s)) return doMove({ from: sel.from, s: sel.s, to: i }); if (tp && tp.p === turn) { sel = { from: i, s: tp.s }; beep(500, 0.03, "triangle", 0.02); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.nn = { get s() { return { state, nmoves }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || turn !== 1) return; doMove(mm(bd, res, 1, 1, 1, -1e9, 1e9)[1]); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על איקס עיגול בולע</h2><p>הוספת גדלים הופכת משחק שבדרך כלל נגמר בתיקו למשחק מלא בהפתעות. התג ‎+1 על משבצת מראה כמה חלקים מוסתרים מתחת.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על חלק</td><td>הרמה</td></tr><tr><td>הקשה על משבצת</td><td>הנחה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>חלקים גדולים במרכז חזקים.</li><li>זכרו מה מוסתר מתחת לכל חלק.</li><li>אפשר להזיז חלקים שכבר על הלוח.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Nesting Noughts</h3><p>Dotted squares show where your piece can go.</p><p>Uncovering your rival's line loses the game.</p><p>Small pieces are handy for quick blocks.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TicTacToe/tictactoe">איקס עיגול</a><a href="/he/Quarto/quarto">קווארטו</a><a href="/he/Pentago/pentago">פנטגו</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

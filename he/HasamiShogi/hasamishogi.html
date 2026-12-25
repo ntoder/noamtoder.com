@@ -1,0 +1,122 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="משחק לכידה יפני. החליקו את החלקים שלכם כמו צריחים ולכדו חלקי אויב בין שניים שלכם. הראשון שלוכד חמישה מנצח! שחקו נגד המחשב או נגד חבר!">
+    <title>האסאמי שוגי · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/HasamiShogi/hasamishogi"><link rel="alternate" hreflang="en" href="https://noamtoder.com/HasamiShogi/hasamishogi"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/HasamiShogi/hasamishogi"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/HasamiShogi/hasamishogi">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">האסאמי שוגי</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>האסאמי שוגי</h2>
+                <p id="startText">כל שחקן מתחיל עם תשעה חלקים בשורה האחורית שלו. בתור שלכם, הקישו על אחד החלקים שלכם והחליקו אותו כל מרחק למעלה, למטה, שמאלה או ימינה, בלי לקפוץ מעל שום דבר. אם המהלך שלכם לוכד חלק אויב אחד או יותר בקו ישר בין החלק שזז לחלק אחר שלכם, הם נלכדים. חלק בפינה נלכד כשחוסמים את שני הצדדים שלו. כניסה לרווח בין שני חלקי אויב בטוחה. הראשון שלוכד חמישה חלקים מנצח. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך.</p>
+                <button class="btn" id="startBtn">🏯 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">לפני שזזים, בדקו אם המשבצת שאתם נוחתים עליה יכולה להילכד בתור הבא.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Hasami Shogi: a Japanese capture game. Slide your pieces like rooks and trap enemy pieces between two of your own to capture them. First to capture five wins! Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "hasamishogiBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const N = 9, S = 46, OX = (W - N * S) / 2, OY = 118, NEED = 5; let state = "ready", t = 0, b = [], turn = 1, sel = null, caps = [0, 0, 0], msg = null, think = 0, fx = [], last = null, plies = 0;
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; b = Array.from({ length: N }, (_, y) => Array(N).fill(y === N - 1 ? 1 : y === 0 ? 2 : 0)); turn = 1; sel = null; caps = [0, 0, 0]; fx = []; last = null; plies = 0; state = "play"; Kit.stat("score", 0); msg = { s: TT("Trap pieces between two of yours!", "לכדו חלקים בין שניים שלכם!"), a: 1.6 }; }
+        function moves(B, p) { const out = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (B[y][x] === p) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let nx = x + dx, ny = y + dy; while (nx >= 0 && ny >= 0 && nx < N && ny < N && !B[ny][nx]) { out.push([x, y, nx, ny]); nx += dx; ny += dy; } } return out; }
+        function captures(B, x, y, p) { const o = 3 - p, got = []; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const run = []; let cx = x + dx, cy = y + dy; while (cx >= 0 && cy >= 0 && cx < N && cy < N && B[cy][cx] === o) { run.push([cx, cy]); cx += dx; cy += dy; } if (run.length && cx >= 0 && cy >= 0 && cx < N && cy < N && B[cy][cx] === p) got.push(...run); } for (const [cx, cy] of [[0, 0], [N - 1, 0], [0, N - 1], [N - 1, N - 1]]) if (B[cy][cx] === o) { const ax = cx ? cx - 1 : 1, ay = cy ? cy - 1 : 1; if (B[cy][ax] === p && B[ay][cx] === p && ((x === ax && y === cy) || (x === cx && y === ay))) got.push([cx, cy]); } return got; }
+        function apply(B, [x, y, nx, ny], p) { const nb = B.map((r) => r.slice()); nb[y][x] = 0; nb[ny][nx] = p; const g = captures(nb, nx, ny, p); for (const [cx, cy] of g) nb[cy][cx] = 0; return [nb, g.length]; }
+        function danger(B, p) { let worst = 0; for (const m of moves(B, 3 - p)) { const [, g] = apply(B, m, 3 - p); worst = Math.max(worst, g); } return worst; }
+        function aiMove(p) { const ms = moves(b, p); let best = ms[0], bs = -1e9; for (const m of ms) { const [nb, g] = apply(b, m, p); let s = g * 10 - danger(nb, p) * 8 + Math.random(); const adv = p === 2 ? m[3] - m[1] : m[1] - m[3]; s += Math.max(0, adv) * 0.15; if (caps[p] + g >= NEED) s += 1000; if (s > bs) { bs = s; best = m; } } return best; }
+        function doMove(m) { const [nb, g] = apply(b, m, turn); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (b[y][x] && !nb[y][x] && !(x === m[0] && y === m[1])) fx.push({ x, y, p: b[y][x], a: 0.6 }); b = nb; caps[turn] += g; last = m; sel = null; plies++; beep(g ? 880 : 520, g ? 0.12 : 0.05, "triangle", 0.04); if (g) msg = { s: g > 1 ? TT(`${g} captured!`, `${g} נלכדו!`) : TT("Captured!", "נלכד!"), a: 0.9 }; if (caps[turn] >= NEED) return end(turn); if (plies >= 200) return end(caps[1] > caps[2] ? 1 : caps[2] > caps[1] ? 2 : 0); turn = 3 - turn; if (!moves(b, turn).length) end(3 - turn); }
+        function end(p) { state = "done"; const sc = mode === 1 ? (p === 1 ? 300 : 0) + caps[1] * 20 : 0; Kit.stat("score", sc); Kit.tune(p === 1 || (mode === 2 && p) ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(mode === 1 ? `${p === 1 ? TT("You win!", "ניצחתם!") : p === 2 ? TT("The computer wins.", "המחשב ניצח.") : TT("It's a draw!", "תיקו!")} ${caps[1]}–${caps[2]}<br>${TT("Score", "ניקוד")}: ${sc}` : `${p === 1 ? TT("Red wins!", "האדום ניצח!") : p === 2 ? TT("Black wins!", "השחור ניצח!") : TT("It's a draw!", "תיקו!")} ${caps[1]}–${caps[2]}`, sc); }, 1100); }
+        function update(dt) { if (msg) msg.a -= dt; fx.forEach((f) => (f.a -= dt)); fx = fx.filter((f) => f.a > 0); if (state !== "play") return; if (mode === 1 && turn === 2) { think += dt; if (think > 0.5) { think = 0; doMove(aiMove(2)); } } }
+        function stone(p, x, y, a = 1) { ctx.globalAlpha = a; ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.arc(x + 2, y + 3, S * 0.38, 0, 7); ctx.fill(); ctx.fillStyle = p === 1 ? "#d62828" : "#212529"; ctx.beginPath(); ctx.arc(x, y, S * 0.38, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(x - 5, y - 6, S * 0.12, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+        function draw() { ctx.fillStyle = "#f4e3c1"; ctx.fillRect(0, 0, W, H); if (b.length) { ctx.fillStyle = "#e9c46a"; ctx.fillRect(OX, OY, N * S, N * S); ctx.strokeStyle = "#7f5539"; ctx.lineWidth = 1.5; for (let i = 0; i <= N; i++) { ctx.beginPath(); ctx.moveTo(OX + i * S, OY); ctx.lineTo(OX + i * S, OY + N * S); ctx.moveTo(OX, OY + i * S); ctx.lineTo(OX + N * S, OY + i * S); ctx.stroke(); }
+            const tg = sel ? moves(b, turn).filter((m) => m[0] === sel[0] && m[1] === sel[1]) : []; for (const m of tg) { ctx.fillStyle = "rgba(42,157,143,.45)"; ctx.beginPath(); ctx.arc(OX + m[2] * S + S / 2, OY + m[3] * S + S / 2, 8, 0, 7); ctx.fill(); } if (last) { ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.lineWidth = 3; ctx.strokeRect(OX + last[2] * S + 2, OY + last[3] * S + 2, S - 4, S - 4); }
+            for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (b[y][x]) { stone(b[y][x], OX + x * S + S / 2, OY + y * S + S / 2); if (sel && sel[0] === x && sel[1] === y) { ctx.strokeStyle = "#2a9d8f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(OX + x * S + S / 2, OY + y * S + S / 2, S * 0.44, 0, 7); ctx.stroke(); } } for (const f of fx) stone(f.p, OX + f.x * S + S / 2, OY + f.y * S + S / 2 - (0.6 - f.a) * 40, f.a / 0.6);
+            Kit.text(ctx, `● ${caps[1]}/${NEED}`, 20, 34, 20, "#d62828", "left", undefined, 900); Kit.text(ctx, `${caps[2]}/${NEED} ●`, W - 20, 34, 20, "#212529", "right", undefined, 900); if (state === "play") Kit.text(ctx, mode === 1 ? (turn === 1 ? TT("Your turn", "התור שלכם") : TT("Computer thinking…", "המחשב חושב…")) : turn === 1 ? TT("Red's turn", "תור האדום") : TT("Black's turn", "תור השחור"), W / 2, 34, 17, turn === 1 ? "#d62828" : "#212529", "center", undefined, 900); Kit.text(ctx, msg && msg.a > 0 ? msg.s : TT("Move like a rook · sandwich to capture · first to 5", "זזים כמו צריח · כריך לוכד · הראשון ל-5"), W / 2, 76, 14, msg && msg.a > 0 ? "#2a9d8f" : "#7f5539", "center", undefined, 800); }
+            if (state === "mode") drawModes(TT("Hasami Shogi", "האסאמי שוגי")); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || (mode === 1 && turn === 2)) return; const p = Kit.point(cv, e), x = Math.floor((p.x - OX) / S), y = Math.floor((p.y - OY) / S); if (x < 0 || y < 0 || x >= N || y >= N) return; if (b[y][x] === turn) { sel = [x, y]; beep(400, 0.03, "triangle", 0.02); return; } if (sel) { const m = moves(b, turn).find((m) => m[0] === sel[0] && m[1] === sel[1] && m[2] === x && m[3] === y); if (m) doMove(m); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.hs = { get s() { return { state, c1: caps[1], c2: caps[2] }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || turn !== 1) return; doMove(aiMove(1)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על האסאמי שוגי</h2><p>"האסאמי" פירושו "כריך" או "צביטה" ביפנית, ו"שוגי" הוא השחמט היפני. המשחק משוחק עם אותם חלקים ואותו לוח כמו שוגי, אבל כל צד משתמש רק בשורה אחת של חלקים.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על חלק שלכם</td><td>בחירה</td></tr><tr><td>הקשה על נקודה</td><td>החלקה לשם</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>מהלך אחד יכול ללכוד כמה חלקים בשורה.</li><li>חלקים בקצה קלים יותר ללכידה.</li><li>פינות צריכות שני חוסמים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Hasami Shogi</h3><p>Keep your pieces covering each other.</p><p>Long slides can surprise your rival.</p><p>The score at the top counts captures.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Tablut/tablut">טאבלוט</a><a href="/he/Checkers/checkers">דמקה</a><a href="/he/MiniGo/minigo">גו קטן</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

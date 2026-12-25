@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Royal Ur: the free ancient race board game from Mesopotamia. Roll four dice, race seven pieces home and land on rosettes for extra turns.">
+    <title>Royal Ur · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/RoyalUr/royalur"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RoyalUr/royalur"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RoyalUr/royalur"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RoyalUr/royalur"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Royal <span>Ur</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Royal Ur</h2>
+                <p id="startText">Tap Roll (or press Space) to throw four three-sided dice: each one marked with a dot counts 1, so you can roll 0 to 4. Then tap a glowing piece to move it that many squares. Pieces enter along your own row, travel along the shared middle row, and finish back in your row. Landing on an enemy piece in the middle row sends it back to the start, but the middle rosette is safe. Landing on any rosette gives you another roll. A piece needs the exact number to finish. Get all seven pieces home to win. Choose to play the computer or a friend on the same screen.</p>
+                <button class="btn" id="startBtn">🏺 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Park a piece on the middle rosette: it's safe there and blocks your rival.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Royal Ur: one of the oldest board games ever found, from about 4,500 years ago. Roll the four dice, race your seven pieces along the board, land on rosettes for extra turns and knock your rival's pieces back to the start! Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "royalurBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const S = 54, OX = (W - 8 * S) / 2, OY = 200, ROS = [3, 7, 13], PC = ["", "#f8f9fa", "#212529"]; let state = "ready", t = 0, pcs = [], turn = 1, roll = null, dice = [0, 0, 0, 0], phase = "roll", msg = null, think = 0, home = [0, 0, 0], rollAnim = 0, winner = 0;
+        const cell = (p, i) => (i < 4 ? [3 - i, p === 1 ? 2 : 0] : i < 12 ? [i - 4, 1] : [19 - i, p === 1 ? 2 : 0]);
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; pcs = [null, Array(7).fill(-1), Array(7).fill(-1)]; home = [0, 0, 0]; turn = 1; phase = "roll"; roll = null; winner = 0; state = "play"; Kit.stat("score", 0); msg = { s: TT("Roll the dice!", "הטילו את הקוביות!"), a: 1.4 }; }
+        function legal(p, r) { if (!r) return []; const out = [], seen = new Set(); pcs[p].forEach((pos, k) => { if (pos >= 14) return; const np = pos + r; if (np > 14) return; if (pos === -1 && seen.has(-1)) return; if (pos === -1) seen.add(-1); if (np < 14 && pcs[p].includes(np)) return; if (np === 7 && pcs[3 - p].includes(7)) return; out.push(k); }); return out; }
+        function doRoll() { if (state !== "play" || phase !== "roll") return; dice = [0, 1, 2, 3].map(() => (Math.random() < 0.5 ? 1 : 0)); roll = dice.reduce((a, b) => a + b, 0); rollAnim = 0.5; beep(300, 0.05, "square", 0.02); phase = "move"; if (!legal(turn, roll).length) { msg = { s: roll ? TT("No moves possible", "אין מהלכים אפשריים") : TT("Rolled 0: no move", "יצא 0: אין מהלך"), a: 1.2 }; setTimeout(() => { if (state === "play") pass(); }, 1000); } }
+        function pass() { turn = 3 - turn; phase = "roll"; roll = null; }
+        function move(k) { if (phase !== "move" || !legal(turn, roll).includes(k)) return; const np = pcs[turn][k] + roll; pcs[turn][k] = np; let again = false; if (np === 14) { home[turn]++; Kit.tune([660, 880], 0.06, "triangle", 0.04); msg = { s: TT("Piece home!", "חלק הגיע הביתה!"), a: 1 }; } else { if (np >= 4 && np < 12) { const o = pcs[3 - turn].indexOf(np); if (o >= 0) { pcs[3 - turn][o] = -1; beep(200, 0.2, "sawtooth", 0.05); msg = { s: TT("Knocked back to the start!", "נשלח חזרה להתחלה!"), a: 1.1 }; } } if (ROS.includes(np)) { again = true; msg = { s: TT("Rosette: roll again!", "רוזטה: הטילו שוב!"), a: 1.1 }; beep(990, 0.08, "triangle", 0.04); } else beep(520, 0.05, "triangle", 0.03); } if (home[turn] === 7) return end(turn); if (again) { phase = "roll"; roll = null; } else pass(); }
+        function end(p) { winner = p; state = "done"; const sc = mode === 1 ? (p === 1 ? 300 + (7 - home[2]) * 20 : home[1] * 20) : 0; Kit.stat("score", sc); Kit.tune(p === 1 || mode === 2 ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(mode === 1 ? `${p === 1 ? TT("You win!", "ניצחתם!") : TT("The computer wins.", "המחשב ניצח.")} ${home[1]}–${home[2]}<br>${TT("Score", "ניקוד")}: ${sc}` : `${p === 1 ? TT("White wins!", "הלבן ניצח!") : TT("Black wins!", "השחור ניצח!")} ${home[1]}–${home[2]}`, sc); }, 1100); }
+        function aiPick(p) { const L = legal(p, roll); let best = L[0], bs = -1e9; for (const k of L) { const pos = pcs[p][k], np = pos + roll; let s = Math.random(); if (np === 14) s += 8; if (ROS.includes(np)) s += 10; if (np >= 4 && np < 12 && pcs[3 - p].includes(np)) s += 12 + np * 0.3; if (pos === 7) s -= 6; const threat = (q) => q >= 4 && q < 12 && q !== 7 && pcs[3 - p].some((o) => o >= 0 && o < q && q - o <= 4 && q - o >= 1); if (threat(pos)) s += 5; if (threat(np)) s -= 6; if (pos === -1) s += 2; s += np * 0.05; if (s > bs) { bs = s; best = k; } } return best; }
+        function update(dt) { if (msg) msg.a -= dt; rollAnim = Math.max(0, rollAnim - dt); if (state !== "play") return; if (mode === 1 && turn === 2) { think += dt; if (think > 0.45) { think = 0; if (phase === "roll") doRoll(); else if (legal(2, roll).length && rollAnim <= 0) move(aiPick(2)); } } }
+        function piecePos(p, k) { const pos = pcs[p][k]; if (pos < 0) { const w = pcs[p].slice(0, k).filter((q) => q < 0).length; return [OX + 12 + w * 30, p === 1 ? OY + 3 * S + 40 : OY - 40]; } if (pos >= 14) { const w = pcs[p].slice(0, k).filter((q) => q >= 14).length; return [OX + 8 * S - 12 - w * 30, p === 1 ? OY + 3 * S + 40 : OY - 40]; } const [x, y] = cell(p, pos); return [OX + x * S + S / 2, OY + y * S + S / 2]; }
+        function draw() { ctx.fillStyle = "#5e3023"; ctx.fillRect(0, 0, W, H); if (!pcs.length) { if (state === "mode") drawModes(TT("Royal Ur", "המשחק המלכותי של אור")); return; } for (let y = 0; y < 3; y++) for (let x = 0; x < 8; x++) { if (y !== 1 && (x === 4 || x === 5)) continue; const px = OX + x * S, py = OY + y * S; ctx.fillStyle = "#e9c46a"; ctx.fillRect(px + 2, py + 2, S - 4, S - 4); ctx.strokeStyle = "#5e3023"; ctx.lineWidth = 1; const ros = (y !== 1 && (x === 0 || x === 6)) || (y === 1 && x === 3); if (ros) { ctx.fillStyle = "#e76f51"; for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; ctx.beginPath(); ctx.ellipse(px + S / 2 + Math.cos(a) * 11, py + S / 2 + Math.sin(a) * 11, 8, 4, a, 0, 7); ctx.fill(); } ctx.fillStyle = "#264653"; ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, 6, 0, 7); ctx.fill(); } else { ctx.fillStyle = "rgba(94,48,35,.25)"; for (const [a, c] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7], [0.5, 0.5]]) { ctx.beginPath(); ctx.arc(px + S * a, py + S * c, 3, 0, 7); ctx.fill(); } } }
+            const L = state === "play" && phase === "move" && (mode === 2 || turn === 1) ? legal(turn, roll) : []; for (const p of [1, 2]) pcs[p].forEach((pos, k) => { const [x, y] = piecePos(p, k), r = pos < 0 || pos >= 14 ? 12 : 18; ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.arc(x + 2, y + 3, r, 0, 7); ctx.fill(); ctx.fillStyle = PC[p]; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = p === 1 ? "#adb5bd" : "#495057"; ctx.lineWidth = 2; ctx.stroke(); if (p === turn && L.includes(k)) { const np = pos + roll; ctx.strokeStyle = "#06d6a0"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r + 5 + Math.sin(t * 6) * 2, 0, 7); ctx.stroke(); } });
+            for (let i = 0; i < 4; i++) { const x = W / 2 - 108 + i * 54, y = 470, up = rollAnim > 0 ? Math.random() < 0.5 : dice[i]; ctx.fillStyle = "#f4f1de"; ctx.beginPath(); ctx.moveTo(x, y - 22); ctx.lineTo(x + 22, y + 16); ctx.lineTo(x - 22, y + 16); ctx.closePath(); ctx.fill(); if (up && roll !== null) { ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(x, y - 12, 5, 0, 7); ctx.fill(); } }
+            if (state === "play") { if (phase === "roll" && (mode === 2 || turn === 1)) { ctx.fillStyle = "#2a9d8f"; Kit.rr(ctx, W / 2 - 80, 506, 160, 40, 12); ctx.fill(); Kit.text(ctx, TT("🎲 Roll", "🎲 הטלה"), W / 2, 526, 18, "#fff", "center", undefined, 900); } else if (roll !== null) Kit.text(ctx, `${TT("Rolled", "יצא")} ${roll}`, W / 2, 526, 20, "#ffd166", "center", undefined, 900); }
+            Kit.text(ctx, `${TT("Home", "בבית")} ${home[2]}/7`, W - 16, 30, 15, "#adb5bd", "right", undefined, 900); Kit.text(ctx, `${TT("Home", "בבית")} ${home[1]}/7`, 16, 30, 15, "#fff", "left", undefined, 900); Kit.text(ctx, state === "play" ? (mode === 1 ? (turn === 1 ? TT("Your turn (white)", "התור שלכם (לבן)") : TT("Computer's turn", "תור המחשב")) : turn === 1 ? TT("White's turn", "תור הלבן") : TT("Black's turn", "תור השחור")) : "", W / 2, 30, 17, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 70, 17, "#ffd166", "center", undefined, 900); Kit.text(ctx, TT("Your path: left along your row, right along the middle, then back into your row", "המסלול: שמאלה בשורה שלכם, ימינה לאורך האמצע, ואז חזרה לשורה שלכם"), W / 2, 110, 12, "#e9c46a"); Kit.text(ctx, TT("Rosettes give an extra roll; the middle one is safe", "רוזטות נותנות הטלה נוספת; האמצעית בטוחה"), W / 2, 130, 12, "#e9c46a");
+            if (state === "mode") drawModes(TT("Royal Ur", "המשחק המלכותי של אור")); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || (mode === 1 && turn === 2)) return; const p = Kit.point(cv, e); if (phase === "roll") { if (p.y > 440) doRoll(); return; } const L = legal(turn, roll); let best = -1, bd = 34; for (const k of L) { const [x, y] = piecePos(turn, k), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = k; } } if (best < 0) { for (const k of L) { const np = pcs[turn][k] + roll; if (np >= 14) continue; const [cx, cy] = cell(turn, np); if (Math.hypot(p.x - (OX + cx * S + S / 2), p.y - (OY + cy * S + S / 2)) < 30) best = k; } } if (best >= 0) move(best); });
+        Kit.onKeys({ Space: "r", Enter: "r" }, () => doRoll());
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ru = { get s() { return { state, h1: home[1], h2: home[2], p1: pcs[1] && pcs[1].join(), p2: pcs[2] && pcs[2].join(), turn, phase, roll }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || turn !== 1) return; if (phase === "roll") return doRoll(); if (legal(1, roll).length) move(aiPick(1)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Royal Ur</h2><p>Boards for this game were found in the Royal Tombs of the ancient city of Ur, in what is now Iraq. The rules were worked out from a clay tablet written in about 177 BCE, so we know roughly how people played it.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Roll / Space</td><td>Throw the dice</td></tr><tr><td>Tap a piece</td><td>Move it</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Rolling 2 is most likely; 0 and 4 are rare.</li><li>Rosettes give an extra turn.</li><li>The middle row is where captures happen.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Royal Ur</h3><p>Don't leave a piece just ahead of an enemy.</p><p>Pieces need an exact roll to finish.</p><p>Spread your risk over several pieces.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Backgammon/backgammon">Backgammon</a><a href="/Ludo/ludo">Ludo</a><a href="/Mancala/mancala">Mancala</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

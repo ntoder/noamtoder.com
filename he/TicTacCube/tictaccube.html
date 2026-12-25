@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="איקס עיגול בתלת־ממד! ארבעה לוחות שמסודרים לקובייה של 4×4×4. השיגו ארבעה בשורה בכל כיוון: על לוח אחד, או ישר או באלכסון דרך השכבות. שחקו נגד המחשב או נגד חבר!">
+    <title>איקס עיגול בקובייה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/TicTacCube/tictaccube"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TicTacCube/tictaccube"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TicTacCube/tictaccube"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TicTacCube/tictaccube">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">איקס עיגול בקובייה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>איקס עיגול בקובייה</h2>
+                <p id="startText">ארבעת הלוחות הקטנים הם השכבות של קובייה, משכבה 1 למעלה עד שכבה 4 למטה. הקישו על משבצת ריקה כדי לשים את הסימן שלכם. מנצחים בארבעה בשורה: לאורך שורה, עמודה או אלכסון של שכבה אחת, או ישר למטה דרך אותה משבצת בכל ארבע השכבות, או באלכסון דרך השכבות, צעד אחד בכל שכבה. יש 76 שורות ניצחון אפשריות. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך.</p>
+                <button class="btn" id="startBtn">🧊 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">ארבע משבצות המרכז של שכבות 2 ו-3, ושמונת הפינות של הקובייה, הן חלק מהכי הרבה שורות.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Tic Tac Cube: noughts and crosses in 3D! Four boards stacked into a 4×4×4 cube. Get four in a row in any direction: across a board, or straight or diagonally through the layers. Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "tictaccubeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const L = 4, CS = 44, GAP = 26, BW = CS * 4; let state = "ready", t = 0, cells = [], turn = 1, lines = [], win = null, msg = null, think = 0, last = -1, moves = 0;
+        const idx = (x, y, z) => z * 16 + y * 4 + x;
+        (function mk() { const D = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) if (dx || dy || dz) D.push([dx, dy, dz]); const seen = new Set(); for (let z = 0; z < 4; z++) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) for (const [dx, dy, dz] of D) { const l = []; for (let k = 0; k < 4; k++) { const a = x + dx * k, b = y + dy * k, c = z + dz * k; if (a < 0 || b < 0 || c < 0 || a > 3 || b > 3 || c > 3) break; l.push(idx(a, b, c)); } if (l.length === 4) { const key = [...l].sort((p, q) => p - q).join(); if (!seen.has(key)) { seen.add(key); lines.push(l); } } } })();
+        function origin(z) { return [(W - (BW * 2 + GAP)) / 2 + (z % 2) * (BW + GAP), 100 + Math.floor(z / 2) * (BW + 46)]; }
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; cells = Array(64).fill(0); turn = 1; win = null; last = -1; moves = 0; state = "play"; Kit.stat("score", 0); msg = { s: TT("Four in a row in any direction!", "ארבעה בשורה בכל כיוון!"), a: 1.6 }; }
+        function place(i) { if (state !== "play" || cells[i]) return; cells[i] = turn; last = i; moves++; beep(turn === 1 ? 600 : 450, 0.05, "triangle", 0.04); for (const l of lines) if (l.every((c) => cells[c] === turn)) { win = l; return end(turn); } if (moves === 64) return end(0); turn = 3 - turn; }
+        function end(p) { state = "done"; const sc = mode === 1 ? (p === 1 ? 300 + Math.max(0, 64 - moves) * 5 : 0) : 0; Kit.stat("score", sc); Kit.tune(p === 1 || (mode === 2 && p) ? [523, 659, 784, 1046] : [392, 330, 262], 0.1, "triangle", 0.05); setTimeout(() => { state = "over"; over(mode === 1 ? `${p === 1 ? TT("You win!", "ניצחתם!") : p === 2 ? TT("The computer wins.", "המחשב ניצח.") : TT("It's a draw!", "תיקו!")}<br>${TT("Score", "ניקוד")}: ${sc}` : `${p === 1 ? TT("✕ wins!", "✕ ניצח!") : p === 2 ? TT("◯ wins!", "◯ ניצח!") : TT("It's a draw!", "תיקו!")}`, sc); }, 1400); }
+        function aiMove(p) { const o = 3 - p; for (const who of [p, o]) for (const l of lines) { const mine = l.filter((c) => cells[c] === who).length, empty = l.filter((c) => !cells[c]); if (mine === 3 && empty.length === 1) return empty[0]; } let best = -1, bs = -1e9; for (let i = 0; i < 64; i++) if (!cells[i]) { let s = 0, threats = 0; for (const l of lines) if (l.includes(i)) { const a = l.filter((c) => cells[c] === p).length, b = l.filter((c) => cells[c] === o).length; if (b === 0) { s += [1, 6, 40, 0][a]; if (a === 2) threats++; } if (a === 0) s += [1, 5, 30, 0][b]; } if (threats >= 2) s += 400; s += Math.random() * 2; if (s > bs) { bs = s; best = i; } } return best; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (mode === 1 && turn === 2) { think += dt; if (think > 0.5) { think = 0; place(aiMove(2)); } } }
+        function mark(v, x, y, s, a = 1) { ctx.globalAlpha = a; ctx.lineWidth = 5; ctx.lineCap = "round"; if (v === 1) { ctx.strokeStyle = "#4cc9f0"; ctx.beginPath(); ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y + s); ctx.moveTo(x + s, y - s); ctx.lineTo(x - s, y + s); ctx.stroke(); } else { ctx.strokeStyle = "#f72585"; ctx.beginPath(); ctx.arc(x, y, s, 0, 7); ctx.stroke(); } ctx.globalAlpha = 1; }
+        function draw() { ctx.fillStyle = "#10002b"; ctx.fillRect(0, 0, W, H); if (cells.length) { for (let z = 0; z < 4; z++) { const [ox, oy] = origin(z); Kit.text(ctx, `${TT("Layer", "שכבה")} ${z + 1}`, ox + BW / 2, oy - 12, 13, "#c77dff", "center", undefined, 800); ctx.fillStyle = "#240046"; Kit.rr(ctx, ox - 4, oy - 4, BW + 8, BW + 8, 10); ctx.fill(); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const i = idx(x, y, z), px = ox + x * CS, py = oy + y * CS; ctx.fillStyle = win && win.includes(i) ? "#ffd60a" : i === last ? "#5a189a" : "#3c096c"; Kit.rr(ctx, px + 2, py + 2, CS - 4, CS - 4, 6); ctx.fill(); if (cells[i]) mark(cells[i], px + CS / 2, py + CS / 2, 11); } }
+            Kit.text(ctx, state === "play" ? (mode === 1 ? (turn === 1 ? TT("Your turn (✕)", "התור שלכם (✕)") : TT("Computer thinking…", "המחשב חושב…")) : turn === 1 ? TT("✕ to play", "תור ✕") : TT("◯ to play", "תור ◯")) : "", W / 2, 34, 18, turn === 1 ? "#4cc9f0" : "#f72585", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 62, 15, "#ffd166", "center", undefined, 900); Kit.text(ctx, TT("Lines can go through the layers too, like a stack of boards", "שורות יכולות לעבור גם דרך השכבות, כמו ערימת לוחות"), W / 2, H - 22, 12, "#9d4edd"); }
+            if (state === "mode") drawModes(TT("Tic Tac Cube", "איקס עיגול בקובייה")); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || (mode === 1 && turn === 2)) return; const p = Kit.point(cv, e); for (let z = 0; z < 4; z++) { const [ox, oy] = origin(z), x = Math.floor((p.x - ox) / CS), y = Math.floor((p.y - oy) / CS); if (x >= 0 && y >= 0 && x < 4 && y < 4) return place(idx(x, y, z)); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.tc = { get s() { return { state, moves }; }, ai() { if (state === "mode") return begin(1); if (state !== "play" || turn !== 1) return; place(aiMove(1)); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על איקס עיגול בקובייה</h2><p>גרסת 4×4×4 של איקס עיגול משוחקת לפחות מאז שנות ה-60. מתמטיקאים הוכיחו ב-1980 שהשחקן הראשון תמיד יכול לנצח במשחק מושלם, אבל למצוא את הניצחון הזה קשה מאוד.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על משבצת</td><td>הצבת סימן</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>דמיינו את ארבעת הלוחות מונחים זה על זה.</li><li>חסמו כל שורה עם שלושה סימנים של היריב.</li><li>שני איומים בבת אחת זו הדרך לנצח.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Tic Tac Cube</h3><p>Diagonals through the layers are easy to miss.</p><p>The winning line lights up gold.</p><p>✕ always goes first.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TicTacToe/tictactoe">איקס עיגול</a><a href="/he/UltimateTicTacToe/ultimatettt">איקס עיגול אולטימטיבי</a><a href="/he/FourInARow/fourinarow">ארבע בשורה</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
