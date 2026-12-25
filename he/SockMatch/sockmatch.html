@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="סל הכביסה מלא בגרביים בודדים! מצאו את הזוגות על ידי הקשה על שני גרביים שנראים בדיוק אותו דבר. זהירות: חלק מהגרביים דומים מאוד!">
+    <title>זוגות גרביים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SockMatch/sockmatch"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SockMatch/sockmatch"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SockMatch/sockmatch"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SockMatch/sockmatch">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">זוגות גרביים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>זוגות גרביים</h2>
+                <p id="startText">הקישו על גרב כדי להרים אותו, ואז הקישו על הגרב שמתאים לו בדיוק: אותו צבע עיקרי, אותו דוגמה ואותו צבע דוגמה. זוג מתאים עף משם. אם הם לא זהים, הם מתנענעים ואפשר לנסות שוב. בכל אחד מחמשת הסלים יש יותר גרביים, והדוגמאות נעשות מסובכות יותר. פחות ניחושים שגויים מרוויחים יותר כוכבים.</p>
+                <button class="btn" id="startBtn">🧦 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">בדקו את הפס העליון ואת צבע הדוגמה, לא רק את הצבע העיקרי.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sock Match: the laundry basket is full of odd socks! Find the matching pairs by tapping two socks that look exactly the same. Watch out: some socks are very similar!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "sockmatchBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const COLS = ["#e63946", "#457b9d", "#2a9d8f", "#f4a261", "#9b5de5", "#ffbe0b", "#06d6a0", "#ff70a6"], PAT = ["plain", "stripes", "dots", "heel", "zig"];
+        let state = "ready", t = 0, socks = [], sel = -1, round = 0, score = 0, time = 0, msg = null, wrong = 0, pairsLeft = 0, shake = null, done = 0;
+        function newRound() { round++; const pairs = Math.min(10, 3 + round * 1); const used = new Set(), kinds = []; while (kinds.length < pairs) { const k = { c: (Math.random() * COLS.length) | 0, p: (Math.random() * PAT.length) | 0, c2: (Math.random() * COLS.length) | 0 }; const key = k.c + "-" + k.p + "-" + k.c2; if (used.has(key) || k.c === k.c2) continue; used.add(key); kinds.push(k); } const list = [...kinds, ...kinds].map((k) => ({ ...k })).sort(() => Math.random() - 0.5); const n = list.length, cols = n > 12 ? 5 : 4, rows = Math.ceil(n / cols); socks = list.map((k, i) => ({ ...k, x: 60 + (i % cols) * ((W - 120) / (cols - 1)), y: 120 + Math.floor(i / cols) * Math.min(96, 380 / Math.max(1, rows - 1)) + (Math.random() - 0.5) * 10, r: (Math.random() - 0.5) * 0.5, gone: false, fly: 0 })); pairsLeft = pairs; sel = -1; msg = { s: TT(`Basket ${round}: find ${pairs} pairs`, `סל ${round}: מצאו ${pairs} זוגות`), a: 1.5 }; }
+        function start() { round = 0; score = 0; time = 0; wrong = 0; done = 0; newRound(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const same = (a, b) => a.c === b.c && a.p === b.p && a.c2 === b.c2;
+        function tap(i) { if (state !== "play" || done > 0) return; const s = socks[i]; if (!s || s.gone) return; if (sel < 0) { sel = i; beep(500, 0.04, "triangle", 0.02); return; } if (sel === i) { sel = -1; return; } if (same(socks[sel], s)) { socks[sel].gone = s.gone = true; socks[sel].fly = s.fly = 0.01; pairsLeft--; score += 20; Kit.stat("score", score); Kit.tune([660, 880], 0.05, "triangle", 0.04); sel = -1; if (!pairsLeft) { done = 1.2; Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT("All paired up!", "כל הזוגות נמצאו!"), a: 1.3 }; } } else { wrong++; shake = { a: sel, b: i, t: 0.4 }; beep(160, 0.12, "square", 0.03); sel = -1; } }
+        function update(dt) { if (msg) msg.a -= dt; if (shake) { shake.t -= dt; if (shake.t <= 0) shake = null; } for (const s of socks) if (s.fly) s.fly += dt; if (state !== "play") return; time += dt; if (done > 0) { done -= dt; if (done <= 0) { if (round >= 5) { state = "over"; const stars = wrong <= 3 ? 3 : wrong <= 8 ? 2 : 1; score += stars * 50 + Math.max(0, 200 - Math.floor(time)); over(`${"⭐".repeat(stars)}<br>${TT("Every sock has a partner!", "לכל גרב יש בן זוג!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newRound(); } } }
+        function sock(s, hl, sh) { ctx.save(); ctx.translate(s.x + (sh ? Math.sin(t * 60) * 4 : 0), s.y - (s.fly ? s.fly * 400 : 0)); ctx.rotate(s.r); ctx.globalAlpha = s.fly ? Math.max(0, 1 - s.fly * 1.5) : 1; const c = COLS[s.c], c2 = COLS[s.c2]; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-14, -34); ctx.lineTo(14, -34); ctx.lineTo(14, 10); ctx.quadraticCurveTo(14, 30, 34, 30); ctx.quadraticCurveTo(40, 30, 40, 38); ctx.quadraticCurveTo(40, 46, 30, 46); ctx.lineTo(-2, 46); ctx.quadraticCurveTo(-14, 46, -14, 32); ctx.closePath(); ctx.fill(); ctx.save(); ctx.clip(); ctx.fillStyle = c2; if (s.p === 1) for (let y = -30; y < 50; y += 12) ctx.fillRect(-20, y, 70, 5); else if (s.p === 2) for (let y = -28; y < 46; y += 11) for (let x = -10; x < 40; x += 11) { ctx.beginPath(); ctx.arc(x + ((y / 11) % 2) * 5, y, 2.6, 0, 7); ctx.fill(); } else if (s.p === 3) { ctx.beginPath(); ctx.arc(-6, 38, 13, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(36, 38, 9, 0, 7); ctx.fill(); } else if (s.p === 4) { ctx.lineWidth = 4; ctx.strokeStyle = c2; ctx.beginPath(); for (let x = -16; x < 42; x += 8) ctx.lineTo(x, ((x / 8) % 2 ? -6 : 6) + 4); ctx.stroke(); } ctx.restore(); ctx.fillStyle = c2; ctx.fillRect(-14, -34, 28, 9); if (hl) { ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = 4; ctx.strokeRect(-20, -40, 66, 92); } ctx.restore(); }
+        function draw() { ctx.fillStyle = "#cdeafe"; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = "#8d99ae"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 70); ctx.quadraticCurveTo(W / 2, 90, W, 70); ctx.stroke(); ctx.fillStyle = "#c58f5d"; Kit.rr(ctx, 40, H - 70, W - 80, 60, 14); ctx.fill(); ctx.strokeStyle = "#8c5a32"; for (let k = 0; k < 8; k++) { ctx.beginPath(); ctx.moveTo(60 + k * 50, H - 66); ctx.lineTo(60 + k * 50, H - 14); ctx.stroke(); }
+            socks.forEach((s, i) => { if (s.gone && !s.fly) return; if (s.fly > 1) return; sock(s, i === sel, shake && (shake.a === i || shake.b === i)); });
+            Kit.text(ctx, `${TT("Basket", "סל")} ${round}/5`, 14, 30, 16, "#1d3557", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#1d3557", "center", undefined, 900); Kit.text(ctx, `🧦 ${pairsLeft}`, W - 14, 30, 16, "#1d3557", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H - 40, 17, "#fff", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); let best = -1, bd = 46; socks.forEach((s, i) => { if (s.gone) return; const d = Math.hypot(s.x + 10 - p.x, s.y + 6 - p.y); if (d < bd) { bd = d; best = i; } }); if (best >= 0) tap(best); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.so = { get s() { return { state, round, score }; }, ai() { if (state !== "play" || done > 0) return; for (let i = 0; i < socks.length; i++) for (let j = i + 1; j < socks.length; j++) if (!socks[i].gone && !socks[j].gone && same(socks[i], socks[j])) { tap(i); tap(j); return; } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על זוגות גרביים</h2><p>זיהוי הבדלים קטנים בין דברים דומים נקרא הבחנה חזותית. זו אותה מיומנות שמשתמשים בה כדי להבדיל בין אותיות דומות כשלומדים לקרוא.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על שני גרביים</td><td>יצירת זוג</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>חפשו גרב אחד, ואז חפשו את התאום שלו.</li><li>פסים, נקודות, זיגזגים ועקבים, הכל נחשב.</li><li>הקישו שוב על גרב שהרמתם כדי להניח אותו.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Sock Match</h3><p>The number at the top shows pairs left.</p><p>Later baskets have up to 10 pairs.</p><p>Quick finishes give bonus points.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Memory/memory">משחק הזיכרון</a><a href="/he/SpotTheDifference/spotdiff">מצאו את ההבדלים</a><a href="/he/TileMatch/tilematch">התאמת אריחים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

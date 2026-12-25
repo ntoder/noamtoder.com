@@ -1,7 +1,7 @@
 // sw.js — lets the Game Hub be installed as an app and keeps games playable offline.
 // Pages: try the network first (so updates show up straight away), fall back to the saved copy.
 // Firebase data / ads / analytics are never cached (only the Firebase code library is).
-const CACHE = "gamehub-v135";
+const CACHE = "gamehub-v136";
 const CORE = ["/", "/game-shell.css", "/games.js", "/progress.js", "/hub.js", "/i18n.js", "/firebase-config.js", "/favicon.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

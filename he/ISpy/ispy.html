@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="תמונה עמוסה בדברים. תצליחו למצוא כל מה שהכרטיס מבקש? מצאו את כל הכוכבים, כל הדגים או כל הפירות לפני שהזמן נגמר!">
+    <title>אני רואה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ISpy/ispy"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ISpy/ispy"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ISpy/ispy"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ISpy/ispy">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">אני רואה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>אני רואה</h2>
+                <p id="startText">הכרטיס למעלה מראה תמונה וכמה צריך למצוא. הסתכלו בתמונה העמוסה והקישו על כל אחד שאתם מוצאים; הם נדלקים בכרטיס כשמוצאים אותם. הקשה על משהו לא נכון מנענעת אותו ועולה 2 שניות. מצאו את כולם לפני שהזמן נגמר כדי לקבל נקודות בונוס. יש שמונה תמונות, והן נעשות עמוסות יותר.</p>
+                <button class="btn" id="startBtn">🔍 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">סרקו את התמונה בשורות, מלמעלה למטה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // I Spy: a busy picture full of things. Can you spot every one the card asks for? Find all the stars, all the fish or all the red things before time runs out!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "ispyBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const SETS = [["⭐", "🌙", "☀️", "☁️", "⚡", "🌈"], ["🐟", "🐙", "🦀", "🐚", "🐳", "🦑"], ["🍎", "🍌", "🍇", "🍓", "🥕", "🍋"], ["🚗", "🚌", "🚲", "✈️", "🚂", "⛵"], ["🐶", "🐱", "🐰", "🐸", "🐵", "🐼"], ["⚽", "🏀", "🎾", "🏈", "🎱", "🏐"]];
+        let state = "ready", t = 0, things = [], want = null, need = 0, found = 0, round = 0, score = 0, time = 0, msg = null, wrong = 0, wait = 0, pops = [];
+        function newRound() { round++; const set = SETS[(round - 1) % SETS.length]; want = set[(Math.random() * set.length) | 0]; need = 3 + Math.min(4, Math.floor(round / 2)); found = 0; things = []; const others = set.filter((e) => e !== want), extra = SETS[(round + 2) % SETS.length]; const total = 22 + round * 3; const list = [...Array(need).fill(want)]; while (list.length < total) list.push(Math.random() < 0.7 ? others[(Math.random() * others.length) | 0] : extra[(Math.random() * extra.length) | 0]); for (const e of list.sort(() => Math.random() - 0.5)) { for (let k = 0; k < 80; k++) { const s = 30 + Math.random() * 18, x = 30 + Math.random() * (W - 60), y = 120 + Math.random() * (H - 170); if (things.some((q) => Math.hypot(q.x - x, q.y - y) < (q.s + s) * 0.55)) continue; things.push({ e, x, y, s, r: (Math.random() - 0.5) * 0.8, got: false }); break; } } time = 25 + need * 3; msg = { s: TT(`Find ${need}`, `מצאו ${need}`), a: 1.4 }; }
+        function start() { round = 0; score = 0; wrong = 0; pops = []; newRound(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function tap(x, y) { if (state !== "play" || wait > 0) return; const q = things.filter((q) => !q.got && Math.hypot(q.x - x, q.y - y) < q.s * 0.6).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (!q) return; if (q.e === want) { q.got = true; found++; score += 10; Kit.stat("score", score); pops.push({ x: q.x, y: q.y, a: 0.5 }); beep(600 + found * 90, 0.06, "triangle", 0.04); if (found >= need) { score += Math.ceil(time) * 2; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT("You found them all!", "מצאתם את כולם!"), a: 1.3 }; wait = 1.3; } } else { wrong++; time = Math.max(0, time - 2); q.shake = 0.3; beep(160, 0.1, "square", 0.03); } }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); things.forEach((q) => q.shake && (q.shake = Math.max(0, q.shake - dt))); if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0) { if (round >= 8) { state = "over"; const stars = wrong <= 3 ? 3 : wrong <= 8 ? 2 : 1; score += stars * 50; over(`${"⭐".repeat(stars)}<br>${TT("Sharp eyes!", "עיניים חדות!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newRound(); } return; } time -= dt; if (time <= 0) { msg = { s: TT("Time's up! Next picture", "הזמן נגמר! לתמונה הבאה"), a: 1.3 }; wait = 1.3; } }
+        function draw() { ctx.fillStyle = "#fefae0"; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 9; k++) { ctx.fillStyle = ["#ffd6a5", "#caffbf", "#bde0fe", "#ffc6ff", "#fdffb6"][k % 5]; ctx.beginPath(); ctx.arc((k * 137) % W, 140 + ((k * 211) % (H - 170)), 60 + (k % 3) * 20, 0, 7); ctx.fill(); } for (const q of things) { if (q.got) continue; ctx.save(); ctx.translate(q.x + (q.shake ? Math.sin(t * 70) * 5 : 0), q.y); ctx.rotate(q.r); Kit.text(ctx, q.e, 0, 0, q.s); ctx.restore(); } for (const p of pops) { ctx.strokeStyle = `rgba(6,214,160,${p.a * 2})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, 20 + (0.5 - p.a) * 60, 0, 7); ctx.stroke(); }
+            ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, 96); ctx.fillStyle = "#e9edc9"; ctx.fillRect(0, 94, W, 4); if (want) { Kit.text(ctx, TT("I spy…", "אני רואה…"), 20, 36, 18, "#6d597a", "left", undefined, 900); for (let k = 0; k < need; k++) { ctx.globalAlpha = k < found ? 1 : 0.25; Kit.text(ctx, want, 160 + k * 40, 38, 30); ctx.globalAlpha = 1; } }
+            Kit.text(ctx, `${TT("Picture", "תמונה")} ${round}/8`, 20, 76, 13, "#6d597a", "left", undefined, 800); Kit.text(ctx, `⏱ ${Math.max(0, Math.ceil(time))}`, W - 20, 76, 15, time < 6 ? "#e63946" : "#6d597a", "right", undefined, 900); Kit.text(ctx, String(score), W - 20, 36, 20, "#6d597a", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 26, "#e63946", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); tap(p.x, p.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.is = { get s() { return { state, round, score }; }, ai() { if (state !== "play" || wait > 0) return; const q = things.find((q) => !q.got && q.e === want); if (q && Math.random() < 0.4) tap(q.x, q.y); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על אני רואה</h2><p>"אני רואה משהו ש…" הוא משחק ניחושים קלאסי. חיפוש בתמונה עמוסה מאמן קשב: המוח צריך להתעלם מכל מה שנראה קצת כמו המטרה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה</td><td>בחירת תמונה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>תמונות דומות נמצאות שם כדי לבלבל.</li><li>הקשות שגויות עולות 2 שניות.</li><li>שניות שנשארו מתווספות לניקוד.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at I Spy</h3><p>Some pictures are turned slightly.</p><p>Later pictures hide more things.</p><p>Eight pictures in all.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/SpotTheDifference/spotdiff">מצאו את ההבדלים</a><a href="/he/CountIt/countit">סופרים</a><a href="/he/Insects/insects">חרקים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="החיות יוצאות לטיול! כל אחת רוצה לנסוע בקרון שמתאים לצבע שלה. גררו כל נוסע לקרון הנכון, ואז נפנפו לרכבת לשלום. טו טו!">
+    <title>רכבת הצבעים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ColourTrain/colortrain"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ColourTrain/colortrain"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ColourTrain/colortrain"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ColourTrain/colortrain">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">רכבת הצבעים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>רכבת הצבעים</h2>
+                <p id="startText">לכל חיה למטה יש טבעת וכובע בצבע. לחצו על חיה וגררו אותה למעלה לקרון בצבע הזהה, ואז שחררו. אם זה הקרון הלא נכון, החיה קופצת חזרה כדי שתוכלו לנסות שוב. כשכולם עלו, הרכבת נוסעת ומגיעה חדשה עם יותר קרונות. שש נסיעות כדי לסיים.</p>
+                <button class="btn" id="startBtn">🚂 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">התאימו את צבע הטבעת, לא את החיה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Colour Train: the animals are going on a trip! Each one wants to ride in the carriage that matches its colour. Drag every passenger into the right carriage, then wave the train off. Choo choo!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "colortrainBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const CC = [["#e63946", TT("red", "אדום")], ["#3a86ff", TT("blue", "כחול")], ["#ffbe0b", TT("yellow", "צהוב")], ["#06d6a0", TT("green", "ירוק")], ["#9b5de5", TT("purple", "סגול")]], AN = ["🐰", "🐻", "🐷", "🐸", "🐵", "🐱", "🐶", "🐼", "🦊", "🐨"];
+        let state = "ready", t = 0, cars = [], pax = [], drag = null, trip = 0, score = 0, wrong = 0, msg = null, leave = 0, smoke = [];
+        function newTrip() { trip++; const n = Math.min(5, 2 + Math.floor(trip / 2)); const cols = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5).slice(0, n); cars = cols.map((c, i) => ({ c, x: 150 + i * ((W - 170) / n), w: (W - 190) / n, riders: [] })); pax = []; const m = Math.min(10, n * 2); for (let k = 0; k < m; k++) pax.push({ c: cols[k % n], e: AN[(Math.random() * AN.length) | 0], x: 40 + (k % 5) * 90, y: 420 + Math.floor(k / 5) * 80, hx: 0, hy: 0, done: false }); pax.forEach((p) => { p.hx = p.x; p.hy = p.y; }); leave = 0; msg = { s: TT("Put each animal in its colour!", "שימו כל חיה בצבע שלה!"), a: 1.6 }; }
+        function start() { trip = 0; score = 0; wrong = 0; smoke = []; newTrip(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function drop(p, x, y) { const car = cars.find((c) => x > c.x - 6 && x < c.x + c.w + 6 && y > 160 && y < 330); if (car && car.c === p.c) { p.done = true; car.riders.push(p.e); score += 10; Kit.stat("score", score); beep(600 + car.riders.length * 60, 0.06, "triangle", 0.04); if (pax.every((q) => q.done)) { leave = 0.01; Kit.tune([392, 392, 523, 659], 0.12, "square", 0.04); msg = { s: TT("All aboard! Choo choo!", "כולם עלו! טו טו!"), a: 1.6 }; } } else { if (car) { wrong++; msg = { s: TT(`That's the ${CC[car.c][1]} carriage!`, `זה הקרון ה${CC[car.c][1]}!`), a: 1.1 }; beep(160, 0.12, "square", 0.03); } p.x = p.hx; p.y = p.hy; } }
+        function update(dt) { if (msg) msg.a -= dt; smoke.forEach((s) => { s.a -= dt; s.y -= 30 * dt; s.r += 10 * dt; }); smoke = smoke.filter((s) => s.a > 0); if (state !== "play") return; if (leave > 0) { leave += dt; if (Math.random() < 0.3) smoke.push({ x: 80 + leave * leave * 300, y: 150, r: 8, a: 1 }); if (leave > 2.2) { if (trip >= 6) { state = "over"; const stars = wrong <= 2 ? 3 : wrong <= 6 ? 2 : 1; score += stars * 50; over(`${"⭐".repeat(stars)}<br>${TT("Every animal rode in the right colour!", "כל חיה נסעה בצבע הנכון!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newTrip(); } } else if (Math.random() < 0.05) smoke.push({ x: 80, y: 150, r: 6, a: 1 }); }
+        function draw() { ctx.fillStyle = "#caf0f8"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#95d5b2"; ctx.fillRect(0, 340, W, H - 340); ctx.fillStyle = "#6c584c"; ctx.fillRect(0, 334, W, 8); for (let x = 0; x < W; x += 24) ctx.fillRect(x, 330, 10, 16); for (const s of smoke) { ctx.fillStyle = `rgba(255,255,255,${s.a * 0.8})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill(); }
+            const off = leave > 0 ? leave * leave * 300 : 0; ctx.save(); ctx.translate(off, 0); ctx.fillStyle = "#d62828"; Kit.rr(ctx, 30, 210, 110, 100, 12); ctx.fill(); ctx.fillStyle = "#212529"; ctx.fillRect(60, 160, 24, 52); ctx.fillStyle = "#ffd166"; Kit.rr(ctx, 90, 222, 40, 40, 6); ctx.fill(); for (const wx of [55, 115]) { ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(wx, 318, 16, 0, 7); ctx.fill(); }
+            for (const c of cars) { ctx.fillStyle = CC[c.c][0]; Kit.rr(ctx, c.x, 230, c.w, 80, 10); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.35)"; Kit.rr(ctx, c.x + 6, 240, c.w - 12, 30, 6); ctx.fill(); c.riders.forEach((e, i) => Kit.text(ctx, e, c.x + 18 + (i % 3) * ((c.w - 30) / 2), 222 - Math.floor(i / 3) * 26 + Math.sin(t * 6 + i) * 2, 28)); for (const wx of [c.x + 14, c.x + c.w - 14]) { ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(wx, 318, 12, 0, 7); ctx.fill(); } ctx.fillStyle = "#495057"; ctx.fillRect(c.x - 12, 290, 12, 6); } ctx.restore();
+            for (const p of pax) { if (p.done) continue; ctx.fillStyle = CC[p.c][0]; ctx.beginPath(); ctx.arc(p.x, p.y + 6, 30, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y + 6, 24, 0, 7); ctx.fill(); Kit.text(ctx, p.e, p.x, p.y + 4, 34); ctx.fillStyle = CC[p.c][0]; ctx.beginPath(); ctx.moveTo(p.x - 14, p.y - 16); ctx.lineTo(p.x, p.y - 28); ctx.lineTo(p.x + 14, p.y - 16); ctx.fill(); }
+            Kit.text(ctx, `${TT("Trip", "נסיעה")} ${trip}/6`, 14, 30, 16, "#023047", "left", undefined, 900); Kit.text(ctx, String(score), W - 14, 30, 18, "#023047", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 80, 18, "#023047", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || leave) return; const q = Kit.point(cv, e); drag = pax.find((p) => !p.done && Math.hypot(p.x - q.x, p.y - q.y) < 34) || null; }); cv.addEventListener("pointermove", (e) => { if (!drag) return; const q = Kit.point(cv, e); drag.x = q.x; drag.y = q.y; }); addEventListener("pointerup", () => { if (drag) drop(drag, drag.x, drag.y); drag = null; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.ct = { get s() { return { state, trip, score }; }, ai() { if (state !== "play" || leave) return; const p = pax.find((p) => !p.done); if (!p) return; const c = cars.find((c) => c.c === p.c); drop(p, c.x + c.w / 2, 270); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על רכבת הצבעים</h2><p>מיון דברים לפי צבע הוא אחת הדרכים הראשונות שבהן ילדים קטנים לומדים לקבץ חפצים. בהמשך אותו רעיון מתפתח למיון לפי צורה, גודל ומספר.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גרירה</td><td>הזזת חיה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>כמה חיות יכולות לחלוק קרון.</li><li>קרון לא נכון שולח את החיה חזרה.</li><li>פחות טעויות, יותר כוכבים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Colour Train</h3><p>Later trains have up to five colours.</p><p>Watch the train puff away!</p><p>Six trips in all.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/ColorBaskets/colorbaskets">סלי צבעים</a><a href="/he/ColorMixer/colormixer">מערבבים צבעים</a><a href="/he/RecycleSort/recyclesort">ממיינים למחזור</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

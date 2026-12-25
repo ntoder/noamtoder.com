@@ -1,0 +1,117 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הגיעה הזמנה לרובוט! הסתכלו בכרטיס, ואז בחרו את הראש, הגוף, הידיים והרגליים הנכונים כדי לבנות את הרובוט בדיוק כמו בהזמנה. לחצו יאללה כדי לראות אותו רוקד!">
+    <title>בונים רובוטים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/RobotBuilder/robotbuilder"><link rel="alternate" hreflang="en" href="https://noamtoder.com/RobotBuilder/robotbuilder"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/RobotBuilder/robotbuilder"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/RobotBuilder/robotbuilder">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">בונים רובוטים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>בונים רובוטים</h2>
+                <p id="startText">כרטיס ההזמנה בפינה מראה את הרובוט שצריך לבנות. הקישו על לשונית חלק (ראש, גוף, ידיים או רגליים), ואז על אחת מארבע האפשרויות מתחת. נקודות הצבע משנות את צבע הרובוט. כשהרובוט שלכם נראה כמו בכרטיס, לחצו יאללה! אם הוא מתאים, הוא רוקד; אם לא, החלקים השונים מהבהבים כדי שתוכלו לתקן. בנו שישה רובוטים כדי לסיים.</p>
+                <button class="btn" id="startBtn">🤖 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">בדקו חלק אחד בכל פעם: ראש, גוף, ידיים, רגליים, ואז צבע.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Robot Builder: a robot order has come in! Look at the card, then pick the right head, body, arms and legs to build the robot exactly as ordered. Press Go to watch it dance!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "robotbuilderBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const PARTS = ["head", "body", "arms", "legs"], NAMES = [TT("Head", "ראש"), TT("Body", "גוף"), TT("Arms", "ידיים"), TT("Legs", "רגליים")], COLS = ["#e63946", "#3a86ff", "#06d6a0", "#ffbe0b", "#9b5de5"];
+        let state = "ready", t = 0, order = null, mine = null, part = 0, round = 0, score = 0, msg = null, dance = 0, wrong = 0, check = null;
+        function rnd() { return { head: (Math.random() * 4) | 0, body: (Math.random() * 4) | 0, arms: (Math.random() * 4) | 0, legs: (Math.random() * 4) | 0, col: (Math.random() * 5) | 0 }; }
+        function newOrder() { round++; order = rnd(); mine = { head: 0, body: 0, arms: 0, legs: 0, col: 0 }; part = 0; dance = 0; check = null; msg = { s: TT(`Order ${round}: build this robot!`, `הזמנה ${round}: בנו את הרובוט הזה!`), a: 1.6 }; }
+        function start() { round = 0; score = 0; wrong = 0; newOrder(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function robot(r, x, y, s, d) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const c = COLS[r.col], dk = "#495057", bob = d ? Math.sin(t * 10) * 6 : 0, sw = d ? Math.sin(t * 8) : 0; ctx.translate(0, bob);
+            ctx.fillStyle = dk; ctx.strokeStyle = dk; ctx.lineWidth = 8; ctx.lineCap = "round"; if (r.legs === 0) { ctx.beginPath(); ctx.moveTo(-18, 40); ctx.lineTo(-22 - sw * 6, 86); ctx.moveTo(18, 40); ctx.lineTo(22 + sw * 6, 86); ctx.stroke(); ctx.fillRect(-36, 84, 24, 8); ctx.fillRect(12, 84, 24, 8); } else if (r.legs === 1) { ctx.fillRect(-36, 44, 72, 18); for (const wx of [-26, 0, 26]) { ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(wx, 76, 14, 0, 7); ctx.fill(); ctx.fillStyle = "#adb5bd"; ctx.beginPath(); ctx.arc(wx, 76, 5, 0, 7); ctx.fill(); } } else if (r.legs === 2) { ctx.fillStyle = "#212529"; Kit.rr(ctx, -44, 52, 88, 36, 18); ctx.fill(); ctx.fillStyle = "#6c757d"; for (let k = 0; k < 6; k++) ctx.fillRect(-36 + k * 14 + ((t * 30 * (d ? 1 : 0)) % 14), 56, 6, 28); } else { ctx.fillStyle = "#adb5bd"; ctx.beginPath(); ctx.moveTo(-20, 40); ctx.lineTo(20, 40); ctx.lineTo(10, 70); ctx.lineTo(-10, 70); ctx.fill(); ctx.fillStyle = "#ff9f1c"; ctx.beginPath(); ctx.moveTo(-10, 70); ctx.lineTo(10, 70); ctx.lineTo(0, 100 + Math.sin(t * 30) * 6); ctx.fill(); }
+            ctx.strokeStyle = c; ctx.lineWidth = 9; const ay = -10; if (r.arms === 0) { ctx.beginPath(); ctx.moveTo(-40, ay); ctx.lineTo(-70, ay + 30 - sw * 30); ctx.moveTo(40, ay); ctx.lineTo(70, ay + 30 + sw * 30); ctx.stroke(); } else if (r.arms === 1) { ctx.beginPath(); ctx.moveTo(-40, ay); ctx.lineTo(-64, ay - 10 - sw * 20); ctx.moveTo(40, ay); ctx.lineTo(64, ay - 10 + sw * 20); ctx.stroke(); ctx.strokeStyle = dk; ctx.lineWidth = 5; for (const s2 of [-1, 1]) { ctx.beginPath(); ctx.arc(s2 * 70, ay - 14 + s2 * sw * 20, 9, s2 > 0 ? -1 : 2, s2 > 0 ? 1.6 : 4.6); ctx.stroke(); } } else if (r.arms === 2) { ctx.lineWidth = 6; for (const s2 of [-1, 1]) { ctx.beginPath(); for (let k = 0; k <= 8; k++) ctx.lineTo(s2 * (40 + k * 4), ay + Math.sin(k * 1.4 + t * 6) * 6 + k * 3 * (s2 * sw)); ctx.stroke(); ctx.fillStyle = dk; ctx.beginPath(); ctx.arc(s2 * 74, ay + 24 * s2 * sw, 8, 0, 7); ctx.fill(); } } else { ctx.fillStyle = c; for (const s2 of [-1, 1]) { Kit.rr(ctx, s2 > 0 ? 40 : -64, ay - 8 + s2 * sw * 10, 24, 40, 8); ctx.fill(); } }
+            ctx.fillStyle = c; if (r.body === 0) Kit.rr(ctx, -42, -30, 84, 76, 12); else if (r.body === 1) { ctx.beginPath(); ctx.ellipse(0, 8, 44, 40, 0, 0, 7); } else if (r.body === 2) { ctx.beginPath(); ctx.moveTo(-46, -30); ctx.lineTo(46, -30); ctx.lineTo(28, 46); ctx.lineTo(-28, 46); ctx.closePath(); } else { ctx.beginPath(); ctx.moveTo(-28, -30); ctx.lineTo(28, -30); ctx.lineTo(46, 46); ctx.lineTo(-46, 46); ctx.closePath(); } ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.8)"; Kit.rr(ctx, -18, -10, 36, 22, 4); ctx.fill(); ctx.fillStyle = d ? ["#e63946", "#06d6a0", "#ffbe0b"][Math.floor(t * 6) % 3] : "#adb5bd"; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(-10 + k * 10, 1, 3, 0, 7); ctx.fill(); }
+            ctx.save(); ctx.translate(0, -58); ctx.rotate(d ? sw * 0.15 : 0); ctx.fillStyle = c; if (r.head === 0) Kit.rr(ctx, -30, -26, 60, 48, 8); else if (r.head === 1) { ctx.beginPath(); ctx.arc(0, -2, 30, 0, 7); } else if (r.head === 2) { ctx.beginPath(); ctx.moveTo(0, -36); ctx.lineTo(34, 22); ctx.lineTo(-34, 22); ctx.closePath(); } else Kit.rr(ctx, -38, -18, 76, 36, 14); ctx.fill(); ctx.fillStyle = "#fff"; const ey = r.head === 2 ? 6 : -4; ctx.beginPath(); ctx.arc(-12, ey, 8, 0, 7); ctx.arc(12, ey, 8, 0, 7); ctx.fill(); ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(-12, ey, 3.5, 0, 7); ctx.arc(12, ey, 3.5, 0, 7); ctx.fill(); ctx.strokeStyle = dk; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, r.head === 2 ? -36 : -26); ctx.lineTo(0, -46); ctx.stroke(); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(0, -48, 5, 0, 7); ctx.fill(); ctx.restore(); ctx.restore(); }
+        const KEYS = ["head", "body", "arms", "legs", "col"];
+        function go() { if (state !== "play" || dance) return; const bad = KEYS.filter((k) => mine[k] !== order[k]); if (!bad.length) { dance = 2.4; score += 50; Kit.stat("score", score); Kit.tune([523, 659, 784, 659, 1046], 0.1, "square", 0.04); msg = { s: TT("Perfect robot! Dance time!", "רובוט מושלם! זמן לרקוד!"), a: 2 }; } else { wrong++; check = { bad, a: 1.4 }; beep(160, 0.2, "sawtooth", 0.04); msg = { s: TT("Not quite: check the flashing parts", "לא בדיוק: בדקו את החלקים המהבהבים"), a: 1.6 }; } }
+        function update(dt) { if (msg) msg.a -= dt; if (check) { check.a -= dt; if (check.a <= 0) check = null; } if (state !== "play") return; if (dance) { dance -= dt; if (dance <= 0) { dance = 0; if (round >= 6) { state = "over"; const stars = wrong <= 1 ? 3 : wrong <= 4 ? 2 : 1; score += stars * 50; over(`${"⭐".repeat(stars)}<br>${TT("Six robots built!", "שישה רובוטים נבנו!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newOrder(); } } }
+        function draw() { ctx.fillStyle = "#e9ecef"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#ced4da"; ctx.fillRect(0, 300, W, 30); if (order) { ctx.fillStyle = "#fff"; Kit.rr(ctx, 14, 14, 150, 190, 14); ctx.fill(); ctx.strokeStyle = "#adb5bd"; ctx.lineWidth = 2; ctx.stroke(); Kit.text(ctx, TT("ORDER", "הזמנה"), 89, 32, 13, "#e63946", "center", undefined, 900); robot(order, 89, 120, 0.62, false); robot(mine, 310, 190, 1, dance > 0); }
+            if (check) for (const k of check.bad) { if (Math.floor(t * 8) % 2) continue; const yy = { head: 132, body: 198, arms: 180, legs: 262, col: 198 }[k]; ctx.strokeStyle = "#ef476f"; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.arc(310, yy, k === "col" ? 92 : 50, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+            PARTS.forEach((p, i) => { const x = 14 + i * 116; ctx.fillStyle = part === i ? "#4361ee" : "#adb5bd"; Kit.rr(ctx, x, 340, 108, 36, 10); ctx.fill(); Kit.text(ctx, NAMES[i], x + 54, 358, 15, "#fff", "center", undefined, 900); }); for (let k = 0; k < 4; k++) { const x = 30 + k * 108, y = 400; ctx.fillStyle = mine && mine[PARTS[part]] === k ? "#ffd166" : "#fff"; Kit.rr(ctx, x, y, 96, 80, 14); ctx.fill(); const demo = { head: -1, body: -1, arms: -1, legs: -1, col: mine ? mine.col : 0 }; ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, 80); ctx.clip(); const r = { ...(mine || rnd()) }; r[PARTS[part]] = k; const oy = [y + 92, y + 46, y + 50, y - 10][part]; robot(r, x + 48, oy, 0.42, false); ctx.restore(); }
+            COLS.forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(60 + i * 56, 512, 18, 0, 7); ctx.fill(); if (mine && mine.col === i) { ctx.strokeStyle = "#212529"; ctx.lineWidth = 4; ctx.stroke(); } }); ctx.fillStyle = "#06d6a0"; Kit.rr(ctx, W - 132, 492, 118, 44, 14); ctx.fill(); Kit.text(ctx, TT("Go! ▶", "יאללה! ▶"), W - 73, 514, 18, "#fff", "center", undefined, 900);
+            Kit.text(ctx, `${TT("Order", "הזמנה")} ${round}/6`, W - 14, 26, 15, "#495057", "right", undefined, 900); Kit.text(ctx, String(score), W - 14, 48, 16, "#495057", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, 310, 30, 13, "#e63946", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || dance) return; const p = Kit.point(cv, e); if (p.y > 338 && p.y < 378) { const i = Math.floor((p.x - 14) / 116); if (i >= 0 && i < 4) part = i; return; } if (p.y > 398 && p.y < 482) { const k = Math.floor((p.x - 30) / 108); if (k >= 0 && k < 4) { mine[PARTS[part]] = k; beep(500 + k * 60, 0.04, "triangle", 0.03); if (part < 3) setTimeout(() => (part = Math.min(3, part + 1)), 150); } return; } if (p.y > 490) { if (p.x > W - 136) return go(); const i = Math.round((p.x - 60) / 56); if (i >= 0 && i < 5) { mine.col = i; beep(700, 0.04, "triangle", 0.03); } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.rb = { get s() { return { state, round, score }; }, ai() { if (state !== "play" || dance) return; const k = KEYS.find((k) => mine[k] !== order[k]); if (k) mine[k] = order[k]; else go(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על בונים רובוטים</h2><p>העתקת עיצוב חלק אחרי חלק היא הדרך שבה מהנדסים עובדים לפי תוכנית. השוואה בין שתי תמונות פרט אחרי פרט היא גם תרגול מצוין לתשומת לב לפרטים.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על לשונית</td><td>בחירת חלק</td></tr><tr><td>הקשה על אפשרות</td><td>התקנה</td></tr><tr><td>יאללה!</td><td>בדיקת הרובוט</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>רגליים יכולות להיות גלגלים, זחלים או רקטה.</li><li>אל תשכחו את הצבע.</li><li>עיגולים מהבהבים מראים מה שונה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Robot Builder</h3><p>Fewer wrong tries earn more stars.</p><p>After picking a part, the next tab opens.</p><p>Six orders to fill.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/RobotCode/robotcode">רובוט מתכנת</a><a href="/he/RocketBuilder/rocketbuilder">בונים טיל</a><a href="/he/SpotTheDifference/spotdiff">מצאו את ההבדלים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>
