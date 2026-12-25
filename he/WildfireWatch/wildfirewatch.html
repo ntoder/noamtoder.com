@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="פרצה שריפה ביער והרוח דוחפת אותה לעבר הכפר! הטילו מים כדי לכבות את הלהבות וחתכו פסי בידוד כדי לעצור את ההתפשטות. הצילו כמה שיותר יער.">
+    <title>שומרי היער · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/WildfireWatch/wildfirewatch"><link rel="alternate" hreflang="en" href="https://noamtoder.com/WildfireWatch/wildfirewatch"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/WildfireWatch/wildfirewatch"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/WildfireWatch/wildfirewatch">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">שומרי היער</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>שומרי היער</h2>
+                <p id="startText">האש מתפשטת מעץ לעץ, והרבה יותר מהר בכיוון שהרוח נושבת (מוצג למעלה). בחרו כלי למטה. מים (1) מרטיבים שטח של 3×3: הם מכבים להבות וגורמים לעצים להיות קשים לשריפה לזמן מה, אבל המטוס צריך כמה שניות להתמלא. פס בידוד (2) כורת עצים כך שלאש אין מה לשרוף; גררו כדי לכרות קו, אבל יש רק שתים עשרה כריתות בכל אזור. סלעים ונהרות גם עוצרים אש. כשהאש כבויה, מקבלים ניקוד על היער והבתים שניצלו. ארבעה אזורים.</p>
+                <button class="btn" id="startBtn">🚒 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">כרתו את פס הבידוד לפני האש, בכיוון הרוח, לא ממש לידה.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Wildfire Watch: a fire has started in the forest and the wind is pushing it towards the village! Drop water to put out the flames and cut firebreaks to stop it spreading. Save as much forest as you can.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "wildfirewatchBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const C = 20, R = 22, S = 22, OX = (W - C * S) / 2, OY = 66, DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        let state = "ready", t = 0, g = [], tool = 0, wind = [1, 0], level = 0, waterCD = 0, breaks = 0, tick = 0, msg = null, score = 0, drops = [], wait = 0, totalTrees = 0;
+        function gen() { level++; g = Array.from({ length: R }, (_, y) => Array.from({ length: C }, (_, x) => ({ s: Math.random() < 0.08 ? "rock" : "tree", b: 0 }))); for (let k = 0; k < 3; k++) { let x = (Math.random() * C) | 0, y = 0; while (y < R) { if (g[y] && g[y][x]) g[y][x].s = "water"; y++; x += ((Math.random() * 3) | 0) - 1; x = Math.max(0, Math.min(C - 1, x)); if (Math.random() < 0.5) break; } } const wd = DIRS[(Math.random() * 4) | 0]; wind = wd; const vx = wd[0] > 0 ? C - 4 : wd[0] < 0 ? 1 : 8, vy = wd[1] > 0 ? R - 4 : wd[1] < 0 ? 1 : 9; for (let y = vy; y < vy + 3; y++) for (let x = vx; x < vx + 3; x++) if (g[y] && g[y][x]) g[y][x].s = "house"; const fx = wd[0] > 0 ? 2 : wd[0] < 0 ? C - 3 : 10, fy = wd[1] > 0 ? 2 : wd[1] < 0 ? R - 3 : 11; for (let k = 0; k < 2 + level; k++) { const x = Math.max(0, Math.min(C - 1, fx + ((Math.random() * 5) | 0) - 2)), y = Math.max(0, Math.min(R - 1, fy + ((Math.random() * 5) | 0) - 2)); if (g[y][x].s === "tree") { g[y][x].s = "fire"; g[y][x].b = 0; } } breaks = 12; waterCD = 0; totalTrees = g.flat().filter((c) => c.s === "tree" || c.s === "fire").length; msg = { s: TT(`Area ${level}: protect the village!`, `אזור ${level}: הגנו על הכפר!`), a: 2 }; }
+        function start() { level = 0; score = 0; drops = []; gen(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function act(x, y) { if (state !== "play" || wait > 0 || x < 0 || y < 0 || x >= C || y >= R) return; if (tool === 0) { if (waterCD > 0) { msg = { s: TT("The plane is refilling…", "המטוס מתמלא…"), a: 0.8 }; return; } for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = g[y + dy] && g[y + dy][x + dx]; if (c && c.s === "fire") { c.s = "tree"; c.wet = 6; } else if (c && (c.s === "tree" || c.s === "house")) c.wet = 6; } drops.push({ x, y, a: 0.6 }); waterCD = 2.2; beep(300, 0.2, "sine", 0.05); } else { const c = g[y][x]; if (c.s === "tree" && breaks > 0) { c.s = "cut"; breaks--; beep(500, 0.04, "square", 0.03); } } }
+        function step() { const burn = []; for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const c = g[y][x]; if (c.s !== "fire") continue; c.b++; if (c.b > 4) c.s = "ash"; for (const [dx, dy] of DIRS) { const n = g[y + dy] && g[y + dy][x + dx]; if (!n || (n.s !== "tree" && n.s !== "house")) continue; let p = 0.22; if (dx === wind[0] && dy === wind[1]) p = 0.6; else if (dx === -wind[0] && dy === -wind[1]) p = 0.05; if (n.wet > 0) p *= 0.1; if (Math.random() < p) burn.push(n); } } for (const n of burn) { if (n.s === "house") { n.s = "fire"; n.house = true; } else n.s = "fire"; n.b = 0; } for (const row of g) for (const c of row) if (c.wet > 0) c.wet--; }
+        function update(dt) { if (msg) msg.a -= dt; drops.forEach((d) => (d.a -= dt)); drops = drops.filter((d) => d.a > 0); if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0) { if (level >= 4) { state = "over"; over(`${TT("Four areas defended!", "ארבעה אזורים הוגנו!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } gen(); } return; } waterCD = Math.max(0, waterCD - dt); tick += dt; if (tick > 0.45) { tick = 0; step(); } if (botOn) bot(); if (!g.flat().some((c) => c.s === "fire")) { const trees = g.flat().filter((c) => c.s === "tree").length, houses = g.flat().filter((c) => c.s === "house").length, pct = Math.round((trees / totalTrees) * 100); score += pct * 5 + houses * 30; Kit.stat("score", score); msg = { s: TT(`Fire out! ${pct}% of the forest saved, ${houses}/9 houses`, `האש כובתה! ${pct}% מהיער ניצל, ${houses}/9 בתים`), a: 2.5 }; Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); wait = 2.6; } }
+        let botOn = false;
+        function bot() { if (Math.random() < 0.85) return; if (waterCD <= 0) { let best = null, bs = -1; for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { if (g[y][x].s !== "fire") continue; let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = g[y + dy] && g[y + dy][x + dx]; if (c && c.s === "fire") n++; } if (n > bs) { bs = n; best = [x, y]; } } tool = 0; if (best) act(...best); } }
+        function draw() { ctx.fillStyle = "#283618"; ctx.fillRect(0, 0, W, H); for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const c = g[y] && g[y][x]; if (!c) continue; const px = OX + x * S, py = OY + y * S; ctx.fillStyle = { tree: "#40916c", rock: "#6c757d", water: "#48cae4", house: "#e9c46a", fire: "#f77f00", ash: "#3d3d3d", cut: "#a68a64" }[c.s]; ctx.fillRect(px, py, S - 1, S - 1); if (c.s === "tree") { ctx.fillStyle = c.wet > 0 ? "#52b7c4" : "#2d6a4f"; ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, 7, 0, 7); ctx.fill(); } else if (c.s === "house") Kit.text(ctx, "🏠", px + S / 2, py + S / 2, 15); else if (c.s === "fire") { Kit.text(ctx, "🔥", px + S / 2, py + S / 2 - (Math.sin(t * 12 + x + y) + 1) * 1.5, 16); } else if (c.s === "ash" && c.house) Kit.text(ctx, "🏚️", px + S / 2, py + S / 2, 14); } for (const d of drops) { ctx.fillStyle = `rgba(72,202,228,${d.a})`; ctx.beginPath(); ctx.arc(OX + d.x * S + S / 2, OY + d.y * S + S / 2, S * 1.6 * (1.2 - d.a), 0, 7); ctx.fill(); }
+            const ar = { "1,0": "→", "-1,0": "←", "0,1": "↓", "0,-1": "↑" }[wind.join()]; Kit.text(ctx, `💨 ${ar}`, 16, 30, 18, "#fff", "left", undefined, 900); Kit.text(ctx, `${TT("Area", "אזור")} ${level}/4`, W / 2, 30, 15, "#fff", "center", undefined, 900); Kit.text(ctx, String(score), W - 16, 30, 18, "#fff", "right", undefined, 900);
+            const by = OY + R * S + 6; [[0, `💧 ${TT("Water", "מים")}${waterCD > 0 ? " " + waterCD.toFixed(1) : ""}`], [1, `🪓 ${TT("Firebreak", "פס בידוד")} ×${breaks}`]].forEach(([i, l]) => { const x = 20 + i * ((W - 40) / 2); ctx.fillStyle = tool === i ? "#ffd166" : "#dda15e"; Kit.rr(ctx, x, by, (W - 40) / 2 - 8, 34, 10); ctx.fill(); Kit.text(ctx, l, x + ((W - 40) / 2 - 8) / 2, by + 17, 13, "#283618", "center", undefined, 900); }); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 54, 12, "#ffd166", "center", undefined, 900); }
+        let dragCut = false; cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e), by = OY + R * S + 6; if (p.y > by) { tool = p.x < W / 2 ? 0 : 1; return; } dragCut = tool === 1; act(Math.floor((p.x - OX) / S), Math.floor((p.y - OY) / S)); }); cv.addEventListener("pointermove", (e) => { if (!dragCut || !(e.buttons || e.pointerType === "touch")) return; const p = Kit.point(cv, e); act(Math.floor((p.x - OX) / S), Math.floor((p.y - OY) / S)); }); addEventListener("pointerup", () => (dragCut = false)); Kit.onKeys({ Digit1: "0", Digit2: "1" }, (k) => (tool = +k));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.wf = { get s() { return { state, level, score }; }, ai() { botOn = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על שומרי היער</h2><p>גם כבאים אמיתיים משתמשים בפסי בידוד: רצועות אדמה שנוקו מכל מה שיכול לבעור. רוח היא אחת הסכנות הגדולות, כי היא דוחפת את הלהבות קדימה ונושאת גחלים בוערות לפני האש.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / 1</td><td>הטלת מים</td></tr><tr><td>גרירה / 2</td><td>כריתת פס בידוד</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>עצים רטובים זוהרים בכחול ועמידים לאש.</li><li>הגנו על הבתים: הם שווים הכי הרבה.</li><li>אש בוערת לאט נגד הרוח.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Wildfire Watch</h3><p>Each area has a new wind direction.</p><p>Later areas start with more fires.</p><p>Rivers and rocks are natural firebreaks.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/FireRescue/firerescue">חילוץ מהשריפה</a><a href="/he/Ecosystem/ecosystem">מערכת אקולוגית</a><a href="/he/Dispatcher/dispatcher">מוקד החירום</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Lighthouse: a free night-time ship-guiding game. Aim the lighthouse beam so ships can see the rocks and reach the harbour.">
+    <title>Lighthouse · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Lighthouse/lighthouse"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Lighthouse/lighthouse"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Lighthouse/lighthouse"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Lighthouse/lighthouse"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Light<span>house</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Lighthouse</h2>
+                <p id="startText">Ships sail in from the edges towards the harbour (⚓) in the top corner. Hidden rocks lie in the dark sea. Drag anywhere (or use ← →) to swing the lighthouse beam. A ship caught in the light can see the rocks and steers safely around them, and it keeps that view for a moment after the light moves on. Ships left in the dark drift towards the harbour and may hit a rock. Every ship that reaches the harbour scores points. Three wrecks and the night is over.</p>
+                <button class="btn" id="startBtn">🗼 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Sweep the beam between ships rather than following just one.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Lighthouse: it's a stormy night and ships are heading for the harbour. Swing the lighthouse beam onto each ship so its captain can see the rocks and steer around them. Don't let any ship crash!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "lighthouseBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LX = 60, LY = H - 70, HX = W - 70, HY = 110, ARC = 0.42; let state = "ready", t = 0, beam = -0.8, tgt = -0.8, ships = [], rocks = [], spawn = 0, safe = 0, wrecks = 0, msg = null, waves = [], score = 0, botOn = false;
+        function start() { rocks = []; for (let k = 0; k < 9; k++) { for (let tr = 0; tr < 50; tr++) { const x = 100 + Math.random() * (W - 180), y = 160 + Math.random() * (H - 300); if (Math.hypot(x - HX, y - HY) < 90 || rocks.some((r) => Math.hypot(r.x - x, r.y - y) < 60)) continue; rocks.push({ x, y, r: 14 + Math.random() * 10 }); break; } } ships = []; spawn = 1; safe = 0; wrecks = 0; score = 0; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Drag to aim the light at the ships", "גררו כדי לכוון את האור לספינות"), a: 2.5 }; }
+        const lit = (x, y) => { const a = Math.atan2(y - LY, x - LX); let d = a - beam; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return Math.abs(d) < ARC / 2 && Math.hypot(x - LX, y - LY) < 520; };
+        function update(dt) { if (msg) msg.a -= dt; let d = tgt - beam; beam += Math.max(-dt * 2.2, Math.min(dt * 2.2, d)); if (state !== "play") return; spawn -= dt; if (spawn <= 0) { const side = Math.random(); ships.push(side < 0.5 ? { x: -20, y: 160 + Math.random() * 280 } : { x: 120 + Math.random() * 200, y: H + 20 }); const s = ships[ships.length - 1]; s.sp = 34 + Math.random() * 14 + safe * 0.8; s.seen = 0; s.ang = Math.atan2(HY - s.y, HX - s.x); spawn = Math.max(2.2, 5.5 - safe * 0.12); } if (botOn && ships.length) { const s = ships.reduce((a, b) => (b.seen < a.seen ? b : a)); tgt = Math.atan2(s.y - LY, s.x - LX); }
+            for (const s of ships) { if (s.dead) continue; const L = lit(s.x, s.y); s.seen = L ? 3 : Math.max(0, s.seen - dt); let want = Math.atan2(HY - s.y, HX - s.x); if (s.seen > 0) { for (const r of rocks) { const dx = r.x - s.x, dy = r.y - s.y, dd = Math.hypot(dx, dy); if (dd < r.r + 95) { const ra = Math.atan2(dy, dx); let rel = ra - want; while (rel > Math.PI) rel -= Math.PI * 2; while (rel < -Math.PI) rel += Math.PI * 2; if (Math.abs(rel) < 1.2) want += (rel > 0 ? -1 : 1) * (1.4 - Math.abs(rel)) * 1.6; } } } else want += Math.sin(t * 0.7 + s.sp) * 0.2; let da = want - s.ang; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; s.ang += Math.max(-dt * 2.2, Math.min(dt * 2.2, da)); const sp2 = s.sp * (s.seen > 0 ? 1 : 0.6); s.x += Math.cos(s.ang) * sp2 * dt; s.y += Math.sin(s.ang) * sp2 * dt; for (const r of rocks) if (Math.hypot(r.x - s.x, r.y - s.y) < r.r + 8) { s.dead = 1; wrecks++; waves.push({ x: s.x, y: s.y, a: 1 }); beep(120, 0.5, "sawtooth", 0.05); msg = { s: TT("A ship hit the rocks!", "ספינה התנגשה בסלעים!"), a: 1.5 }; if (wrecks >= 3) { state = "over"; over(`${TT("Ships guided home", "ספינות שהגיעו הביתה")}: ${safe}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } break; } if (Math.hypot(HX - s.x, HY - s.y) < 26) { s.dead = 2; safe++; score += 25; Kit.stat("score", score); Kit.tune([523, 784], 0.08, "triangle", 0.04); } if (s.x < -60 || s.x > W + 60 || s.y < -60 || s.y > H + 60) s.dead = 3; } ships = ships.filter((s) => !s.dead); waves.forEach((w) => (w.a -= dt)); waves = waves.filter((w) => w.a > 0); }
+        function draw() { ctx.fillStyle = "#03045e"; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 30; k++) { ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.beginPath(); const y = (k * 37 + t * 10) % H; ctx.moveTo(((k * 71) % W) - 20, y); ctx.quadraticCurveTo(((k * 71) % W), y - 4, ((k * 71) % W) + 20, y); ctx.stroke(); }
+            ctx.save(); ctx.beginPath(); ctx.moveTo(LX, LY); ctx.arc(LX, LY, 520, beam - ARC / 2, beam + ARC / 2); ctx.closePath(); const g = ctx.createRadialGradient(LX, LY, 10, LX, LY, 520); g.addColorStop(0, "rgba(255,240,180,.55)"); g.addColorStop(1, "rgba(255,240,180,0)"); ctx.fillStyle = g; ctx.fill(); ctx.clip(); for (const r of rocks) { ctx.fillStyle = "#6c757d"; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(r.x, r.y, r.r + 4, 0, 7); ctx.stroke(); } ctx.restore(); for (const r of rocks) { ctx.fillStyle = "rgba(108,117,125,.18)"; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.fill(); }
+            ctx.fillStyle = "#6c584c"; ctx.fillRect(HX - 40, HY - 30, 80, 14); Kit.text(ctx, "⚓", HX, HY, 26); for (const s of ships) { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.ang); ctx.fillStyle = s.seen > 0 ? "#f8f9fa" : "#adb5bd"; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-10, -7); ctx.lineTo(-10, 7); ctx.closePath(); ctx.fill(); ctx.fillStyle = "#ffd166"; ctx.fillRect(-4, -2, 4, 4); ctx.restore(); } for (const w of waves) { ctx.strokeStyle = `rgba(255,255,255,${w.a})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, 30 * (1.2 - w.a), 0, 7); ctx.stroke(); }
+            ctx.fillStyle = "#f8f9fa"; ctx.beginPath(); ctx.moveTo(LX - 16, LY + 40); ctx.lineTo(LX - 8, LY - 30); ctx.lineTo(LX + 8, LY - 30); ctx.lineTo(LX + 16, LY + 40); ctx.fill(); ctx.fillStyle = "#e63946"; ctx.fillRect(LX - 12, LY - 4, 24, 10); ctx.fillRect(LX - 14, LY + 20, 28, 10); ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(LX, LY - 36, 9, 0, 7); ctx.fill();
+            Kit.text(ctx, `⚓ ${safe}`, 16, 28, 18, "#fff", "left", undefined, 900); Kit.text(ctx, "💥".repeat(wrecks) + "⚪".repeat(Math.max(0, 3 - wrecks)), W - 16, 28, 14, "#fff", "right"); Kit.text(ctx, String(score), W / 2, 28, 18, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 60, 14, "#ffd166", "center", undefined, 900); }
+        const aim = (e) => { const p = Kit.point(cv, e); tgt = Math.atan2(p.y - LY, p.x - LX); }; cv.addEventListener("pointerdown", aim); cv.addEventListener("pointermove", (e) => (e.buttons || e.pointerType === "touch") && aim(e)); Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r" }, () => {}); addEventListener("keydown", (e) => { if (e.code === "ArrowLeft") tgt -= 0.15; if (e.code === "ArrowRight") tgt += 0.15; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.lh = { get s() { return { state, safe, wrecks }; }, ai() { botOn = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Lighthouse</h2><p>Lighthouses have warned ships about dangerous coasts for over 2,000 years. Each one flashes in its own pattern, so sailors can tell which lighthouse they're looking at.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag / ← →</td><td>Aim the beam</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Lit ships are drawn bright white.</li><li>Rocks only show up inside the beam.</li><li>More ships come as the night goes on.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Lighthouse</h3><p>The beam turns at a fixed speed.</p><p>Three wrecks end the night.</p><p>Each safe ship is worth 25.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HarbourPilot/harbourpilot">Harbour Pilot</a><a href="/SkyTraffic/skytraffic">Sky Traffic</a><a href="/GhostLight/ghostlight">Ghost Light</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

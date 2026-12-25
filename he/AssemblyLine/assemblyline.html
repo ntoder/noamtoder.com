@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="גופי מכוניות נעים על המסוע במפעל. קראו את כרטיס ההזמנה של כל אחת, ואז התקינו את הגלגלים הנכונים, צבעו בצבע הנכון והוסיפו את הגג הנכון כשהמכונית עוברת בכל תחנה!">
+    <title>פס הייצור · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/AssemblyLine/assemblyline"><link rel="alternate" hreflang="en" href="https://noamtoder.com/AssemblyLine/assemblyline"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/AssemblyLine/assemblyline"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/AssemblyLine/assemblyline">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">פס הייצור</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>פס הייצור</h2>
+                <p id="startText">לכל מכונית יש כרטיס הזמנה מתחת שמראה את הגלגלים, הצבע והגג שהיא צריכה. כשהמכונית בתוך אזור תחנה צהוב, הקישו על אחד הכפתורים של התחנה למטה כדי להתקין את החלק: גלגלים, אחר כך צבע, ואז גג. וי בכרטיס פירושו שהחלק נכון; איקס פירושו שהוא שגוי, אז הקישו על הנכון כל עוד המכונית בתחנה. מכוניות שכל שלושת החלקים בהן נכונים הן מושלמות ושוות הכי הרבה. המסוע מאיץ במהלך המשמרת.</p>
+                <button class="btn" id="startBtn">🏭 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">קראו את הכרטיס של המכונית הבאה כשהיא עוד בדרך.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Assembly Line: car bodies roll along the factory belt. Read each order ticket, then fit the right wheels, paint the right colour and add the extras as the car passes each station!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "assemblylineBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const ST = [{ n: TT("Wheels", "גלגלים"), o: ["⚫", "🔴", "⚪"] }, { n: TT("Paint", "צבע"), o: ["#e63946", "#3a86ff", "#ffbe0b"] }, { n: TT("Roof", "גג"), o: ["▬", "◠", "✕"] }], SX = [130, 250, 370], BELT = 300;
+        let state = "ready", t = 0, cars = [], spawn = 0, speed = 55, done = 0, perfect = 0, score = 0, msg = null, shift = 120, pops = [], botOn = false;
+        function mk() { return { x: -60, want: [(Math.random() * 3) | 0, (Math.random() * 3) | 0, (Math.random() * 3) | 0], got: [-1, -1, -1] }; }
+        function start() { cars = []; spawn = 0; speed = 55; done = 0; perfect = 0; score = 0; shift = 120; pops = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Fit parts when a car is under the station", "התקינו חלקים כשמכונית מתחת לתחנה"), a: 2.5 }; }
+        function fit(s, o) { if (state !== "play") return; const c = cars.find((c) => Math.abs(c.x - SX[s]) < 46); if (!c) { msg = { s: TT("No car under that station", "אין מכונית מתחת לתחנה הזו"), a: 0.8 }; beep(160, 0.06, "square", 0.02); return; } c.got[s] = o; beep(o === c.want[s] ? 700 : 250, 0.05, "square", 0.03); }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (state !== "play") return; shift -= dt; spawn -= dt; if (spawn <= 0) { cars.push(mk()); spawn = Math.max(1.6, 3.2 - (120 - shift) / 50) * (130 / speed) * 0.9; } speed = 55 + (120 - shift) * 0.35; for (const c of cars) { c.x += speed * dt; if (botOn) for (let s = 0; s < 3; s++) if (Math.abs(c.x - SX[s]) < 20 && c.got[s] !== c.want[s] && Math.random() < 0.3) c.got[s] = Math.random() < 0.92 ? c.want[s] : (c.want[s] + 1) % 3; if (c.x > W + 40 && !c.out) { c.out = true; const ok = c.got.filter((g, i) => g === c.want[i]).length; done++; if (ok === 3) { perfect++; score += 30; pops.push({ s: TT("Perfect car! +30", "מכונית מושלמת! ‎+30"), a: 1, c: "#2a9d8f" }); Kit.tune([660, 880], 0.05, "triangle", 0.04); } else { score += ok * 5; pops.push({ s: TT(`${3 - ok} part${ok === 2 ? "" : "s"} wrong`, `${3 - ok} חלקים שגויים`), a: 1, c: "#e63946" }); beep(160, 0.15, "sawtooth", 0.03); } Kit.stat("score", score); } } cars = cars.filter((c) => !c.out); if (shift <= 0) { state = "over"; over(`${TT("Cars built", "מכוניות שנבנו")}: ${done} · ${TT("perfect", "מושלמות")}: ${perfect}<br>${TT("Score", "ניקוד")}: ${score}`, score); } }
+        function car(c, x, y, s = 1) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const paint = c.got[1] >= 0 ? ST[1].o[c.got[1]] : "#adb5bd"; ctx.fillStyle = paint; Kit.rr(ctx, -40, -14, 80, 26, 8); ctx.fill(); if (c.got[2] === 0) { ctx.fillRect(-22, -30, 44, 16); } else if (c.got[2] === 1) { ctx.beginPath(); ctx.ellipse(0, -14, 24, 16, 0, Math.PI, 0); ctx.fill(); } else if (c.got[2] === 2) { ctx.strokeStyle = paint; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-22, -14); ctx.lineTo(-10, -28); ctx.lineTo(10, -28); ctx.lineTo(22, -14); ctx.stroke(); } for (const wx of [-24, 24]) { ctx.fillStyle = c.got[0] >= 0 ? ["#212529", "#d62828", "#dee2e6"][c.got[0]] : "rgba(0,0,0,.15)"; ctx.beginPath(); ctx.arc(wx, 14, 10, 0, 7); ctx.fill(); } ctx.restore(); }
+        function ticket(c, x, y) { ctx.fillStyle = "#fff"; Kit.rr(ctx, x - 30, y, 60, 56, 6); ctx.fill(); c.want.forEach((w, i) => { const ok = c.got[i] === w, bad = c.got[i] >= 0 && !ok; if (i === 1) { ctx.fillStyle = ST[1].o[w]; ctx.fillRect(x - 10, y + 22, 20, 12); } else Kit.text(ctx, ST[i].o[w], x, y + 10 + i * 18, 14, i === 0 ? ["#212529", "#d62828", "#adb5bd"][w] : "#212529", "center", undefined, 900); if (ok) Kit.text(ctx, "✓", x + 22, y + 10 + i * 18, 10, "#2a9d8f", "center", undefined, 900); if (bad) Kit.text(ctx, "✗", x + 22, y + 10 + i * 18, 10, "#e63946", "center", undefined, 900); }); }
+        function draw() { ctx.fillStyle = "#adb5bd"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#6c757d"; ctx.fillRect(0, 0, W, 60); ctx.fillStyle = "#343a40"; ctx.fillRect(0, BELT + 26, W, 22); ctx.fillStyle = "#495057"; for (let x = -((t * speed) % 30); x < W; x += 30) ctx.fillRect(x, BELT + 30, 14, 14); SX.forEach((x, s) => { ctx.fillStyle = "#ffd166"; ctx.fillRect(x - 46, BELT - 70, 92, 8); ctx.fillStyle = "rgba(255,209,102,.18)"; ctx.fillRect(x - 46, BELT - 62, 92, 112); Kit.text(ctx, ST[s].n, x, BELT - 84, 13, "#212529", "center", undefined, 900); });
+            for (const c of cars) { car(c, c.x, BELT); ticket(c, c.x, BELT + 60); }
+            SX.forEach((x, s) => ST[s].o.forEach((o, k) => { const bx = x - 52 + k * 36, by = 430; ctx.fillStyle = "#fff"; Kit.rr(ctx, bx, by, 32, 96, 8); ctx.fill(); if (s === 1) { ctx.fillStyle = o; Kit.rr(ctx, bx + 4, by + 30, 24, 36, 6); ctx.fill(); } else Kit.text(ctx, o, bx + 16, by + 48, 20, s === 0 ? ["#212529", "#d62828", "#adb5bd"][k] : "#212529", "center", undefined, 900); }));
+            Kit.text(ctx, `🚗 ${done}`, 16, 30, 18, "#fff", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 20, "#fff", "center", undefined, 900); Kit.text(ctx, `⏱ ${Math.max(0, Math.ceil(shift))}`, W - 16, 30, 18, "#fff", "right", undefined, 900); for (const p of pops) Kit.text(ctx, p.s, W / 2, 100 - (1 - p.a) * 20, 15, p.c, "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 130, 13, "#212529", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y < 426) return; for (let s = 0; s < 3; s++) for (let k = 0; k < 3; k++) { const bx = SX[s] - 52 + k * 36; if (p.x > bx && p.x < bx + 32) return fit(s, k); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.al = { get s() { return { state, done, score }; }, ai() { botOn = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על פס הייצור</h2><p>ב-1913 המפעל של הנרי פורד התחיל להעביר מכוניות על מסוע ליד העובדים במקום שהעובדים יסתובבו סביב המכונית. בניית מכונית ירדה מכ-12 שעות לכ-90 דקות.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על חלק</td><td>התקנה למכונית שבתחנה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>חלקים מתאימים רק כשמכונית בתחנה.</li><li>אפשר לתקן חלק שגוי כל עוד היא שם.</li><li>מכוניות מושלמות שוות 30.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Assembly Line</h3><p>The belt speeds up over time.</p><p>The shift lasts two minutes.</p><p>Each station has three choices.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PitStop/pitstop">עצירת פיט</a><a href="/he/BurgerChef/burgerchef">שף המבורגרים</a><a href="/he/RobotBuilder/robotbuilder">בונים רובוטים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

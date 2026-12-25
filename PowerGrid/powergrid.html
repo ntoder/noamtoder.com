@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Power Grid: a free electricity management game. Balance coal, gas, hydro, solar and wind against the city&#x27;s changing demand.">
+    <title>Power Grid · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/PowerGrid/powergrid"><link rel="alternate" hreflang="en" href="https://noamtoder.com/PowerGrid/powergrid"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/PowerGrid/powergrid"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/PowerGrid/powergrid"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Power <span>Grid</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Power Grid</h2>
+                <p id="startText">The graph shows the city's demand (white) and your supply (green). The dial underneath shows whether you're making too little power (left, red), just right (middle, green) or too much (right, wasted). Use − and + to set coal, gas and hydro. Coal changes slowly and makes the most CO₂; gas changes quickly; hydro is instant and clean but its water runs low. Solar and wind can't be controlled: solar follows the sun and wind changes by itself. Too little power for a few seconds causes a blackout; three blackouts and you're fired. Keep the city powered for three days.</p>
+                <button class="btn" id="startBtn">⚡ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Turn coal up before the evening peak: it takes a while to get going.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Power Grid: you run the city's power station. Demand rises in the morning and peaks in the evening, the sun sets and the wind comes and goes. Turn your power plants up and down to keep the lights on without wasting energy!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "powergridBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const PL = [{ e: "🏭", n: TT("Coal", "פחם"), max: 40, ramp: 3, cost: 2, co2: 3 }, { e: "🔥", n: TT("Gas", "גז"), max: 30, ramp: 15, cost: 4, co2: 1.5 }, { e: "💧", n: TT("Hydro", "מים"), max: 25, ramp: 30, cost: 1, co2: 0, water: true }, { e: "☀️", n: TT("Solar", "שמש"), max: 25, auto: "sun" }, { e: "🌬️", n: TT("Wind", "רוח"), max: 20, auto: "wind" }];
+        let state = "ready", t = 0, day = 1, hour = 6, set = [], out = [], water = 1, wind = 0.5, windT = 0, ok = 0, total = 0, black = 0, cost = 0, co2 = 0, msg = null, hist = [], blackouts = 0, warn = 0;
+        function demand(h) { const base = 40 + day * 6; return base + 18 * Math.exp(-((h - 8.5) ** 2) / 3) + 30 * Math.exp(-((h - 19) ** 2) / 5) - 14 * Math.exp(-((h - 3) ** 2) / 6); }
+        function sun(h) { return h > 6 && h < 19 ? Math.sin(((h - 6) / 13) * Math.PI) : 0; }
+        function start() { day = 1; hour = 6; set = [30, 5, 0, 0, 0]; out = [30, 5, 0, 0, 0]; water = 1; wind = 0.5; ok = 0; total = 0; black = 0; cost = 0; co2 = 0; hist = []; blackouts = 0; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Match supply to demand!", "התאימו את הייצור לביקוש!"), a: 2 }; }
+        function adj(i, d) { if (state !== "play" || PL[i].auto) return; set[i] = Math.max(0, Math.min(PL[i].max, set[i] + d)); beep(400 + set[i] * 10, 0.03, "triangle", 0.02); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; const hrs = dt * 0.4; hour += hrs; if (hour >= 24) { hour -= 24; day++; water = Math.min(1, water + 0.5); if (day > 3) return end(); msg = { s: TT(`Day ${day}: the city is growing`, `יום ${day}: העיר גדלה`), a: 2 }; } windT -= dt; if (windT <= 0) { wind = Math.max(0, Math.min(1, wind + (Math.random() - 0.5) * 0.8)); windT = 3 + Math.random() * 4; } if (botOn) bot();
+            PL.forEach((p, i) => { if (p.auto === "sun") out[i] = p.max * sun(hour); else if (p.auto === "wind") out[i] += (p.max * wind - out[i]) * dt; else { const d = set[i] - out[i]; out[i] += Math.sign(d) * Math.min(Math.abs(d), p.ramp * dt); if (p.water) { water -= (out[i] / p.max) * dt / 60; if (water <= 0) { water = 0; set[i] = 0; out[i] = 0; } } cost += out[i] * p.cost * dt / 60; co2 += out[i] * p.co2 * dt / 60; } });
+            const sup = out.reduce((a, b) => a + b, 0), dem = demand(hour), r = sup / dem; total += dt; if (r >= 0.95 && r <= 1.1) ok += dt; if (r < 0.92) { black += dt; warn = 1; if (black > 2.5) { blackouts++; black = 0; msg = { s: TT("Blackout! Part of the city went dark", "הפסקת חשמל! חלק מהעיר חשוך"), a: 2 }; beep(120, 0.4, "sawtooth", 0.05); if (blackouts >= 3) return end(); } } else { black = Math.max(0, black - dt); warn = 0; } hist.push([sup, dem]); if (hist.length > 220) hist.shift(); Kit.stat("score", Math.round((ok / Math.max(1, total)) * 1000)); }
+        let botOn = false;
+        function bot() { const sup = out.reduce((a, b) => a + b, 0), dem = demand(hour + 0.6), gap = dem * 1.02 - (sup - out[0] - out[1] - out[2] + set[0] + set[1] + set[2]); if (Math.random() < 0.3) { if (gap > 1) { if (set[0] < PL[0].max) adj(0, 1); else if (set[1] < PL[1].max) adj(1, 1); else adj(2, 1); } else if (gap < -1) { if (set[2] > 0) adj(2, -1); else if (set[1] > 0) adj(1, -1); else adj(0, -1); } } }
+        function end() { state = "over"; const pct = Math.round((ok / Math.max(1, total)) * 100), sc = Math.max(0, pct * 10 - blackouts * 150 - Math.round(co2 / 4)); Kit.stat("score", sc); over(`${blackouts >= 3 ? TT("Too many blackouts!", "יותר מדי הפסקות חשמל!") : TT("Three days powered!", "שלושה ימים עם חשמל!")}<br>${TT("Balanced", "מאוזן")}: ${pct}% · ${TT("Blackouts", "הפסקות חשמל")}: ${blackouts}<br>CO₂: ${Math.round(co2)} · ${TT("Score", "ניקוד")}: ${sc}`, sc); }
+        function draw() { const sk = sun(hour); const g = ctx.createLinearGradient(0, 0, 0, 200); g.addColorStop(0, `rgb(${20 + sk * 90},${30 + sk * 150},${70 + sk * 170})`); g.addColorStop(1, `rgb(${40 + sk * 150},${50 + sk * 160},${90 + sk * 140})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 200); const sx = 40 + ((hour - 6) / 13) * (W - 80); if (sk > 0) Kit.text(ctx, "☀️", sx, 150 - sk * 100, 30); else Kit.text(ctx, "🌙", W - 60, 50, 24); const sup = out.reduce((a, b) => a + b, 0), dem = demand(hour), r = sup / dem; for (let k = 0; k < 14; k++) { const bx = 20 + k * 32, bh = 40 + ((k * 37) % 60); ctx.fillStyle = "#1b263b"; ctx.fillRect(bx, 200 - bh, 26, bh); ctx.fillStyle = r < 0.92 && k % 3 === Math.floor(t * 3) % 3 ? "#222" : sk > 0.3 ? "#415a77" : "#ffd166"; for (let wy = 200 - bh + 6; wy < 194; wy += 12) { ctx.fillRect(bx + 4, wy, 6, 6); ctx.fillRect(bx + 15, wy, 6, 6); } }
+            ctx.fillStyle = "#0d1b2a"; ctx.fillRect(0, 200, W, H - 200); const gx = 20, gy = 212, gw = W - 40, gh = 80; ctx.fillStyle = "#1b263b"; ctx.fillRect(gx, gy, gw, gh); ctx.strokeStyle = "#e0e1dd"; ctx.lineWidth = 2; ctx.beginPath(); hist.forEach(([s, d], i) => { const x = gx + (i / 220) * gw, y = gy + gh - (d / 120) * gh; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.strokeStyle = "#06d6a0"; ctx.beginPath(); hist.forEach(([s], i) => { const x = gx + (i / 220) * gw, y = gy + gh - (s / 120) * gh; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); Kit.text(ctx, TT("white = demand · green = supply", "לבן = ביקוש · ירוק = ייצור"), gx + 6, gy + 12, 10, "#adb5bd", "left", undefined, 800);
+            const mx = W / 2, my = 320; ctx.fillStyle = "#1b263b"; Kit.rr(ctx, 20, my - 16, W - 40, 32, 16); ctx.fill(); const pos = Math.max(-1, Math.min(1, (r - 1) / 0.25)); ctx.fillStyle = "rgba(6,214,160,.35)"; ctx.fillRect(mx - 0.2 * (W / 2 - 20), my - 16, 0.6 * (W / 2 - 20), 32); ctx.fillStyle = r < 0.92 ? "#ef476f" : r > 1.1 ? "#ffd166" : "#06d6a0"; ctx.beginPath(); ctx.arc(mx + pos * (W / 2 - 40), my, 12, 0, 7); ctx.fill(); Kit.text(ctx, `${Math.round(sup)} / ${Math.round(dem)} MW`, mx, my + 30, 14, "#e0e1dd", "center", undefined, 900); Kit.text(ctx, TT("too little", "מעט מדי"), 30, my + 30, 10, "#ef476f", "left", undefined, 800); Kit.text(ctx, TT("wasted", "בזבוז"), W - 30, my + 30, 10, "#ffd166", "right", undefined, 800);
+            PL.forEach((p, i) => { const y = 370 + i * 36; Kit.text(ctx, `${p.e} ${p.n}`, 24, y + 14, 14, "#fff", "left", undefined, 900); ctx.fillStyle = "#1b263b"; Kit.rr(ctx, 120, y + 4, 200, 20, 8); ctx.fill(); ctx.fillStyle = p.auto ? "#4cc9f0" : "#f77f00"; Kit.rr(ctx, 120, y + 4, 200 * out[i] / p.max, 20, 8); ctx.fill(); if (!p.auto) { ctx.fillStyle = "#fff"; ctx.fillRect(120 + 200 * set[i] / p.max - 1, y + 1, 3, 26); for (const [bx, l] of [[332, "−"], [388, "+"]]) { ctx.fillStyle = "#415a77"; Kit.rr(ctx, bx, y, 48, 30, 8); ctx.fill(); Kit.text(ctx, l, bx + 24, y + 15, 20, "#fff", "center", undefined, 900); } } else Kit.text(ctx, p.auto === "sun" ? TT("depends on the sun", "תלוי בשמש") : TT("depends on the wind", "תלוי ברוח"), 350, y + 14, 11, "#adb5bd", "left", undefined, 800); if (p.water) { ctx.fillStyle = "#48cae4"; ctx.fillRect(120, y + 26, 200 * water, 3); } });
+            Kit.text(ctx, `${TT("Day", "יום")} ${day}/3 · ${String(Math.floor(hour)).padStart(2, "0")}:00`, 14, 22, 14, "#fff", "left", undefined, 900); Kit.text(ctx, `⚡ ${Math.round((ok / Math.max(1, total)) * 100)}%`, W - 14, 22, 15, "#fff", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 46, 14, "#ffd166", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); for (let i = 0; i < 5; i++) { const y = 370 + i * 36; if (p.y > y && p.y < y + 30) { if (p.x > 332 && p.x < 380) adj(i, -5); else if (p.x > 388 && p.x < 436) adj(i, 5); } } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.05)); draw(); }).start();
+        if (window.__test) window.__test.pg = { get s() { return { state, day, blackouts }; }, ai() { botOn = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Power Grid</h2><p>Real power grids must match supply and demand every second, because electricity can't easily be stored. Operators plan ahead for the evening peak, when people come home and switch everything on.</p></section>
+        <section><h3>How to play</h3><table><tr><td>− / +</td><td>Change a plant's output</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The white mark shows where a plant is heading.</li><li>Use gas or hydro for quick changes.</li><li>Solar drops to zero at night.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Power Grid</h3><p>The hydro water bar refills each morning.</p><p>Less CO₂ means a better score.</p><p>The city grows each day.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/LiftOperator/liftoperator">Lift Operator</a><a href="/TinyTown/tinytown">Tiny Town</a><a href="/MoonBase/moonbase">Moon Base</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
