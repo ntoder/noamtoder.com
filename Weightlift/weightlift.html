@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Weightlift: a free three-step weightlifting game. Pull, catch and hold the bar steady to lift heavier and heavier weights.">
+    <title>Weightlift · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/Weightlift/weightlift"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Weightlift/weightlift"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Weightlift/weightlift"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Weightlift/weightlift"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Weight<span>lift</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Weightlift</h2>
+                <p id="startText">Each lift has three steps. Pull: tap as fast as you can to fill the green bar before the timer runs out. Catch: a marker slides along the bar; tap when it's inside the yellow zone. Hold: the bar starts to tip; hold the left or right side of the screen (or ← →) on the side it's falling towards to push it back, and keep it steady for 3 seconds. Every good lift adds 10 kg and makes each step harder. Three failed lifts and you're out.</p>
+                <button class="btn" id="startBtn">🏋️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">In the hold, small presses work better than long ones.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Weightlift: pull the bar off the floor, catch it at just the right moment, then hold it steady over your head! Each good lift adds more weight. How heavy can you go?
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "weightliftBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let grace = 0, state = "ready", t = 0, kg = 40, best = 0, fails = 0, phase = "pull", pull = 0, ptime = 0, mark = 0, mdir = 1, tilt = 0, tv = 0, hold = 0, msg = null, wait = 0, bot = null, zone = [0.4, 0.6], lift = 0, tapN = 0;
+        function start() { kg = 40; best = 0; fails = 0; newLift(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function newLift() { phase = "pull"; pull = 0; ptime = 4; mark = 0; mdir = 1; tilt = 0; tv = 0; hold = 0; lift = 0; const w = Math.max(0.08, 0.24 - (kg - 40) * 0.004); const c = 0.3 + Math.random() * 0.4; zone = [c - w / 2, c + w / 2]; msg = { s: TT(`${kg} kg: tap fast to pull!`, `${kg} ק״ג: הקישו מהר כדי למשוך!`), a: 1.6 }; }
+        function fail(s) { fails++; msg = { s, a: 1.3 }; beep(140, 0.35, "sawtooth", 0.05); phase = "drop"; wait = 1.4; }
+        function tap() { if (state !== "play") return; if (phase === "pull") { pull += Math.max(0.035, 0.08 - (kg - 40) * 0.0006); tapN++; beep(220 + pull * 300, 0.02, "square", 0.015); if (pull >= 1) { phase = "catch"; mark = 0; grace = 0.45; } } else if (phase === "catch") { if (grace > 0) return; if (mark >= zone[0] && mark <= zone[1]) { phase = "hold"; hold = 0; tv = (Math.random() - 0.5) * 0.4; beep(700, 0.08, "triangle", 0.04); } else fail(TT("Missed the catch!", "פספסתם את התפיסה!")); } }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (phase === "drop" || phase === "good") { wait -= dt; lift = phase === "good" ? 1 : Math.max(0, lift - dt * 2); if (wait <= 0) { if (fails >= 3) { state = "over"; over(`${TT("Best lift", "ההרמה הטובה ביותר")}: ${best} kg<br>${TT("Score", "ניקוד")}: ${best * 10}`, best * 10); return; } newLift(); } return; }
+            if (phase === "pull") { ptime -= dt; pull = Math.max(0, pull - dt * (0.12 + kg * 0.002)); lift = pull * 0.45; if (ptime <= 0) fail(TT("Too slow off the floor!", "איטי מדי מהרצפה!")); } else if (phase === "catch") { if (grace > 0) { grace -= dt; return; } mark += mdir * dt * (0.9 + kg * 0.006); if (mark >= 1) { mark = 1; mdir = -1; } if (mark <= 0 && mdir < 0) fail(TT("Too late!", "מאוחר מדי!")); lift = 0.45 + mark * 0.3; } else if (phase === "hold") { lift = 1; let st = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); const ps = [...ptrs.values()]; if (ps.length) st = ps.some((p) => p.x > W / 2) ? 1 : -1; if (bot !== null) st = bot; tv += (tilt * (1.6 + kg * 0.03) + (Math.random() - 0.5) * (1 + kg * 0.02) - st * 3.2) * dt; tv *= 1 - 0.6 * dt; tilt += tv * dt; hold += dt; if (Math.abs(tilt) > 1) fail(TT("Dropped it!", "הפלתם!")); else if (hold >= 3) { best = Math.max(best, kg); Kit.stat("score", best * 10); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT(`Good lift! ${kg} kg`, `הרמה טובה! ${kg} ק״ג`), a: 1.4 }; kg += 10; phase = "good"; wait = 1.4; } } }
+        function draw() { ctx.fillStyle = "#2b2d42"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#8d99ae"; ctx.fillRect(0, 430, W, H - 430); ctx.fillStyle = "#6d597a"; ctx.fillRect(60, 420, W - 120, 14); const cx = W / 2, by = 410 - lift * 250, tl = phase === "hold" || phase === "good" ? tilt : 0; ctx.strokeStyle = "#ffd6a5"; ctx.lineWidth = 12; ctx.lineCap = "round"; const hipY = 330 + (1 - lift) * 40 - (lift > 0.8 ? 0 : 0), shY = hipY - 80; ctx.beginPath(); ctx.moveTo(cx - 20, 420); ctx.lineTo(cx - 24 - (1 - lift) * 16, hipY + 50); ctx.lineTo(cx - 16, hipY); ctx.moveTo(cx + 20, 420); ctx.lineTo(cx + 24 + (1 - lift) * 16, hipY + 50); ctx.lineTo(cx + 16, hipY); ctx.stroke(); ctx.strokeStyle = "#e63946"; ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(cx, hipY); ctx.lineTo(cx, shY); ctx.stroke(); ctx.fillStyle = "#ffd6a5"; ctx.beginPath(); ctx.arc(cx, shY - 26, 16, 0, 7); ctx.fill(); ctx.strokeStyle = "#ffd6a5"; ctx.lineWidth = 10; const lh = by + tl * 20, rh = by - tl * 20; ctx.beginPath(); ctx.moveTo(cx - 14, shY); ctx.lineTo(cx - 56, lh); ctx.moveTo(cx + 14, shY); ctx.lineTo(cx + 56, rh); ctx.stroke();
+            ctx.save(); ctx.translate(cx, by); ctx.rotate(-tl * 0.35); ctx.fillStyle = "#adb5bd"; ctx.fillRect(-170, -4, 340, 8); const plates = Math.min(6, 1 + Math.floor((kg - 40) / 20)); for (const s of [-1, 1]) for (let k = 0; k < plates; k++) { ctx.fillStyle = ["#e63946", "#3a86ff", "#ffbe0b", "#06d6a0", "#212529", "#e63946"][k]; ctx.fillRect(s * (110 + k * 11) - 5, -34 + k * 2, 10, 68 - k * 4); } ctx.restore();
+            Kit.text(ctx, `${kg} kg`, W / 2, 40, 28, "#fff", "center", undefined, 900); Kit.text(ctx, `${TT("Best", "שיא")}: ${best} kg`, 14, 30, 15, "#ffd166", "left", undefined, 900); Kit.text(ctx, "❌".repeat(fails) + "⚪".repeat(Math.max(0, 3 - fails)), W - 14, 30, 14, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 80, 18, "#ffd166", "center", undefined, 900);
+            const bx = 60, bw = W - 120, by2 = 470; if (phase === "pull") { ctx.fillStyle = "#495057"; Kit.rr(ctx, bx, by2, bw, 26, 13); ctx.fill(); ctx.fillStyle = "#06d6a0"; Kit.rr(ctx, bx, by2, bw * pull, 26, 13); ctx.fill(); Kit.text(ctx, `${TT("PULL", "משיכה")} · ${ptime.toFixed(1)}s`, W / 2, by2 + 13, 14, "#fff", "center", undefined, 900); Kit.text(ctx, TT("Tap tap tap!", "הקישו הקישו הקישו!"), W / 2, by2 + 50, 14, "#edf2f4"); } else if (phase === "catch") { ctx.fillStyle = "#495057"; Kit.rr(ctx, bx, by2, bw, 26, 13); ctx.fill(); ctx.fillStyle = "#ffd166"; ctx.fillRect(bx + bw * zone[0], by2, bw * (zone[1] - zone[0]), 26); ctx.fillStyle = "#fff"; ctx.fillRect(bx + bw * mark - 3, by2 - 6, 6, 38); Kit.text(ctx, TT("Tap in the yellow to catch!", "הקישו בצהוב כדי לתפוס!"), W / 2, by2 + 50, 14, "#edf2f4"); } else if (phase === "hold") { ctx.fillStyle = "#495057"; Kit.rr(ctx, bx, by2, bw, 26, 13); ctx.fill(); ctx.fillStyle = Math.abs(tilt) > 0.7 ? "#ef476f" : "#06d6a0"; ctx.fillRect(W / 2 + tilt * bw / 2 - 5, by2 - 4, 10, 34); ctx.fillStyle = "#fff"; ctx.fillRect(W / 2 - 1, by2, 2, 26); Kit.text(ctx, `${TT("HOLD STEADY", "החזיקו יציב")} ${Math.max(0, 3 - hold).toFixed(1)}s · ${TT("press the side it falls to", "לחצו לצד שאליו הוא נופל")}`, W / 2, by2 + 50, 12, "#edf2f4"); } }
+        cv.addEventListener("pointerdown", () => tap()); Kit.onKeys({ Space: "t", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }, (k) => k === "t" && tap());
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.wl = { get s() { return { state, kg, best, fails, phase, msg: msg && msg.s, tilt: +tilt.toFixed(2), mark: +mark.toFixed(2), zone }; }, ai() { if (state !== "play") { bot = null; return; } if (phase === "pull") { tap(); tap(); } else if (phase === "catch") { if (mark > zone[0] + 0.02 && mark < zone[1] - 0.02) tap(); } bot = phase === "hold" ? (tilt + tv * 0.4 > 0.05 ? 1 : tilt + tv * 0.4 < -0.05 ? -1 : 0) : null; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Weightlift</h2><p>Olympic weightlifting has two lifts: the snatch, where the bar goes overhead in one movement, and the clean and jerk, done in two. Top lifters raise more than twice their own body weight.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap</td><td>Pull / catch</td></tr><tr><td>Hold left / right</td><td>Steady the bar</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Use two fingers to tap faster.</li><li>The yellow zone shrinks as weights go up.</li><li>Press towards the side that's dropping.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Weightlift</h3><p>You get three failed lifts in total.</p><p>The bar sways more when it's heavy.</p><p>Your best lift is your score.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/HighStriker/highstriker">High Striker</a><a href="/ArmWrestle/armwrestle">Arm Wrestle</a><a href="/TugOfWar/tugofwar">Tug of War</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

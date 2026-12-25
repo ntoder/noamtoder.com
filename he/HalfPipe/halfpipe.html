@@ -1,0 +1,115 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="רכבו על הסנובורד במעלה ובמורד חצי הצינור. בכל פעם שאתם עפים מעל הקצה, מופיע טריק: הקישו על החצים לפי הסדר לפני הנחיתה כדי לבצע אותו. טריקים מוצלחים מעיפים אתכם גבוה יותר!">
+    <title>חצי צינור · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/HalfPipe/halfpipe"><link rel="alternate" hreflang="en" href="https://noamtoder.com/HalfPipe/halfpipe"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/HalfPipe/halfpipe"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/HalfPipe/halfpipe">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">חצי צינור</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>חצי צינור</h2>
+                <p id="startText">הרוכב מתנדנד במעלה ובמורד הצינור בעצמו. בכל פעם שהוא עף לאוויר, שורת חצים מופיעה למעלה עם פס זמן. הקישו על כפתורי החצים המתאימים (או השתמשו במקשי החצים) לפי הסדר לפני שהפס נגמר. השלימו את כולם כדי לנחות את הטריק ולקבל נקודות; כל טריק מוצלח ברצף מוסיף לרצף שלכם ומעיף אתכם גבוה יותר, כלומר טריקים ארוכים יותר. חץ לא נכון או סוף הזמן פירושם נחיתה לא יציבה ואיפוס הרצף. יש לכם 60 שניות.</p>
+                <button class="btn" id="startBtn">🏂 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">קראו את כל השורה לפני שמתחילים להקיש.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Half Pipe: ride your snowboard up and down the half pipe. Every time you fly above the edge, a trick appears: tap the arrows in order before you land to pull it off. Land tricks to fly higher!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "halfpipeBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const CX = W / 2, CY = 250, R = 190, AR = ["←", "↑", "→", "↓"]; let state = "ready", t = 0, th = 0, om = 0, amp = 1.0, air = 0, airT = 0, side = 1, seq = [], got = 0, score = 0, time = 60, combo = 0, msg = null, bot = null, fx = [], spin = 0, phaseDir = 1, landedOK = true;
+        const TR = [TT("Grab", "תפיסה"), TT("Spin 360", "סיבוב 360"), TT("Method", "מת׳וד"), TT("Backflip", "סלטה אחורית"), TT("Spin 540", "סיבוב 540"), TT("Double cork", "קורק כפול")];
+        function start() { th = 0; om = 4.6; amp = 1.0; air = 0; side = 1; seq = []; got = 0; score = 0; time = 60; combo = 0; fx = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Tap the arrows while you're in the air!", "הקישו על החצים כשאתם באוויר!"), a: 2 }; }
+        function newTrick() { const n = Math.min(5, 1 + Math.floor(amp * 1.6 + combo * 0.25)); seq = Array.from({ length: n }, () => (Math.random() * 4) | 0); got = 0; spin = 0; }
+        function press(d) { if (state !== "play" || air <= 0 || got >= seq.length || !landedOK) return; if (seq[got] === d) { got++; spin += 1; beep(600 + got * 90, 0.04, "triangle", 0.03); if (got === seq.length) beep(1200, 0.08, "triangle", 0.04); } else { landedOK = false; beep(160, 0.12, "square", 0.03); } }
+        function update(dt) { if (msg) msg.a -= dt; fx.forEach((f) => (f.a -= dt)); fx = fx.filter((f) => f.a > 0); if (state !== "play") return; time -= dt; if (time <= 0 && air <= 0) { state = "over"; over(`${TT("Run score", "ניקוד הריצה")}: ${score}<br>${TT("Best combo", "רצף הכי טוב")}: ${bestC}`, score); return; }
+            if (air > 0) { air -= dt; if (air <= 0) { const ok = landedOK && got === seq.length; if (ok) { combo++; bestC = Math.max(bestC, combo); const p = seq.length * 50 * (1 + combo * 0.2) | 0; score += p; amp = Math.min(2.2, amp + 0.18); fx.push({ s: `${TR[Math.min(TR.length - 1, seq.length - 1)]} +${p}`, a: 1.2, x: side > 0 ? W - 110 : 110 }); Kit.tune([660, 880], 0.05, "triangle", 0.04); } else { combo = 0; amp = Math.max(0.7, amp - 0.3); fx.push({ s: got ? TT("Sketchy landing", "נחיתה לא יציבה") : TT("No trick", "בלי טריק"), a: 1, x: side > 0 ? W - 110 : 110 }); beep(200, 0.15, "sawtooth", 0.03); } Kit.stat("score", score); seq = []; th = side * (Math.PI / 2) * 0.999; om = -side * (0.7 + amp * 0.4); } return; }
+            om += -Math.sin(th) * 9 * dt; th += om * dt; const limit = Math.PI / 2; if (Math.abs(th) >= limit && Math.sign(om) === Math.sign(th)) { side = Math.sign(th); air = 0.55 + amp * 0.45; airT = air; landedOK = true; th = side * limit; newTrick(); om = 0; } }
+        let bestC = 0;
+        function riderPos() { if (air > 0) { const k = 1 - air / airT, hgt = Math.sin(k * Math.PI) * (60 + amp * 70); return [CX + side * R, CY - hgt, side * Math.PI / 2, k]; } return [CX + Math.sin(th) * R, CY + Math.cos(th) * R, th, 0]; }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#a2d2ff"); g.addColorStop(1, "#e0f2fe"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#fff"; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.moveTo(k * 120 - 40, 140); ctx.lineTo(k * 120 + 30, 50); ctx.lineTo(k * 120 + 100, 140); ctx.fill(); } ctx.fillStyle = "#f8f9fa"; ctx.beginPath(); ctx.moveTo(0, CY); ctx.lineTo(CX - R, CY); ctx.arc(CX, CY, R, Math.PI, 0, true); ctx.lineTo(W, CY); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill(); ctx.strokeStyle = "#90e0ef"; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(CX, CY, R, Math.PI, 0, true); ctx.stroke(); ctx.fillStyle = "#cfe8ff"; ctx.fillRect(0, CY - 4, CX - R + 4, 8); ctx.fillRect(CX + R - 4, CY - 4, W, 8);
+            const [x, y, a, k] = riderPos(); ctx.save(); ctx.translate(x, y); ctx.rotate(air > 0 ? a + side * (k * Math.PI * 2 * Math.min(2, got * 0.5)) * (landedOK ? 1 : 0.3) : -a); ctx.translate(0, -16); ctx.fillStyle = "#3a0ca3"; Kit.rr(ctx, -24, 10, 48, 7, 3); ctx.fill(); ctx.fillStyle = "#f72585"; Kit.rr(ctx, -9, -16, 18, 26, 6); ctx.fill(); ctx.fillStyle = "#ffd6a5"; ctx.beginPath(); ctx.arc(0, -24, 8, 0, 7); ctx.fill(); ctx.fillStyle = "#4361ee"; ctx.beginPath(); ctx.arc(0, -27, 8, Math.PI, 0); ctx.fill(); ctx.restore();
+            if (air > 0 && seq.length) { const bx = W / 2 - seq.length * 26; seq.forEach((d, i) => { ctx.fillStyle = i < got ? "#06d6a0" : !landedOK && i === got ? "#ef476f" : "#fff"; Kit.rr(ctx, bx + i * 52, 70, 44, 44, 10); ctx.fill(); Kit.text(ctx, AR[d], bx + i * 52 + 22, 93, 24, "#1d3557", "center", undefined, 900); }); ctx.fillStyle = "rgba(0,0,0,.15)"; Kit.rr(ctx, W / 2 - 100, 122, 200, 8, 4); ctx.fill(); ctx.fillStyle = "#ffb703"; Kit.rr(ctx, W / 2 - 100, 122, 200 * air / airT, 8, 4); ctx.fill(); }
+            for (const f of fx) Kit.text(ctx, f.s, f.x, CY - 120 - (1.2 - f.a) * 30, 16, "#3a0ca3", "center", undefined, 900);
+            const PB = [[W / 2 - 165, "←", 0], [W / 2 - 55, "↑", 1], [W / 2 + 55, "→", 2], [W / 2 + 165, "↓", 3]]; for (const [bx, l] of PB) { ctx.fillStyle = air > 0 ? "#4361ee" : "#adb5bd"; Kit.rr(ctx, bx - 48, H - 78, 96, 60, 14); ctx.fill(); Kit.text(ctx, l, bx, H - 48, 30, "#fff", "center", undefined, 900); }
+            Kit.text(ctx, String(score), W / 2, 30, 24, "#1d3557", "center", undefined, 900); Kit.text(ctx, `⏱ ${Math.max(0, Math.ceil(time))}`, W - 14, 30, 18, "#1d3557", "right", undefined, 900); Kit.text(ctx, combo > 1 ? `${TT("Combo", "רצף")} ×${combo}` : "", 14, 30, 16, "#f72585", "left", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 160, 15, "#3a0ca3", "center", undefined, 900); }
+        Kit.onKeys({ ArrowLeft: "0", KeyA: "0", ArrowUp: "1", KeyW: "1", ArrowRight: "2", KeyD: "2", ArrowDown: "3", KeyS: "3" }, (k) => press(+k)); cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y > H - 84) press(Math.max(0, Math.min(3, Math.floor((p.x - (W / 2 - 220)) / 110)))); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.hp = { get s() { return { state, score }; }, ai() { if (state !== "play" || air <= 0) return; if (got < seq.length && air < airT - 0.15 && Math.random() < 0.5) press(Math.random() < 0.95 ? seq[got] : (seq[got] + 1) % 4); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על חצי צינור</h2><p>חצי צינור בסנובורד נמצא באולימפיאדת החורף מאז 1998. הרוכבים נשפטים לפי הגובה, קושי הטריקים וניקיון הנחיתה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>כפתורי חצים / מקשים</td><td>ביצוע הטריק</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>טריקים ארוכים שווים יותר.</li><li>רצפים מכפילים את הנקודות.</li><li>נחיתה לא יציבה מורידה את הגובה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Half Pipe</h3><p>You only get one wrong tap per trick.</p><p>The bar shows your air time.</p><p>Higher air gives more time but longer tricks.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TrampTricks/tramptricks">טריקים בטרמפולינה</a><a href="/he/SkiJump/skijump">קפיצה לגובה בסקי</a><a href="/he/WaveSurfer/wavesurfer">גולש הגלים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

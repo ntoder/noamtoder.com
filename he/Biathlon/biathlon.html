@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="גלשו חזק, ואז כוונו ישר! הקישו שמאל וימין כדי לגלוש, אבל לב דוהר גורם לכוונת לרעוד במטווח. עצרו את הנשימה כדי לייצב אותה. כל פספוס שולח אתכם לסיבוב עונשין!">
+    <title>ביאתלון · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Biathlon/biathlon"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Biathlon/biathlon"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Biathlon/biathlon"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Biathlon/biathlon">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">ביאתלון</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>ביאתלון</h2>
+                <p id="startText">גלישה: הקישו על הכפתורים שמאל וימין אחד אחרי השני (או ← →) כדי להתקדם. גלישה מהירה מעלה את הדופק (❤️). אחרי הקפות 1 ו-2 מגיעים למטווח. הכוונת זזה יותר כשהלב דוהר, ועוד יותר בסיבוב השני, בעמידה. החזיקו את כפתור עצירת הנשימה (או B) כדי לייצב אותה לכמה שניות, והקישו ירי (או רווח) כשהיא מעל המטרה. חמש יריות בכל מטווח. כל פספוס מוסיף סיבוב עונשין לפני שאפשר להמשיך. סיימו שלוש הקפות כדי לראות את המקום שלכם.</p>
+                <button class="btn" id="startBtn">🎯 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">האטו את הגלישה ממש לפני המטווח כדי שהדופק יירד.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Biathlon: ski hard, then shoot straight! Tap left and right to ski, but a racing heart makes your aim wobble at the shooting range. Hold your breath to steady the sight. Every miss sends you round a penalty loop!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "biathlonBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LAP = 300, PEN = 80; let state = "ready", t = 0, d = 0, v = 0, hr = 70, lastK = -1, phase = "ski", lap = 0, range = 0, shots = 0, hits = [], aimX = 0, aimY = 0, breath = 1, holding = false, penLeft = 0, time = 0, msg = null, rivals = [], bot = null, misses = 0, st = 0;
+        function start() { d = 0; v = 0; hr = 70; lastK = -1; phase = "ski"; lap = 0; range = 0; shots = 0; hits = []; breath = 1; penLeft = 0; time = 0; misses = 0; rivals = [0, 1, 2].map((i) => ({ d: 0, v: 6.9 + Math.random() * 0.6 + i * 0.15, pen: 0, shoot: 0, lap: 0, done: false, time: 0, miss: 0 })); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Tap left and right to ski!", "הקישו שמאל וימין כדי לגלוש!"), a: 1.6 }; }
+        function ski(k) { if (state !== "play" || phase !== "ski") return; if (k !== lastK) { v = Math.min(9, v + 0.55); lastK = k; hr = Math.min(190, hr + 1.6); beep(k ? 280 : 250, 0.02, "square", 0.012); } else v = Math.max(0, v - 0.3); }
+        function shoot() { if (state !== "play" || phase !== "shoot" || shots >= 5) return; const tx = targetX(shots), ok = Math.abs(aimX - tx) < 16 && Math.abs(aimY - 250) < 16; hits.push(ok); shots++; beep(ok ? 900 : 200, ok ? 0.06 : 0.12, ok ? "triangle" : "sawtooth", 0.04); if (!ok) misses++; if (shots >= 5) setTimeout(() => { if (state !== "play") return; const m = hits.filter((h) => !h).length; penLeft = m * PEN; phase = "ski"; lastK = -1; msg = { s: m ? TT(`${m} miss${m > 1 ? "es" : ""}: ${m} penalty loop${m > 1 ? "s" : ""}`, `${m} פספוסים: ${m} סיבובי עונשין`) : TT("Clean shooting!", "ירי נקי!"), a: 1.6 }; }, 600); }
+        const targetX = (i) => W / 2 - 160 + i * 80;
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; time += dt; if (phase === "ski") { v = Math.max(0, v - (0.8 + v * 0.1) * dt); hr = Math.max(70, hr - (v < 4 ? 14 : 4) * dt); const mv = v * dt; if (penLeft > 0) penLeft = Math.max(0, penLeft - mv); else d += mv; if (Math.floor(d / LAP) > lap) { lap = Math.floor(d / LAP); if (lap < 3) { phase = "shoot"; shots = 0; hits = []; breath = 1; aimX = W / 2; aimY = 250; range++; msg = { s: range === 1 ? TT("Prone shooting: 5 targets", "ירי בשכיבה: 5 מטרות") : TT("Standing shooting: 5 targets", "ירי בעמידה: 5 מטרות"), a: 1.4 }; } } if (d >= LAP * 3) return finish(); } else if (phase === "shoot") { hr = Math.max(70, hr - 22 * dt); const hold = (holding || Kit.keys.has("b") || (bot && bot.hold)) && breath > 0; breath = hold ? Math.max(0, breath - dt / 2.2) : Math.min(1, breath + dt / 3); const sway = ((hr - 60) / 120) * (range === 2 ? 1.5 : 1) * (hold ? 0.25 : 1) * (breath <= 0 ? 1.6 : 1); st += dt; const bx = Math.sin(st * 2.1) * 40 * sway + Math.sin(st * 5.3) * 10 * sway, by = Math.cos(st * 1.7) * 30 * sway + Math.sin(st * 4.1) * 8 * sway; const want = bot ? bot.x : targetX(Math.min(4, shots)); aimX += (want + bx - aimX) * Math.min(1, dt * 8); aimY += (250 + by - aimY) * Math.min(1, dt * 8); }
+            for (const r of rivals) { if (r.done) continue; if (r.shoot > 0) { r.shoot -= dt; continue; } if (r.pen > 0) { r.pen -= r.v * dt; continue; } r.d += (r.v + Math.sin(time + r.v) * 0.3) * dt; const L = Math.floor(r.d / LAP); if (L > r.lap) { r.lap = L; if (L < 3) { r.shoot = 14 + Math.random() * 6; const m = [0, 1, 1, 2][(Math.random() * 4) | 0]; r.pen = m * PEN; r.miss += m; } } if (r.d >= LAP * 3) { r.done = true; r.time = time; } } }
+        function finish() { state = "done"; const place = 1 + rivals.filter((r) => r.done && r.time < time).length + rivals.filter((r) => !r.done && r.d > LAP * 2.9).length; const sc = Math.max(0, (4 - place) * 200 + (5 - misses) * 40 + Math.round(Math.max(0, 300 - time) * 2)); Kit.stat("score", sc); Kit.tune(place === 1 ? [523, 659, 784, 1046] : [523, 659], 0.08, "triangle", 0.05); setTimeout(() => { state = "over"; over(`${[TT("1st place!", "מקום ראשון!"), TT("2nd place", "מקום שני"), TT("3rd place", "מקום שלישי"), TT("4th place", "מקום רביעי")][Math.min(3, place - 1)]}<br>${TT("Time", "זמן")}: ${time.toFixed(1)} s · ${TT("Misses", "פספוסים")}: ${misses}<br>${TT("Score", "ניקוד")}: ${sc}`, sc); }, 900); }
+        function skier(x, y, col, ph) { ctx.save(); ctx.translate(x, y); ctx.strokeStyle = "#212529"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-30, 2); ctx.lineTo(30, 2); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 6; ctx.lineCap = "round"; const a = Math.sin(ph) * 0.6; ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(Math.sin(a) * 12, 0); ctx.moveTo(0, -26); ctx.lineTo(-Math.sin(a) * 12, 0); ctx.moveTo(0, -26); ctx.lineTo(4, -48); ctx.stroke(); ctx.strokeStyle = "#495057"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, -42); ctx.lineTo(-Math.sin(a) * 20 - 6, 0); ctx.moveTo(2, -42); ctx.lineTo(Math.sin(a) * 20 + 10, 0); ctx.stroke(); ctx.fillStyle = "#ffd6a5"; ctx.beginPath(); ctx.arc(5, -56, 7, 0, 7); ctx.fill(); ctx.restore(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#caf0f8"); g.addColorStop(1, "#fff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); const CL = ["#e63946", "#3a86ff", "#2a9d8f", "#f4a261"];
+            if (phase === "shoot") { ctx.fillStyle = "#adb5bd"; ctx.fillRect(40, 200, W - 80, 100); for (let i = 0; i < 5; i++) { const x = targetX(i); ctx.fillStyle = i < shots ? (hits[i] ? "#fff" : "#212529") : "#212529"; ctx.beginPath(); ctx.arc(x, 250, 22, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); if (i < shots && !hits[i]) { ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(x, 250, 22, 0, 7); ctx.fill(); } } ctx.strokeStyle = "#e63946"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(aimX, aimY, 18, 0, 7); ctx.moveTo(aimX - 26, aimY); ctx.lineTo(aimX + 26, aimY); ctx.moveTo(aimX, aimY - 26); ctx.lineTo(aimX, aimY + 26); ctx.stroke(); ctx.fillStyle = "rgba(0,0,0,.15)"; Kit.rr(ctx, W / 2 - 80, 330, 160, 12, 6); ctx.fill(); ctx.fillStyle = "#4cc9f0"; Kit.rr(ctx, W / 2 - 80, 330, 160 * breath, 12, 6); ctx.fill(); Kit.text(ctx, TT("Breath", "נשימה"), W / 2, 356, 12, "#495057", "center", undefined, 800); ctx.fillStyle = "#ef476f"; Kit.rr(ctx, 30, H - 120, W / 2 - 40, 90, 16); ctx.fill(); Kit.text(ctx, TT("🎯 FIRE", "🎯 ירי"), 30 + (W / 2 - 40) / 2, H - 75, 20, "#fff", "center", undefined, 900); ctx.fillStyle = holding ? "#0077b6" : "#4cc9f0"; Kit.rr(ctx, W / 2 + 10, H - 120, W / 2 - 40, 90, 16); ctx.fill(); Kit.text(ctx, TT("😮‍💨 HOLD BREATH", "😮‍💨 עצירת נשימה"), W / 2 + 10 + (W / 2 - 40) / 2, H - 75, 16, "#fff", "center", undefined, 900); }
+            else { ctx.fillStyle = "#e9ecef"; ctx.fillRect(0, 250, W, 140); const cam = d * 10; ctx.fillStyle = "#2d6a4f"; for (let k = 0; k < 10; k++) { const x = ((k * 70 - cam * 0.6) % (W + 70) + W + 70) % (W + 70) - 35; ctx.beginPath(); ctx.moveTo(x, 240); ctx.lineTo(x + 20, 180); ctx.lineTo(x + 40, 240); ctx.fill(); } rivals.forEach((r, i) => { const x = 160 + (r.d - d - (penLeft > 0 ? 0 : 0)) * 10; if (x > -40 && x < W + 40) skier(x, 300 + (i + 1) * 22, CL[i + 1], r.d); }); skier(160, 300, CL[0], d * 1.5); if (penLeft > 0) Kit.text(ctx, `${TT("Penalty loop", "סיבוב עונשין")}: ${Math.ceil(penLeft)} m`, W / 2, 210, 16, "#e63946", "center", undefined, 900); ctx.fillStyle = "#4361ee"; Kit.rr(ctx, 30, H - 140, 190, 110, 18); ctx.fill(); Kit.rr(ctx, W - 220, H - 140, 190, 110, 18); ctx.fill(); Kit.text(ctx, TT("◀ LEFT", "◀ שמאל"), 125, H - 85, 20, lastK === 0 ? "#adb5bd" : "#fff", "center", undefined, 900); Kit.text(ctx, TT("RIGHT ▶", "ימין ▶"), W - 125, H - 85, 20, lastK === 1 ? "#adb5bd" : "#fff", "center", undefined, 900); }
+            ctx.fillStyle = "rgba(0,0,0,.12)"; Kit.rr(ctx, 20, 64, W - 40, 12, 6); ctx.fill(); rivals.forEach((r, i) => { ctx.fillStyle = CL[i + 1]; ctx.beginPath(); ctx.arc(20 + (W - 40) * Math.min(1, r.d / (LAP * 3)), 70, 6, 0, 7); ctx.fill(); }); ctx.fillStyle = CL[0]; ctx.beginPath(); ctx.arc(20 + (W - 40) * Math.min(1, d / (LAP * 3)), 70, 8, 0, 7); ctx.fill();
+            Kit.text(ctx, `${TT("Lap", "הקפה")} ${Math.min(3, lap + 1)}/3`, 14, 30, 16, "#1d3557", "left", undefined, 900); Kit.text(ctx, `⏱ ${time.toFixed(1)}`, W - 14, 30, 16, "#1d3557", "right", undefined, 900); Kit.text(ctx, `❤️ ${Math.round(hr)}`, W / 2, 30, 16, hr > 160 ? "#e63946" : "#1d3557", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 120, 18, "#1d3557", "center", undefined, 900); }
+        Kit.onKeys({ ArrowLeft: "0", KeyA: "0", ArrowRight: "1", KeyD: "1", Space: "f", Enter: "f", ShiftLeft: "b", KeyB: "b" }, (k) => (k === "f" ? shoot() : k === "b" ? 0 : ski(+k))); cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (phase === "shoot") { if (p.y > H - 125) { if (p.x < W / 2) shoot(); else holding = true; } return; } if (p.y > H - 150) ski(p.x < W / 2 ? 0 : 1); }); addEventListener("pointerup", () => (holding = false)); addEventListener("pointercancel", () => (holding = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.bi = { get s() { return { state, lap, misses }; }, ai() { if (state !== "play") return; if (phase === "ski") { bot = null; ski(lastK === 0 ? 1 : 0); } else { bot = { hold: breath > 0.2, x: targetX(Math.min(4, shots)) }; if (shots < 5 && Math.abs(aimX - targetX(shots)) < 10 && Math.abs(aimY - 250) < 10) shoot(); } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על ביאתלון</h2><p>ביאתלון התפתח מאימוני חיילים נורווגים על מגלשיים והפך לענף אולימפי ב-1960. החלק הקשה הוא המעבר: לדהור חזק, ואז להירגע מספיק כדי לפגוע במטרה בגודל של מטבע.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>שמאל / ימין (← →)</td><td>גלישה</td></tr><tr><td>עצירת נשימה (B)</td><td>ייצוב הכוונת</td></tr><tr><td>ירי (רווח)</td><td>ירי</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>עצירת נשימה נמשכת רק כמה שניות.</li><li>הסיבוב בעמידה זז יותר.</li><li>כל פספוס הוא 80 מטר נוספים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Biathlon</h3><p>Your heart rate drops while you shoot.</p><p>Rivals miss sometimes too.</p><p>Watch the race bar at the top.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Archery/archery">קשתות</a><a href="/he/SkiSlope/skislope">מדרון סקי</a><a href="/he/Bobsled/bobsled">מזחלת בוב</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

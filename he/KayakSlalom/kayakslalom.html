@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="השיטו את הקיאק במורד נהר שוצף ונווטו דרך כל שער. פספוס שער או נגיעה בעמוד מוסיפים שניות לזמן שלכם, אז היו מהירים ומדויקים!">
+    <title>סלאלום קיאקים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/KayakSlalom/kayakslalom"><link rel="alternate" hreflang="en" href="https://noamtoder.com/KayakSlalom/kayakslalom"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/KayakSlalom/kayakslalom"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/KayakSlalom/kayakslalom">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">סלאלום קיאקים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>סלאלום קיאקים</h2>
+                <p id="startText">החזיקו את הצד השמאלי או הימני של המסך (או השתמשו ב-← →) כדי לסובב את הקיאק. הזרם נושא אתכם, אז צריך רק לנווט. עברו בין שני העמודים המפוספסים של כל שער ממוספר. נגיעה בעמוד מוסיפה 2 שניות, פספוס שער מוסיף 5, ופגיעה בסלע מוסיפה 1 ומאטה אתכם. הזמן הסופי הוא השעון ועוד העונשין.</p>
+                <button class="btn" id="startBtn">🛶 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">התחילו לפנות מוקדם: הקיאק נסחף לפני שהוא משנה כיוון.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Kayak Slalom: race your kayak down a rushing river and steer through every gate. Missing a gate or clipping a pole adds seconds to your time, so be quick and be clean!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "kayakslalomBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const KY = H * 0.68, NG = 18; let state = "ready", t = 0, kx = W / 2, ang = -Math.PI / 2, wy = 0, v = 0, gates = [], rocks = [], time = 0, pen = 0, gi = 0, msg = null, bot = null, splash = [], finished = false;
+        function bank(y) { return [50 + Math.sin(y / 170) * 26 + Math.sin(y / 61) * 8, W - 50 + Math.sin(y / 190 + 2) * 26 + Math.sin(y / 53) * 8]; }
+        function start() { kx = W / 2; ang = -Math.PI / 2; wy = 0; v = 0; time = 0; pen = 0; gi = 0; splash = []; finished = false; gates = []; rocks = []; for (let i = 0; i < NG; i++) { const y = 320 + i * 280, [l, r] = bank(y), cx = l + 60 + Math.random() * (r - l - 120); gates.push({ y, x: cx, w: 96 - Math.min(26, i * 1.5), red: i % 3 === 2, done: false, hitL: false }); } for (let k = 0; k < 26; k++) { const y = 460 + Math.random() * (NG * 280), [l, r] = bank(y); const x = l + 30 + Math.random() * (r - l - 60); if (!gates.some((g) => Math.abs(g.y - y) < 70)) rocks.push({ x, y, r: 12 + Math.random() * 10 }); } state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Go! Steer through the gates", "קדימה! נווטו דרך השערים"), a: 1.4 }; }
+        function update(dt) { if (msg) msg.a -= dt; splash.forEach((s) => (s.a -= dt)); splash = splash.filter((s) => s.a > 0); if (state !== "play") return; time += dt; let st = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); const ps = [...ptrs.values()]; if (ps.length) st = ps.some((p) => p.x > W / 2) ? 1 : -1; if (bot !== null) st = bot; ang += st * 2.6 * dt; ang = Math.max(-Math.PI + 0.35, Math.min(-0.35, ang)); v += (190 - v) * 1.5 * dt; const cur = 60; const vx = Math.cos(ang) * v, vy = -Math.sin(ang) * v + cur; kx += vx * dt; wy += vy * dt; const [l, r] = bank(wy); if (kx < l + 14) { kx = l + 14; v *= 0.9; ang = Math.max(ang, -Math.PI / 2 - 0.6); } if (kx > r - 14) { kx = r - 14; v *= 0.9; ang = Math.min(ang, -Math.PI / 2 + 0.6); }
+            for (const rk of rocks) { if (Math.hypot(rk.x - kx, rk.y - wy) < rk.r + 10 && !rk.hit) { rk.hit = true; v = 60; pen += 1; beep(140, 0.15, "sawtooth", 0.04); splash.push({ x: kx, y: wy, a: 0.5 }); msg = { s: TT("Rock! +1 s", "סלע! ‎+1 שנ׳"), a: 0.9 }; } }
+            for (const g of gates) { if (g.done) continue; for (const px of [g.x - g.w / 2, g.x + g.w / 2]) if (!g.touch && Math.hypot(px - kx, g.y - wy) < 15) { g.touch = true; pen += 2; beep(300, 0.08, "square", 0.03); msg = { s: TT("Pole touched! +2 s", "נגיעה בעמוד! ‎+2 שנ׳"), a: 0.9 }; } if (wy > g.y) { g.done = true; const ok = Math.abs(kx - g.x) < g.w / 2; if (ok) { g.ok = true; beep(880, 0.05, "triangle", 0.03); } else { pen += 5; beep(180, 0.2, "sawtooth", 0.04); msg = { s: TT("Missed gate! +5 s", "פספוס שער! ‎+5 שנ׳"), a: 1 }; } gi++; } }
+            if (wy > gates[NG - 1].y + 260 && !finished) { finished = true; state = "done"; const total = time + pen, sc = Math.max(0, Math.round(3000 - total * 30)); Kit.stat("score", sc); Kit.tune([523, 659, 784, 1046], 0.08, "triangle", 0.05); setTimeout(() => { state = "over"; over(`${TT("Time", "זמן")}: ${time.toFixed(1)} s + ${pen} s ${TT("penalties", "עונשין")} = <b>${total.toFixed(1)} s</b><br>${TT("Gates cleared", "שערים נקיים")}: ${gates.filter((g) => g.ok && !g.touch).length}/${NG}<br>${TT("Score", "ניקוד")}: ${sc}`, sc); }, 900); } }
+        const sy = (y) => KY - (y - wy);
+        function draw() { ctx.fillStyle = "#2d6a4f"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#0096c7"; ctx.beginPath(); for (let s = -20; s <= H + 20; s += 10) { const y = wy + (KY - s); ctx.lineTo(bank(y)[0], s); } for (let s = H + 20; s >= -20; s -= 10) { const y = wy + (KY - s); ctx.lineTo(bank(y)[1], s); } ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2; for (let k = 0; k < 18; k++) { const y0 = Math.floor(wy / 90) * 90 - k * 90 + 600, s = sy(y0), [l, r] = bank(y0), x = l + ((k * 97) % Math.max(1, r - l)); ctx.beginPath(); ctx.moveTo(x, s); ctx.lineTo(x, s + 18); ctx.stroke(); }
+            for (const rk of rocks) { const s = sy(rk.y); if (s < -30 || s > H + 30) continue; ctx.fillStyle = "#6c757d"; ctx.beginPath(); ctx.arc(rk.x, s, rk.r, 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.arc(rk.x, s + 3, rk.r + 4, Math.PI * 0.1, Math.PI * 0.9); ctx.stroke(); }
+            gates.forEach((g, i) => { const s = sy(g.y); if (s < -30 || s > H + 30) return; ctx.strokeStyle = g.done ? (g.ok ? "rgba(255,255,255,.3)" : "rgba(255,0,0,.4)") : "rgba(255,255,255,.8)"; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(g.x - g.w / 2, s); ctx.lineTo(g.x + g.w / 2, s); ctx.stroke(); ctx.setLineDash([]); for (const px of [g.x - g.w / 2, g.x + g.w / 2]) { for (let k = 0; k < 4; k++) { ctx.fillStyle = k % 2 ? "#fff" : g.red ? "#d00000" : "#2b9348"; ctx.fillRect(px - 4, s - 22 + k * 6, 8, 6); } ctx.fillStyle = "#000"; ctx.fillRect(px - 1, s, 2, 6); } Kit.text(ctx, String(i + 1), g.x, s - 30, 12, "#fff", "center", undefined, 900); });
+            for (const sp of splash) { ctx.strokeStyle = `rgba(255,255,255,${sp.a * 2})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sp.x, sy(sp.y), 30 * (1 - sp.a), 0, 7); ctx.stroke(); }
+            ctx.save(); ctx.translate(kx, KY); ctx.rotate(ang + Math.PI / 2); ctx.fillStyle = "#ffbe0b"; ctx.beginPath(); ctx.ellipse(0, 0, 8, 24, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill(); ctx.strokeStyle = "#222"; ctx.lineWidth = 2.5; const pa = Math.sin(t * 8) * 0.5; ctx.beginPath(); ctx.moveTo(-18 * Math.cos(pa), -18 * Math.sin(pa)); ctx.lineTo(18 * Math.cos(pa), 18 * Math.sin(pa)); ctx.stroke(); ctx.restore();
+            Kit.text(ctx, `⏱ ${time.toFixed(1)}`, 14, 26, 18, "#fff", "left", undefined, 900); Kit.text(ctx, `+${pen} s`, 14, 50, 14, pen ? "#ffb703" : "#d8f3dc", "left", undefined, 900); Kit.text(ctx, `${TT("Gate", "שער")} ${Math.min(NG, gi + 1)}/${NG}`, W - 14, 26, 16, "#fff", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 90, 18, "#ffd166", "center", undefined, 900); if (state === "play" && time < 5) Kit.text(ctx, TT("Hold left / right side (or ← →) to steer", "החזיקו בצד שמאל / ימין (או ← →) כדי לנווט"), W / 2, H - 24, 13, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.ks = { get s() { return { state, gi, pen }; }, ai() { if (state !== "play") { bot = null; return; } const g = gates.find((g) => !g.done); let tx = g ? g.x : W / 2; const ty = g ? g.y : wy + 200; for (const rk of rocks) if (rk.y > wy && rk.y < ty && Math.abs(rk.x - (kx + (tx - kx) * (rk.y - wy) / Math.max(1, ty - wy))) < rk.r + 22) tx += rk.x > tx ? -40 : 40; const want = Math.atan2(-(ty - wy), tx - kx); const d = want - ang; bot = Math.abs(d) < 0.05 ? 0 : d > 0 ? 1 : -1; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על סלאלום קיאקים</h2><p>סלאלום קנו הוא ענף אולימפי מאז 1992. במסלולים אמיתיים יש שערים ירוקים שעוברים בהם עם הזרם ושערים אדומים שצריך לחתור בהם חזרה נגד הזרם.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה שמאל / ימין</td><td>ניווט</td></tr><tr><td>← →</td><td>ניווט</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>התיישרו לשער הבא לפני שמגיעים לזה.</li><li>סלעים מאטים אתכם מאוד.</li><li>השערים צרים יותר בהמשך.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Kayak Slalom</h3><p>A clean run beats a fast one with misses.</p><p>Bouncing off the bank slows you.</p><p>Each gate is numbered.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Rowing/rowing">חתירה</a><a href="/he/WaveSurfer/wavesurfer">גולש הגלים</a><a href="/he/SkiSlope/skislope">מדרון סקי</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

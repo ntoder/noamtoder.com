@@ -1,0 +1,127 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="הכו בתורות את הכדור אל הקיר הקדמי. זוזו אל מתחת לכדור כדי להחזיר אותו, וכוונו לפינות כדי להריץ את היריב. אם לא מגיעים לכדור לפני שהוא מת, מפסידים את הנקודה! שחקו נגד המחשב או נגד חבר!">
+    <title>סקווש · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/Squash/squash"><link rel="alternate" hreflang="en" href="https://noamtoder.com/Squash/squash"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/Squash/squash"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/Squash/squash">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">סקווש</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>סקווש</h2>
+                <p id="startText">הקישו כדי להגיש. השחקנים מכים בתורות: אחרי שאתם מכים, הכדור עף לקיר הקדמי וחוזר, ואז זו המכה של היריב. כשזה התור שלכם, טבעת מופיעה סביב השחקן: זוזו אל מתחת לכדור בגרירה (או בחיצים) והשחקן מניף אוטומטית כשהכדור קרוב. המקום שבו הכדור פוגש את המחבט קובע את הזווית: הכו בו עם הצד של השחקן כדי לשלוח אותו לפינה. אם הכדור עובר את הקו האחורי או נעצר לפני שהשחקן הנכון מגיע אליו, השחקן השני זוכה בנקודה. הראשון ל-11, בהפרש של 2. בחרו לשחק נגד המחשב או נגד חבר על אותו מסך.</p>
+                <button class="btn" id="startBtn">🎾 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">אחרי כל מכה, חזרו לאמצע המגרש.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Squash: take turns hitting the ball against the front wall. Move under the ball to return it, and aim into the corners to make your rival run. If you can't reach the ball before it dies, you lose the point! Play the computer or a friend!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "squashBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let mode = 1; const MB = [{ m: 1, x: W / 2 - 150, y: H / 2 - 40, w: 300, h: 64, l: () => TT("🤖  vs Computer", "🤖  נגד המחשב") }, { m: 2, x: W / 2 - 150, y: H / 2 + 40, w: 300, h: 64, l: () => TT("👥  2 Players", "👥  2 שחקנים") }];
+        function drawModes(title) { ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, title, W / 2, H / 2 - 100, 22, "#fff", "center", undefined, 900); MB.forEach((b) => { ctx.fillStyle = b.m === 1 ? "#7c5cff" : "#ff4d8d"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 16); ctx.fill(); Kit.text(ctx, b.l(), W / 2, b.y + b.h / 2, 20, "#fff", "center", undefined, 900); }); Kit.text(ctx, TT("Press 1 or 2", "לחצו 1 או 2"), W / 2, H / 2 + 140, 13, "#ccc"); }
+        const modeHit = (p) => MB.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+        addEventListener("keydown", (e) => { if (state === "mode" && (e.key === "1" || e.key === "2")) begin(+e.key); });
+        cv.addEventListener("pointerdown", (e) => { if (state !== "mode") return; const b = modeHit(Kit.point(cv, e)); if (b) begin(b.m); });
+
+        const WALL = 70, BACK = H - 40, L = 30, RR = W - 30; let state = "ready", t = 0, ball = null, pl = [], turn = 1, pts = [0, 0, 0], serve = 1, msg = null, wait = 0, rally = 0, trail = [];
+        function start() { state = "mode"; Kit.hide("start"); Kit.hide("over"); }
+        function begin(m) { mode = m; pts = [0, 0, 0]; serve = 1; newPoint(); state = "play"; Kit.stat("score", 0); }
+        function newPoint() { pl = [null, { x: W / 2 - 70, y: H - 110, tx: null, ty: null, col: "#ef476f" }, { x: W / 2 + 70, y: H - 110, tx: null, ty: null, col: "#4cc9f0" }]; turn = serve; rally = 0; trail = []; ball = { x: pl[serve].x + 14, y: pl[serve].y - 20, vx: 0, vy: 0, live: false, spd: 0 }; msg = { s: (mode === 1 ? (serve === 1 ? TT("Your serve: tap to hit", "ההגשה שלכם: הקישו כדי להכות") : TT("Computer serves", "המחשב מגיש")) : serve === 1 ? TT("Red serves", "האדום מגיש") : TT("Blue serves", "הכחול מגיש")), a: 1.4 }; wait = 0.8; }
+        function hit(p) { const P = pl[p]; const dx = ball.x - P.x; const auto = (p === 2 && mode === 1) || botOn, O = pl[3 - p]; const f = auto ? (O.x < W / 2 ? 1 : -1) * (0.45 + Math.random() * 0.55) : Math.max(-1, Math.min(1, dx / 22 + (Math.random() - 0.5) * 0.4)); const tx = W / 2 + f * (W / 2 - 40); const sp = Math.min(600, 400 + rally * 14); const a = Math.atan2(WALL - ball.y, tx - ball.x); ball.vx = Math.cos(a) * sp; ball.vy = Math.sin(a) * sp; ball.live = true; ball.toWall = true; ball.spd = sp; turn = 3 - p; rally++; beep(500 + rally * 10, 0.05, "square", 0.03); }
+        function point(w) { pts[w]++; serve = w; Kit.stat("score", mode === 1 ? pts[1] * 30 : 0); beep(w === 1 || mode === 2 ? 880 : 200, 0.2, "triangle", 0.04); msg = { s: (w === 1 ? (mode === 1 ? TT("Your point!", "נקודה שלכם!") : TT("Red's point!", "נקודה לאדום!")) : mode === 1 ? TT("Computer's point", "נקודה למחשב") : TT("Blue's point!", "נקודה לכחול!")) + ` ${pts[1]}–${pts[2]}`, a: 1.6 }; if ((pts[1] >= 11 || pts[2] >= 11) && Math.abs(pts[1] - pts[2]) >= 2) { state = "done"; const p1 = pts[1] > pts[2], sc = mode === 1 ? (p1 ? 300 : 0) + pts[1] * 30 : 0; Kit.stat("score", sc); setTimeout(() => { state = "over"; over(mode === 1 ? `${p1 ? TT("You win!", "ניצחתם!") : TT("The computer wins.", "המחשב ניצח.")} ${pts[1]}–${pts[2]}<br>${TT("Score", "ניקוד")}: ${sc}` : `${p1 ? TT("Red wins!", "האדום ניצח!") : TT("Blue wins!", "הכחול ניצח!")} ${pts[1]}–${pts[2]}`, sc); }, 1200); return; } wait = 1.5; ball.live = false; ball.dead = true; }
+        function canHit(p) { const P = pl[p]; return turn === p && !ball.toWall && Math.hypot(ball.x - P.x, ball.y - P.y) < 34; }
+        function aiMove(p, dt) { const P = pl[p]; let tx, ty; if (turn === p && ball.live && !(p === 2 && mode === 1 && ball.toWall)) { let bx = ball.x, by = ball.y, vx = ball.vx, vy = ball.vy, tw = ball.toWall; for (let k = 0; k < 90; k++) { const s = 1 / 30; if (!tw) { const sp = Math.hypot(vx, vy); const ns = Math.max(0, sp - 200 * s); vx *= ns / (sp || 1); vy *= ns / (sp || 1); } bx += vx * s; by += vy * s; if (bx < L || bx > RR) { vx = -vx * 0.6; vy *= 0.8; } if (by < WALL) { vy = -vy; tw = false; } if (!tw && by > P.y - 30) break; } if (p === 2 && mode === 1) tx += Math.sin(t * 1.3) * 18; tx = bx; ty = Math.max(WALL + 240, Math.min(BACK - 20, by + 10)); } else { tx = W / 2 + (p === 2 ? 40 : -40); ty = H - 150; } const sp = p === 2 && mode === 1 ? 170 + Math.min(40, pts[1] * 4) : 280, dx = tx - P.x, dy = ty - P.y, d = Math.hypot(dx, dy); if (d > 3) { P.x += (dx / d) * Math.min(d, sp * dt); P.y += (dy / d) * Math.min(d, sp * dt); } }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (wait > 0) { wait -= dt; if (wait <= 0 && ball.dead) newPoint(); return; }
+            const humans = mode === 2 ? [1, 2] : [1]; for (const p of [1, 2]) { if (humans.includes(p) && !botOn) { const P = pl[p]; let mx = 0, my = 0; const K = p === 1 && mode === 2 ? ["a", "d", "w", "s"] : ["l", "r", "u", "dn"]; if (mode === 1 || p === 2) { mx = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); my = (Kit.keys.has("dn") ? 1 : 0) - (Kit.keys.has("u") ? 1 : 0); } if (mode === 2 && p === 1) { mx = (Kit.keys.has("d") ? 1 : 0) - (Kit.keys.has("a") ? 1 : 0); my = (Kit.keys.has("s") ? 1 : 0) - (Kit.keys.has("w") ? 1 : 0); } if (P.tx !== null && !mx && !my) { const dx = P.tx - P.x, dy = P.ty - P.y, d = Math.hypot(dx, dy); if (d > 4) { mx = dx / d; my = dy / d; } } P.x = Math.max(L + 10, Math.min(RR - 10, P.x + mx * 290 * dt)); P.y = Math.max(WALL + 230, Math.min(BACK, P.y + my * 290 * dt)); } else aiMove(p, dt); }
+            if (!ball.live) { const P = pl[turn]; ball.x = P.x + 14; ball.y = P.y - 20; if (!humans.includes(turn) || botOn) { if (rally === 0) hit(turn); } return; }
+            if (!ball.toWall) { const sp = Math.hypot(ball.vx, ball.vy), ns = Math.max(0, sp - 200 * dt); ball.vx *= ns / (sp || 1); ball.vy *= ns / (sp || 1); } ball.x += ball.vx * dt; ball.y += ball.vy * dt; trail.push([ball.x, ball.y]); if (trail.length > 14) trail.shift(); if (ball.x < L) { ball.x = L; ball.vx = Math.abs(ball.vx) * 0.6; ball.vy *= 0.8; } if (ball.x > RR) { ball.x = RR; ball.vx = -Math.abs(ball.vx) * 0.6; ball.vy *= 0.8; } if (ball.y < WALL) { ball.y = WALL; ball.vy = Math.abs(ball.vy) * 0.85; ball.vx *= 0.85; ball.toWall = false; beep(250, 0.03, "square", 0.02); }
+            for (const p of [1, 2]) if (canHit(p) && (!humans.includes(p) || botOn || autoHit)) hit(p);
+            if (!ball.toWall && (ball.y > BACK + 20 || Math.hypot(ball.vx, ball.vy) < 50)) point(3 - turn); }
+        let botOn = false, autoHit = true;
+        function draw() { ctx.fillStyle = "#e9edc9"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#ccd5ae"; ctx.fillRect(L, WALL, RR - L, BACK - WALL + 40); ctx.strokeStyle = "#d62828"; ctx.lineWidth = 3; ctx.strokeRect(L, WALL, RR - L, BACK - WALL + 40); ctx.beginPath(); ctx.moveTo(L, WALL + 250); ctx.lineTo(RR, WALL + 250); ctx.moveTo(W / 2, WALL + 250); ctx.lineTo(W / 2, BACK + 40); ctx.stroke(); ctx.fillStyle = "#adb5bd"; ctx.fillRect(L - 6, WALL - 18, RR - L + 12, 18); ctx.fillStyle = "#d62828"; ctx.fillRect(L - 6, WALL - 4, RR - L + 12, 4);
+            if (!pl.length) { if (state === "mode") drawModes(TT("Squash", "סקווש")); return; } for (const p of [1, 2]) { const P = pl[p]; ctx.fillStyle = "rgba(0,0,0,.15)"; ctx.beginPath(); ctx.ellipse(P.x, P.y + 14, 16, 6, 0, 0, 7); ctx.fill(); ctx.fillStyle = P.col; ctx.beginPath(); ctx.arc(P.x, P.y, 16, 0, 7); ctx.fill(); if (turn === p && ball.live && !ball.toWall) { ctx.strokeStyle = P.col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(P.x, P.y, 34, 0, 7); ctx.stroke(); } ctx.strokeStyle = "#495057"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(P.x + 10, P.y - 6); ctx.lineTo(P.x + 22, P.y - 22); ctx.stroke(); ctx.beginPath(); ctx.ellipse(P.x + 26, P.y - 28, 7, 9, 0.5, 0, 7); ctx.stroke(); }
+            ctx.strokeStyle = "rgba(0,0,0,.12)"; ctx.lineWidth = 6; ctx.beginPath(); trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); if (ball && !ball.dead) { ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.arc(ball.x, ball.y, 6, 0, 7); ctx.fill(); if (ball.live && !ball.toWall) { ctx.fillStyle = pl[turn].col; ctx.beginPath(); ctx.arc(ball.x, ball.y, 3, 0, 7); ctx.fill(); } }
+            Kit.text(ctx, `${pts[1]}`, 18, 30, 26, "#ef476f", "left", undefined, 900); Kit.text(ctx, `${pts[2]}`, W - 18, 30, 26, "#4cc9f0", "right", undefined, 900); Kit.text(ctx, TT("First to 11", "הראשון ל-11"), W / 2, 22, 12, "#6c757d", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, WALL + 120, 18, "#212529", "center", undefined, 900); else if (ball && ball.live) Kit.text(ctx, turn === 1 ? (mode === 1 ? TT("Your shot", "המכה שלכם") : TT("Red's shot", "המכה של האדום")) : mode === 1 ? TT("Computer's shot", "המכה של המחשב") : TT("Blue's shot", "המכה של הכחול"), W / 2, WALL + 120, 14, turn === 1 ? "#ef476f" : "#4cc9f0", "center", undefined, 900);
+            if (state === "mode") drawModes(TT("Squash", "סקווש")); }
+        Kit.onKeys({ ArrowLeft: "l", ArrowRight: "r", ArrowUp: "u", ArrowDown: "dn", KeyA: "a", KeyD: "d", KeyW: "w", KeyS: "s", Space: "hit" }, (k) => { if (k === "hit" && state === "play" && !ball.live && wait <= 0) hit(turn); });
+        const nearest = (p) => (mode === 1 ? 1 : p.y > H / 2 && p.x < W / 2 ? 1 : p.x < W / 2 ? 1 : 2);
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (!ball.live && wait <= 0 && (mode === 2 || turn === 1)) { hit(turn); return; } const who = mode === 1 ? 1 : turn; pl[who].tx = p.x; pl[who].ty = p.y; }); cv.addEventListener("pointermove", (e) => { if (state !== "play" || !(e.buttons || e.pointerType === "touch")) return; const p = Kit.point(cv, e), who = mode === 1 ? 1 : turn; pl[who].tx = p.x; pl[who].ty = p.y; }); addEventListener("pointerup", () => { if (pl[1]) for (const p of [1, 2]) { pl[p].tx = null; pl[p].ty = null; } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.033)); draw(); }).start();
+        if (window.__test) window.__test.sh = { get s() { return { state, p1: pts[1], p2: pts[2], rally, turn, live: ball && ball.live, tw: ball && ball.toWall, bx: ball && Math.round(ball.x), by: ball && Math.round(ball.y), sp: ball && Math.round(Math.hypot(ball.vx, ball.vy)), wait: +wait.toFixed(2) }; }, ai() { if (state === "mode") return begin(1); botOn = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על סקווש</h2><p>סקווש הומצא בבית ספר בלונדון בערך בשנת 1830. הוא נחשב לאחד מענפי המחבט התובעניים ביותר, כי השחקנים רודפים אחרי הכדור במגרש קטן בלי הפסקה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / רווח</td><td>הגשה</td></tr><tr><td>גרירה / חיצים</td><td>תזוזה</td></tr><tr><td>WASD</td><td>השחקן האדום (2 שחקנים)</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>הטבעת מראה של מי המכה.</li><li>החילופים מהירים יותר ככל שהם נמשכים.</li><li>לפינות הכי קשה להגיע.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Squash</h3><p>Your player hits automatically when close.</p><p>Winning a point gives you the serve.</p><p>You need a 2-point lead to win.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Tennis/tennis">טניס</a><a href="/he/TableTennis/tabletennis">טניס שולחן</a><a href="/he/Badminton/badminton">בדמינטון</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="דהרו במסלול קפיצות ראווה ועברו כל מכשול. החזיקו כדי לאסוף את הסוס, שחררו כדי לקפוץ. מכשולים רחבים ומכשולי מים צריכים יותר כוח, וכל מוט שנופל עולה 4 עונשין!">
+    <title>קפיצות ראווה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/HorseJump/horsejump"><link rel="alternate" hreflang="en" href="https://noamtoder.com/HorseJump/horsejump"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/HorseJump/horsejump"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/HorseJump/horsejump">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קפיצות ראווה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קפיצות ראווה</h2>
+                <p id="startText">הסוס דוהר לבד. החזיקו את המסך (או רווח) כדי לאסוף אותו: הפס מתחת לסוס מתמלא. שחררו כדי לקפוץ: פס מלא יותר פירושו קפיצה גבוהה וארוכה יותר. מכשולים זקופים גבוהים צריכים החזקה טובה; מכשולים רחבים (שני זוגות מוטות) צריכים יותר; ומכשול המים צריך זינוק ארוך ושטוח מעל הפס הכחול. הפלת מוט או נחיתה במים עולים 4 עונשין. סיום לאט מהזמן המותר מוסיף עונשי זמן. סיבוב נקי הוא אפס עונשין.</p>
+                <button class="btn" id="startBtn">🐎 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">קפצו קצת לפני המכשול, לא ממש מתחתיו.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Horse Jump: gallop round a show-jumping course and clear every fence. Hold to gather your horse, let go to jump. Big oxers and wide water jumps need more power, and every knocked pole costs 4 faults!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "horsejumpBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const GY = H - 130, HX = 130; let state = "ready", t = 0, wx = 0, sp = 230, hy = 0, vy = 0, air = false, hold = false, charge = 0, fences = [], faults = 0, time = 0, fi = 0, msg = null, bot = null, poles = [], fin = 0;
+        const TYPES = [{ k: "v", w: 12, h: 52 }, { k: "v", w: 12, h: 64 }, { k: "o", w: 50, h: 52 }, { k: "o", w: 64, h: 60 }, { k: "w", w: 110, h: 0 }, { k: "v", w: 12, h: 72 }];
+        function start() { wx = 0; sp = 230; hy = 0; vy = 0; air = false; hold = false; charge = 0; faults = 0; time = 0; fi = 0; poles = []; fin = 0; fences = []; let x = 700; for (let i = 0; i < 12; i++) { const T = TYPES[i < 3 ? i % 2 : (Math.random() * TYPES.length) | 0]; fences.push({ x, ...T, hit: false, n: i + 1 }); x += 420 + Math.random() * 260; } state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Hold to gather, let go to jump!", "החזיקו כדי להתכונן, שחררו כדי לקפוץ!"), a: 1.8 }; }
+        function jump() { if (air || state !== "play") return; air = true; vy = -(330 + charge * 360); beep(400 + charge * 300, 0.06, "triangle", 0.03); charge = 0; }
+        function update(dt) { if (msg) msg.a -= dt; poles.forEach((p) => { p.vy += 900 * dt; p.x += p.vx * dt; p.y = Math.min(GY, p.y + p.vy * dt); p.r += p.vr * dt; if (p.y >= GY) { p.vx *= 0.9; p.vr *= 0.8; } }); if (state !== "play") return; time += dt; const holding = bot !== null ? bot : hold || Kit.keys.has("j"); if (holding && !air) charge = Math.min(1, charge + dt / 0.55); if (!holding && charge > 0 && !air) jump(); wx += sp * dt; if (air) { vy += 1300 * dt; hy += vy * dt; if (hy >= 0) { hy = 0; air = false; beep(160, 0.04, "square", 0.02); } }
+            const feet = -hy; for (const f of fences) { const fx = f.x - wx; if (!f.passed && fx + f.w < HX - 30) { f.passed = true; fi++; if (!f.hit) beep(880, 0.05, "triangle", 0.03); } if (f.hit || f.passed) continue; if (fx < HX + 34 && fx + f.w > HX - 30) { if (f.k === "w") { if (!air && fx < HX && fx + f.w > HX) { f.hit = true; faults += 4; beep(200, 0.2, "sawtooth", 0.04); msg = { s: TT("Splash! 4 faults", "שפריץ! 4 עונשין"), a: 1 }; } } else if (feet < f.h - 4) { f.hit = true; faults += 4; beep(220, 0.2, "sawtooth", 0.04); msg = { s: TT("Pole down! 4 faults", "מוט נפל! 4 עונשין"), a: 1 }; poles.push({ x: f.x + f.w / 2, y: GY - f.h, vx: 120, vy: -100, r: 0, vr: 4 }); if (!air) sp = 170; } } }
+            sp += (230 + fi * 6 - sp) * dt; const last = fences[fences.length - 1]; if (wx > last.x + 400) { state = "done"; const allowed = (last.x + 400) / 210, over_t = Math.max(0, time - allowed), tf = Math.ceil(over_t), total = faults + tf, sc = Math.max(0, 1000 - total * 50 + (total === 0 ? 300 : 0)); Kit.stat("score", sc); Kit.tune(total ? [523, 659] : [523, 659, 784, 1046], 0.08, "triangle", 0.05); setTimeout(() => { state = "over"; over(`${total === 0 ? TT("Clear round!", "סיבוב נקי!") : TT(`${total} faults`, `${total} עונשין`)}<br>${TT("Time", "זמן")}: ${time.toFixed(1)} s<br>${TT("Score", "ניקוד")}: ${sc}`, sc); }, 900); } }
+        function horse(x, y, leg) { ctx.save(); ctx.translate(x, y); ctx.fillStyle = "#7f4f24"; ctx.strokeStyle = "#582f0e"; ctx.lineWidth = 6; ctx.lineCap = "round"; const L = air ? [0.7, -0.6, 0.8, -0.5] : [Math.sin(leg) * 0.6, Math.sin(leg + 3) * 0.6, Math.sin(leg + 1.5) * 0.6, Math.sin(leg + 4.5) * 0.6]; [[-24, L[0]], [-16, L[1]], [18, L[2]], [26, L[3]]].forEach(([lx, a]) => { ctx.beginPath(); ctx.moveTo(lx, -30); ctx.lineTo(lx + Math.sin(a) * 28, -30 + Math.cos(a) * 28); ctx.stroke(); }); ctx.beginPath(); ctx.ellipse(0, -40, 36, 16, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(26, -48); ctx.lineTo(44, -78); ctx.lineTo(56, -72); ctx.lineTo(36, -40); ctx.fill(); ctx.beginPath(); ctx.ellipse(54, -74, 13, 7, 0.4, 0, 7); ctx.fill(); ctx.fillStyle = "#3d2b1f"; ctx.beginPath(); ctx.moveTo(-34, -46); ctx.quadraticCurveTo(-54, -36, -50, -16); ctx.lineTo(-44, -38); ctx.fill(); ctx.fillStyle = "#1d3557"; ctx.beginPath(); ctx.ellipse(4, -64, 8, 14, -0.2, 0, 7); ctx.fill(); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(8, -82, 7, 0, 7); ctx.fill(); ctx.restore(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#bde0fe"); g.addColorStop(0.6, "#e0f2ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#95d5b2"; for (let k = 0; k < 6; k++) { const x = ((k * 160 - wx * 0.3) % (W + 160) + W + 160) % (W + 160) - 80; ctx.beginPath(); ctx.arc(x, GY - 40, 70, Math.PI, 0); ctx.fill(); } ctx.fillStyle = "#74c69d"; ctx.fillRect(0, GY, W, H - GY); ctx.fillStyle = "#fff"; for (let k = 0; k < 12; k++) { const x = ((k * 60 - wx) % (W + 60) + W + 60) % (W + 60) - 30; ctx.fillRect(x, GY - 26, 4, 26); } ctx.fillRect(0, GY - 22, W, 3);
+            for (const f of fences) { const fx = f.x - wx; if (fx < -150 || fx > W + 50) continue; if (f.k === "w") { ctx.fillStyle = "#48cae4"; ctx.fillRect(fx, GY - 2, f.w, 10); ctx.fillStyle = "#fff"; ctx.fillRect(fx - 4, GY - 14, 4, 14); continue; } for (const px of f.k === "o" ? [fx, fx + f.w] : [fx]) { ctx.fillStyle = "#fff"; ctx.fillRect(px - 3, GY - f.h - 14, 6, f.h + 14); if (!(f.hit && px === (f.k === "o" ? fx + f.w : fx))) for (let k = 0; k < 2; k++) { ctx.fillStyle = k ? "#e63946" : "#fff"; ctx.fillRect(px - 2, GY - f.h + k * 18, f.k === "o" && px === fx ? f.w : 6, 6); ctx.fillStyle = "#e63946"; for (let s = 0; s < 3; s++) ctx.fillRect(px - 2 + s * 16, GY - f.h + k * 18, 8, 6); } } Kit.text(ctx, String(f.n), fx + f.w / 2, GY - f.h - 26, 13, "#1d3557", "center", undefined, 900); }
+            for (const p of poles) { ctx.save(); ctx.translate(p.x - wx, p.y); ctx.rotate(p.r); ctx.fillStyle = "#e63946"; ctx.fillRect(-26, -3, 52, 6); ctx.restore(); }
+            horse(HX, GY + hy, wx / 18); if (charge > 0 && !air) { ctx.fillStyle = "rgba(0,0,0,.2)"; Kit.rr(ctx, HX - 40, GY + 20, 80, 10, 5); ctx.fill(); ctx.fillStyle = charge > 0.8 ? "#e63946" : "#2a9d8f"; Kit.rr(ctx, HX - 40, GY + 20, 80 * charge, 10, 5); ctx.fill(); }
+            Kit.text(ctx, `${TT("Faults", "עונשין")}: ${faults}`, 14, 28, 18, "#1d3557", "left", undefined, 900); Kit.text(ctx, `⏱ ${time.toFixed(1)}`, W - 14, 28, 18, "#1d3557", "right", undefined, 900); Kit.text(ctx, `${TT("Fence", "מכשול")} ${Math.min(12, fi + 1)}/12`, W / 2, 28, 15, "#1d3557", "center", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 110, 20, "#c1121f", "center", undefined, 900); Kit.text(ctx, TT("Taller fences and water need a longer hold", "מכשולים גבוהים ומים צריכים החזקה ארוכה יותר"), W / 2, H - 30, 13, "#1b4332"); }
+        Kit.onKeys({ Space: "j", ArrowUp: "j", KeyW: "j" }); cv.addEventListener("pointerdown", () => (hold = true)); addEventListener("pointerup", () => (hold = false)); addEventListener("pointercancel", () => (hold = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.hj = { get s() { return { state, faults, fi, hits: fences.filter((f) => f.hit).map((f) => f.k + f.h + "/" + f.w).join(" ") }; }, ai() { if (state !== "play") { bot = null; return; } const f = fences.find((f) => !f.passed && f.x - wx + f.w > HX - 30); if (!f || air) { bot = false; return; } const fx0 = f.x - wx; if (fx0 > 420) { bot = false; return; } const clears = (c) => { const v0 = 330 + c * 360; for (let tt = 0; tt < 2; tt += 0.01) { const y = v0 * tt - 650 * tt * tt; if (y < 0) { if (f.k === "w") { const fx = fx0 - sp * tt; if (fx < HX && fx + f.w > HX) return false; } break; } const fx = fx0 - sp * tt; const over = fx < HX + 34 && fx + f.w > HX - 30; if (over && f.k !== "w" && y < f.h + 2) return false; if (f.k === "w" && fx < HX && fx + f.w > HX && y <= 0) return false; } const T = v0 / 650; if (f.k === "w") return fx0 - sp * T + f.w < HX - 4; return fx0 - sp * T + f.w < HX - 30; }; if (charge > 0.05 && clears(charge)) { bot = false; return; } bot = true; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קפיצות ראווה</h2><p>קפיצות ראווה הן אחד משלושה ענפי רכיבה אולימפיים. הרוכבים הולכים ברגל במסלול לפני שהם רוכבים בו וסופרים את הצעדים בין המכשולים.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה / רווח</td><td>איסוף</td></tr><tr><td>שחרור</td><td>קפיצה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>מכשולים רחבים צריכים קפיצה מוקדמת וחזקה יותר.</li><li>שימו לב למספרים מעל כל מכשול.</li><li>מוטות שנפלו מאטים את הסוס.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Horse Jump</h3><p>A clear round earns a big bonus.</p><p>The water jump is the longest.</p><p>The horse speeds up slightly as you go.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/Hurdles/hurdles">ריצת משוכות</a><a href="/he/PoleVault/polevault">קפיצה במוט</a><a href="/he/SkiJump/skijump">קפיצה לגובה בסקי</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

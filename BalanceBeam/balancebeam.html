@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Balance Beam: a free gymnastics balance and rhythm game. Stay on the beam and hit leaps, spins and handstands in time.">
+    <title>Balance Beam · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/BalanceBeam/balancebeam"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BalanceBeam/balancebeam"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BalanceBeam/balancebeam"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BalanceBeam/balancebeam"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Balance <span>Beam</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Balance Beam</h2>
+                <p id="startText">The meter at the top shows your balance. Hold the left or right lean button (or ← →) to push the needle back to the middle. Moves slide along the track towards the yellow line: when one reaches it, tap the matching button: ⬆️ Leap (↑), 🔄 Spin (Space) or 🤸 Handstand (↓). Hitting moves right on the line scores more, and a run of moves builds a combo. Each move wobbles your balance, so get ready to correct. If the needle reaches the end, you fall. Finish the 45-second routine for a dismount bonus.</p>
+                <button class="btn" id="startBtn">🤸 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Correct your balance between moves, not during them.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Balance Beam: perform a gymnastics routine on the narrow beam! Keep your balance by leaning left and right, and hit each move as it reaches the line: leaps, spins and handstands. Don't fall off!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "balancebeamBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LINE = 120, MV = [{ k: "j", e: "⬆️", n: [TT("Leap", "זינוק")], kick: 0.35 }, { k: "s", e: "🔄", n: [TT("Spin", "סיבוב")], kick: 0.45 }, { k: "h", e: "🤸", n: [TT("Handstand", "עמידת ידיים")], kick: 0.55 }];
+        let state = "ready", t = 0, bal = 0, bv = 0, moves = [], score = 0, time = 0, combo = 0, msg = null, bot = null, pose = null, poseT = 0, spawnT = 1.5, fell = 0, stars = [];
+        const DUR = 45;
+        function start() { bal = 0; bv = 0; moves = []; score = 0; time = 0; combo = 0; pose = null; spawnT = 2; fell = 0; stars = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Balance, and hit the moves!", "שמרו על איזון ובצעו את התנועות!"), a: 1.6 }; }
+        function hit(k) { if (state !== "play") return; const m = moves.find((m) => !m.done && Math.abs(m.x - LINE) < 46); if (!m) { combo = 0; bv += (Math.random() - 0.5) * 0.6; beep(160, 0.06, "square", 0.02); return; } if (MV[m.t].k !== k) { m.done = "miss"; combo = 0; bv += (Math.random() < 0.5 ? -1 : 1) * 0.7; msg = { s: TT("Wrong move!", "תנועה לא נכונה!"), a: 0.8 }; beep(160, 0.1, "square", 0.03); return; } const q = 1 - Math.abs(m.x - LINE) / 46; m.done = "ok"; combo++; const p = Math.round((40 + q * 60) * (1 + combo * 0.1)); score += p; Kit.stat("score", score); pose = m.t; poseT = 0.7; bv += (Math.random() < 0.5 ? -1 : 1) * MV[m.t].kick; stars.push({ s: (q > 0.7 ? TT("Perfect ", "מושלם ") : "") + "+" + p, a: 0.9 }); beep(600 + q * 400, 0.06, "triangle", 0.04); }
+        function update(dt) { if (msg) msg.a -= dt; stars.forEach((s) => (s.a -= dt)); stars = stars.filter((s) => s.a > 0); if (state === "fall") { fell += dt; if (fell > 1.3) { state = "over"; over(`${TT("You fell off!", "נפלתם!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); } return; } if (state !== "play") return; time += dt; poseT = Math.max(0, poseT - dt); if (!poseT) pose = null;
+            let st = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); const ps = [...ptrs.values()].filter((p) => p.y > H - 170 && p.y < H - 90); if (ps.length) st = ps.some((p) => p.x > W / 2) ? 1 : -1; if (bot !== null) st = bot; const inst = 1.5 + time * 0.04; bv += (bal * inst + (Math.random() - 0.5) * (0.8 + time * 0.02) + st * 2.4) * dt; bv *= 1 - 0.8 * dt; bal += bv * dt; if (Math.abs(bal) > 1) { state = "fall"; fell = 0; beep(120, 0.5, "sawtooth", 0.05); return; }
+            spawnT -= dt; if (spawnT <= 0 && time < DUR - 3) { moves.push({ t: (Math.random() * 3) | 0, x: W + 30, done: false }); spawnT = Math.max(0.9, 2 - time * 0.025) * (0.8 + Math.random() * 0.5); } const sp = 150 + time * 1.5; for (const m of moves) { m.x -= sp * dt; if (!m.done && m.x < LINE - 46) { m.done = "miss"; combo = 0; } } moves = moves.filter((m) => m.x > -40);
+            if (time >= DUR) { state = "done"; score += 200; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.08, "triangle", 0.05); msg = { s: TT("Dismount! +200", "ירידה מהקורה! ‎+200"), a: 1.5 }; setTimeout(() => { state = "over"; over(`${TT("Routine complete!", "התרגיל הושלם!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); }, 1300); } }
+        function gymnast(x, y, lean, ps, fallK) { ctx.save(); ctx.translate(x, y); ctx.rotate(lean * 0.5 + (fallK || 0) * Math.sign(lean) * 1.4); ctx.translate(0, (fallK || 0) * 120); ctx.strokeStyle = "#7209b7"; ctx.lineWidth = 7; ctx.lineCap = "round"; if (ps === 2) { ctx.rotate(Math.PI); ctx.translate(0, 74); } const leap = ps === 0 ? Math.sin((1 - poseT / 0.7) * Math.PI) : 0; ctx.translate(0, -leap * 40); ctx.beginPath(); ctx.moveTo(0, -34); if (ps === 0) { ctx.lineTo(-26, -8); ctx.moveTo(0, -34); ctx.lineTo(26, -14); } else { ctx.lineTo(-7, 0); ctx.moveTo(0, -34); ctx.lineTo(7, 0); } ctx.stroke(); ctx.strokeStyle = "#f72585"; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(0, -64); ctx.stroke(); ctx.strokeStyle = "#ffd6a5"; ctx.lineWidth = 5; const arm = ps === 1 ? Math.sin(t * 30) : 1; ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(-24 * arm, -76); ctx.moveTo(0, -60); ctx.lineTo(24 * arm, -76); ctx.stroke(); ctx.fillStyle = "#ffd6a5"; ctx.beginPath(); ctx.arc(0, -78, 9, 0, 7); ctx.fill(); ctx.fillStyle = "#6f1d1b"; ctx.beginPath(); ctx.arc(0, -82, 9, Math.PI, 0); ctx.fill(); ctx.restore(); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#14213d"); g.addColorStop(1, "#3c096c"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 5; k++) { ctx.fillStyle = `rgba(255,255,200,${0.05 + 0.03 * Math.sin(t + k)})`; ctx.beginPath(); ctx.moveTo(60 + k * 90, 0); ctx.lineTo(20 + k * 90, 330); ctx.lineTo(120 + k * 90, 330); ctx.fill(); } ctx.fillStyle = "#3a5a40"; ctx.fillRect(0, 380, W, 20); ctx.fillStyle = "#c9ada7"; ctx.fillRect(40, 300, W - 80, 12); ctx.fillStyle = "#6c757d"; ctx.fillRect(80, 312, 8, 70); ctx.fillRect(W - 88, 312, 8, 70); gymnast(W / 2, 300, bal, pose, state === "fall" ? Math.min(1, fell) : 0);
+            ctx.fillStyle = "rgba(0,0,0,.35)"; Kit.rr(ctx, 40, 90, W - 80, 14, 7); ctx.fill(); ctx.fillStyle = Math.abs(bal) > 0.7 ? "#ef476f" : "#80ed99"; ctx.fillRect(W / 2 + bal * (W - 80) / 2 - 6, 86, 12, 22); ctx.fillStyle = "#fff"; ctx.fillRect(W / 2 - 1, 90, 2, 14);
+            ctx.fillStyle = "rgba(255,255,255,.08)"; ctx.fillRect(0, 130, W, 56); ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(LINE, 126); ctx.lineTo(LINE, 190); ctx.stroke(); for (const m of moves) { ctx.globalAlpha = m.done ? 0.3 : 1; ctx.fillStyle = m.done === "ok" ? "#80ed99" : "#fff"; ctx.beginPath(); ctx.arc(m.x, 158, 22, 0, 7); ctx.fill(); Kit.text(ctx, MV[m.t].e, m.x, 159, 22); ctx.globalAlpha = 1; } for (const s of stars) Kit.text(ctx, s.s, W / 2, 230 - (0.9 - s.a) * 30, 16, "#ffd166", "center", undefined, 900);
+            const MB = [[W / 2 - 165, 0], [W / 2 - 55, 1], [W / 2 + 55, 2]]; ctx.fillStyle = "#4361ee"; Kit.rr(ctx, 20, H - 165, W / 2 - 30, 70, 14); ctx.fill(); Kit.rr(ctx, W / 2 + 10, H - 165, W / 2 - 30, 70, 14); ctx.fill(); Kit.text(ctx, TT("◀ lean", "◀ הטיה"), W / 4, H - 130, 18, "#fff", "center", undefined, 900); Kit.text(ctx, TT("lean ▶", "הטיה ▶"), (W * 3) / 4, H - 130, 18, "#fff", "center", undefined, 900); MV.forEach((m, i) => { const x = 30 + i * 145; ctx.fillStyle = "#f72585"; Kit.rr(ctx, x, H - 80, 130, 64, 14); ctx.fill(); Kit.text(ctx, `${m.e} ${m.n[0]}`, x + 65, H - 48, 15, "#fff", "center", undefined, 900); });
+            Kit.text(ctx, String(score), W / 2, 34, 24, "#fff", "center", undefined, 900); Kit.text(ctx, `⏱ ${Math.max(0, Math.ceil(DUR - time))}`, W - 14, 34, 17, "#fff", "right", undefined, 900); if (combo > 1) Kit.text(ctx, `${TT("Combo", "רצף")} ×${combo}`, 14, 34, 15, "#ffd166", "left", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 66, 15, "#ffd166", "center", undefined, 900); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); if (p.y > H - 84) { const i = Math.floor((p.x - 30) / 145); if (i >= 0 && i < 3) hit(MV[i].k); } }); Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "j", KeyW: "j", Space: "s", KeyS: "s", ArrowDown: "h", KeyH: "h" }, (k) => "jsh".includes(k) && hit(k));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.bb = { get s() { return { state, score, time: Math.floor(time) }; }, ai() { if (state !== "play") { bot = null; return; } const pr = bal + bv * 0.5; bot = pr > 0.04 ? -1 : pr < -0.04 ? 1 : 0; const m = moves.find((m) => !m.done && Math.abs(m.x - LINE) < 14); if (m && Math.random() < 0.9) hit(MV[m.t].k); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Balance Beam</h2><p>A real balance beam is just 10 centimetres wide and 1.25 metres off the floor. Gymnasts perform leaps, turns and flips on it as if it were solid ground.</p></section>
+        <section><h3>How to play</h3><table><tr><td>◀ / ▶ lean (← →)</td><td>Balance</td></tr><tr><td>⬆️ 🔄 🤸 (↑ Space ↓)</td><td>Do the move</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>The needle turns red when you're close to falling.</li><li>Wrong buttons wobble you a lot.</li><li>Handstands wobble the most.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Balance Beam</h3><p>Moves come faster later on.</p><p>Missed moves break your combo.</p><p>The dismount bonus is worth 200.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Tightrope/tightrope">Tightrope</a><a href="/RhythmTap/rhythmtap">Rhythm Tap</a><a href="/TrampTricks/tramptricks">Tramp Tricks</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
