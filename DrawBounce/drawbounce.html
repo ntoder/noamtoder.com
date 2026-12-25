@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Draw Bounce: a free line-drawing physics puzzle. Draw ramps and bouncers to guide a falling ball into the cup.">
+    <title>Draw Bounce · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/DrawBounce/drawbounce"><link rel="alternate" hreflang="en" href="https://noamtoder.com/DrawBounce/drawbounce"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/DrawBounce/drawbounce"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/DrawBounce/drawbounce"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Draw <span>Bounce</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Draw Bounce</h2>
+                <p id="startText">Draw lines with your finger or mouse. Press Drop (or Space) and the ball falls from the spout, bouncing off your lines and any red bars. Get it to land in the yellow cup. If it misses, your lines stay so you can change them: press Clear to start again. The ink bar shows how much you have left. Fewer tries and less ink score more.</p>
+                <button class="btn" id="startBtn">✏️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">A gently sloping line rolls the ball sideways; a steep one bounces it.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Draw Bounce: draw lines to bounce the falling ball into the cup. You only have a little ink, so every line counts!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "drawbounceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        function stepBall(b, segs, dt, rest, fric) { b.vy += 700 * dt; b.x += b.vx * dt; b.y += b.vy * dt; let hit = false; for (const s of segs) { const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((b.x - s.x1) * dx + (b.y - s.y1) * dy) / L2)), px = s.x1 + dx * u, py = s.y1 + dy * u, ex = b.x - px, ey = b.y - py, d = Math.hypot(ex, ey); if (d < b.r && d > 0) { const nx = ex / d, ny = ey / d, vn = b.vx * nx + b.vy * ny; b.x = px + nx * b.r; b.y = py + ny * b.r; if (vn < 0) { b.vx -= (1 + rest) * vn * nx; b.vy -= (1 + rest) * vn * ny; const tx = -ny, ty = nx, vt = b.vx * tx + b.vy * ty; b.vx -= vt * fric * tx; b.vy -= vt * fric * ty; } hit = true; } } return hit; }
+        let drawing = null, ink = 0; const INKMAX = 520; const segLen = (s) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+        function inkUsed() { return lines.reduce((a, s) => a + segLen(s), 0); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || phase !== "draw") return; const p = Kit.point(cv, e); if (uiHit(p)) return; drawing = p; }); cv.addEventListener("pointermove", (e) => { if (!drawing) return; const p = Kit.point(cv, e), L = Math.hypot(p.x - drawing.x, p.y - drawing.y); if (L > 10 && inkUsed() + L <= INKMAX) { lines.push({ x1: drawing.x, y1: drawing.y, x2: p.x, y2: p.y }); drawing = p; } }); addEventListener("pointerup", () => (drawing = null));
+        function drawInk() { ctx.fillStyle = "rgba(0,0,0,.25)"; Kit.rr(ctx, 14, H - 30, 150, 14, 7); ctx.fill(); ctx.fillStyle = "#3a86ff"; Kit.rr(ctx, 14, H - 30, 150 * Math.max(0, 1 - inkUsed() / INKMAX), 14, 7); ctx.fill(); Kit.text(ctx, TT("ink", "דיו"), 90, H - 23, 10, "#fff", "center", undefined, 900); }
+
+        let state = "ready", t = 0, lines = [], blocks = [], cup = null, spout = null, ball = null, level = 1, tries = 0, score = 0, phase = "draw", msg = null, wait = 0;
+        const BT = { go: { x: W - 110, y: H - 44, w: 96, h: 36 }, clr: { x: W - 210, y: H - 44, w: 90, h: 36 } }, inB = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h, uiHit = (p) => inB(p, BT.go) || inB(p, BT.clr);
+        function newLevel() { lines = []; ball = null; tries = 0; phase = "draw"; spout = { x: 60 + Math.random() * (W - 120), y: 60 }; let cx; do { cx = 50 + Math.random() * (W - 100); } while (Math.abs(cx - spout.x) < 120); cup = { x: cx, y: H - 110 - Math.random() * 160 }; blocks = []; for (let k = 0; k < Math.min(4, level - 1); k++) { const bx = 40 + Math.random() * (W - 120), by = 160 + Math.random() * (H - 360); if (Math.abs(bx - cup.x) < 80 && Math.abs(by - cup.y) < 80) continue; blocks.push({ x1: bx, y1: by, x2: bx + 50 + Math.random() * 60, y2: by + (Math.random() - 0.5) * 60 }); } msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.2 }; }
+        function start() { level = 1; score = 0; newLevel(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function go() { if (phase !== "draw") return; ball = { x: spout.x, y: spout.y + 14, vx: 0, vy: 0, r: 10 }; tries++; phase = "drop"; wait = 7; }
+        const cupSegs = () => [{ x1: cup.x - 30, y1: cup.y - 40, x2: cup.x - 24, y2: cup.y }, { x1: cup.x + 30, y1: cup.y - 40, x2: cup.x + 24, y2: cup.y }, { x1: cup.x - 24, y1: cup.y, x2: cup.x + 24, y2: cup.y }];
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (phase === "win") { wait -= dt; if (wait <= 0) { level++; if (level > 15) { state = "over"; over(`${TT("All 15 levels done!", "כל 15 השלבים הושלמו!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newLevel(); } return; }
+            if (phase === "drop") { wait -= dt; const segs = [...lines, ...blocks, ...cupSegs()]; for (let k = 0; k < 4; k++) stepBall(ball, segs, dt / 4, 0.75, 0.02); if (Math.abs(ball.x - cup.x) < 22 && ball.y > cup.y - 34 && ball.y < cup.y && Math.hypot(ball.vx, ball.vy) < 260) { phase = "win"; wait = 1.4; const pts = Math.max(50, 200 - (tries - 1) * 40) + Math.round((1 - inkUsed() / INKMAX) * 100); score += pts; Kit.stat("score", score); msg = { s: TT(`In the cup! +${pts}`, `בכוס! +${pts}`), a: 1.4 }; Kit.tune([523, 659, 784], 0.07, "triangle", 0.05); }
+                else if (ball.y > H + 30 || ball.x < -30 || ball.x > W + 30 || wait <= 0) { phase = "draw"; ball = null; msg = { s: TT("Try again: change your lines", "נסו שוב: שנו את הקווים"), a: 1.2 }; beep(200, 0.15, "triangle", 0.03); } } }
+        function draw() { ctx.fillStyle = "#fdf0d5"; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = "rgba(0,48,73,.07)"; for (let y = 40; y < H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); } if (!spout) return;
+            ctx.fillStyle = "#669bbc"; Kit.rr(ctx, spout.x - 16, spout.y - 30, 32, 30, 6); ctx.fill(); ctx.strokeStyle = "#c1121f"; ctx.lineWidth = 6; ctx.lineCap = "round"; for (const b of blocks) { ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); }
+            ctx.fillStyle = "#ffb703"; ctx.beginPath(); ctx.moveTo(cup.x - 30, cup.y - 40); ctx.lineTo(cup.x + 30, cup.y - 40); ctx.lineTo(cup.x + 24, cup.y); ctx.lineTo(cup.x - 24, cup.y); ctx.fill(); ctx.strokeStyle = "#fb8500"; ctx.lineWidth = 3; ctx.stroke();
+            ctx.strokeStyle = "#003049"; ctx.lineWidth = 5; for (const s of lines) { ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); }
+            if (ball) { ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, 7); ctx.fill(); } else { ctx.fillStyle = "rgba(230,57,70,.4)"; ctx.beginPath(); ctx.arc(spout.x, spout.y + 14, 10, 0, 7); ctx.fill(); }
+            drawInk(); for (const [k, b] of Object.entries(BT)) { ctx.fillStyle = k === "go" ? "#2a9d8f" : "#adb5bd"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, k === "go" ? TT("▶ Drop", "▶ שחרור") : TT("✕ Clear", "✕ ניקוי"), b.x + b.w / 2, b.y + b.h / 2, 14, "#fff", "center", undefined, 900); }
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}/15`, 14, 22, 15, "#003049", "left", undefined, 900); Kit.text(ctx, String(score), W - 14, 22, 16, "#003049", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 110, 18, "#c1121f", "center", undefined, 900); if (level === 1 && phase === "draw" && !lines.length) Kit.text(ctx, TT("Draw lines with your finger, then press Drop", "ציירו קווים עם האצבע, ואז לחצו שחרור"), W / 2, H / 2, 14, "#003049"); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (inB(p, BT.go)) go(); else if (inB(p, BT.clr) && phase === "draw") lines = []; }); addEventListener("keydown", (e) => { if (e.code === "Space" && state === "play") go(); if (e.code === "KeyC" && phase === "draw") lines = []; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.db = { get s() { return { state, level, score, tries }; }, ai() { if (state !== "play" || phase !== "draw") return; for (let k = 0; k < 40; k++) { const y = spout.y + 60 + Math.random() * 200, x = spout.x + (Math.random() - 0.5) * 40, ang = Math.atan2(cup.y - y, cup.x - x) * 0.4 + (Math.random() - 0.5) * 0.8, L = 80 + Math.random() * 120, s = { x1: x - Math.cos(ang) * L / 2, y1: y - Math.sin(ang) * L / 2, x2: x + Math.cos(ang) * L / 2, y2: y + Math.sin(ang) * L / 2 }, b = { x: spout.x, y: spout.y + 14, vx: 0, vy: 0, r: 10 }, segs = [s, ...blocks, ...cupSegs()]; let ok = false; for (let i = 0; i < 1200; i++) { stepBall(b, segs, 1 / 240, 0.75, 0.02); if (Math.abs(b.x - cup.x) < 22 && b.y > cup.y - 34 && b.y < cup.y && Math.hypot(b.vx, b.vy) < 260) { ok = true; break; } if (b.y > H + 30) break; } if (ok) { lines = [s]; go(); return; } } lines = []; go(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Draw Bounce</h2><p>When a ball bounces, it leaves a surface at the same angle it arrived, a little slower. Designing a path for it is a puzzle about angles, the same idea used in pinball and mini golf.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Draw a line</td></tr><tr><td>Drop / Space</td><td>Release the ball</td></tr><tr><td>Clear / C</td><td>Erase lines</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Start with one ramp under the spout.</li><li>The cup's sides can catch a ball that bounces in.</li><li>Watch where it misses, then adjust.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Draw Bounce</h3><p>Short lines save ink.</p><p>A ball arriving too fast bounces out of the cup.</p><p>Red bars are fixed obstacles.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/InkBridge/inkbridge">Ink Bridge</a><a href="/CoasterDraw/coasterdraw">Coaster Draw</a><a href="/PegShot/pegshot">Peg Shot</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

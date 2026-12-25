@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="שני לוליינים מתחלפים על נדנדה. הזיזו את הנדנדה כדי לתפוס את הלוליין הנופל על הקצה המורם, וזה משגר את השני למעלה לפוצץ בלונים!">
+    <title>קרקס הנדנדה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SeesawCircus/seesawcircus"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SeesawCircus/seesawcircus"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SeesawCircus/seesawcircus"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SeesawCircus/seesawcircus">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קרקס הנדנדה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קרקס הנדנדה</h2>
+                <p id="startText">גררו את האצבע או השתמשו ב-← → כדי להזיז את הנדנדה לאורך הרצפה. לוליין אחד יושב על הקצה הנמוך. כשהלוליין המעופף יורד, תפסו אותו על הקצה המורם: הוא מוריד אותו ומעיף את הלוליין השני גבוה לאוויר. כל בלון שהוא נוגע בו מתפוצץ. נקו את כל הבלונים בשביל בונוס וסט חדש. פספוס עולה בלב.</p>
+                <button class="btn" id="startBtn">🎪 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">זוזו מוקדם: הלוליין נסחף הצידה כשהוא נופל.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Seesaw Circus: two acrobats take turns on a seesaw. Slide the seesaw to catch the falling acrobat on the raised end, launching the other one up to pop the balloons!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "seesawcircusBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const SY = H - 70, SW = 120, ROWS = 3; let state = "ready", t = 0, sx = W / 2, tx = null, tilt = -1, fly = null, balloons = [], lives = 3, score = 0, msg = null, bot = null, combo = 0;
+        function fill() { balloons = []; for (let r = 0; r < ROWS; r++) for (let c = 0; c < 12; c++) balloons.push({ r, c, x: 20 + c * 40, y: 80 + r * 40, h: [0, 45, 200][r] }); }
+        function start() { sx = W / 2; tilt = -1; fill(); lives = 3; score = 0; combo = 0; launch(sx + SW / 2 - 10, 1.0); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Catch the acrobat!", "תפסו את הלוליין!"), a: 1.6 }; }
+        let bal0 = 0; function launch(x, pw) { fly = { x, y: SY - 40, vx: (Math.random() - 0.5) * 140, vy: -(620 + pw * 120 + Math.random() * 60), r: 0 }; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; const mv = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); if (bot !== null) tx = bot; if (mv) { tx = null; sx += mv * 420 * dt; } else if (tx !== null) sx += Math.max(-520 * dt, Math.min(520 * dt, tx - sx)); sx = Math.max(-10, Math.min(W + 10, sx));
+            const f = fly; f.vy += 900 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.r += dt * 6; if (f.x < 40) f.vx = Math.abs(f.vx); if (f.x > W - 40) f.vx = -Math.abs(f.vx);
+            for (const b of balloons) if (!b.dead && Math.abs(b.x - f.x) < 20 && Math.abs(b.y - f.y) < 22) { b.dead = true; combo++; score += (ROWS - b.r) * 10 * Math.min(5, combo); Kit.stat("score", score); beep(700 + b.r * 150, 0.04, "triangle", 0.03); if (f.vy < 0 && Math.random() < 0.3) f.vy *= 0.85; }
+            if (balloons.filter((b) => b.r === 0).every((b) => b.dead) || balloons.every((b) => b.dead)) { const all = balloons.every((b) => b.dead); if (all) { score += 300; Kit.stat("score", score); fill(); msg = { s: TT("All popped! +300", "הכול פוצץ! +300"), a: 1.4 }; Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); } }
+            if (f.vy > 0 && f.y >= SY - 26) { const ex = tilt < 0 ? sx + SW / 2 - 14 : sx - SW / 2 + 14; if (Math.abs(f.x - ex) < 30) { tilt *= -1; combo = 0; launch(sx * 2 - ex, Math.min(1.3, Math.abs(f.vy) / 700)); fly.x = sx + (sx - ex); beep(400, 0.06, "square", 0.04); } else { lives--; beep(130, 0.4, "sawtooth", 0.05); msg = { s: TT("Missed!", "פספוס!"), a: 1 }; if (lives <= 0) { state = "over"; over(`${TT("Balloons popped", "בלונים שפוצצו")}: ${Math.round(score / 10)}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } combo = 0; launch(tilt < 0 ? sx - SW / 2 + 14 : sx + SW / 2 - 14, 0.5); fly.y = 120; fly.vy = 60; } } }
+        function acro(x, y, r, c) { ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.fillStyle = c; Kit.rr(ctx, -8, -14, 16, 22, 6); ctx.fill(); ctx.fillStyle = "#ffd6a5"; ctx.beginPath(); ctx.arc(0, -22, 8, 0, 7); ctx.fill(); ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(-10, 20); ctx.moveTo(6, 8); ctx.lineTo(10, 20); ctx.moveTo(-8, -10); ctx.lineTo(-16, -22); ctx.moveTo(8, -10); ctx.lineTo(16, -22); ctx.stroke(); ctx.restore(); }
+        function draw() { ctx.fillStyle = "#1d1d4e"; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 10; k++) { ctx.fillStyle = k % 2 ? "#e63946" : "#f1faee"; ctx.beginPath(); ctx.moveTo((k * W) / 10, 0); ctx.lineTo(((k + 1) * W) / 10, 0); ctx.lineTo(W / 2, 60); ctx.fill(); } ctx.fillStyle = "#5c4033"; ctx.fillRect(0, SY + 8, W, H - SY);
+            for (const b of balloons) { if (b.dead) continue; ctx.fillStyle = `hsl(${b.h + b.c * 6},85%,60%)`; ctx.beginPath(); ctx.ellipse(b.x, b.y, 14, 17, 0, 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.beginPath(); ctx.moveTo(b.x, b.y + 17); ctx.lineTo(b.x, b.y + 26); ctx.stroke(); }
+            ctx.save(); ctx.translate(sx, SY); ctx.fillStyle = "#adb5bd"; ctx.beginPath(); ctx.moveTo(-14, 10); ctx.lineTo(14, 10); ctx.lineTo(0, -6); ctx.fill(); ctx.rotate(tilt * 0.22); ctx.fillStyle = "#ffbe0b"; ctx.fillRect(-SW / 2, -10, SW, 8); ctx.restore(); const low = tilt < 0 ? sx - SW / 2 + 14 : sx + SW / 2 - 14; acro(low, SY - 18 + 6, 0, "#2ec4b6");
+            if (fly && state === "play") acro(fly.x, fly.y, fly.r, "#ff006e"); Kit.text(ctx, String(score), W / 2, 30, 20, "#fff", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), 14, 30, 14, "#fff", "left"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 22, "#ffd166", "center", undefined, 900); if (state === "play" && score < 20) Kit.text(ctx, TT("Drag or ← → to move the seesaw under the falling acrobat", "גררו או ← → כדי להזיז את הנדנדה מתחת ללוליין"), W / 2, H - 20, 12, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }); const drag = (e) => { tx = Kit.point(cv, e).x; }; cv.addEventListener("pointerdown", drag); cv.addEventListener("pointermove", (e) => (e.buttons || e.pointerType === "touch") && drag(e));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.sc = { get s() { return { state, score, lives }; }, get bot() { return bot; }, ai() { if (state !== "play" || !fly) { bot = null; return; } const f = fly, T = (-f.vy + Math.sqrt(Math.max(0, f.vy * f.vy + 2 * 900 * (SY - 26 - f.y)))) / 900; let lx = f.x + f.vx * T; if (lx < 40) lx = 80 - lx; if (lx > W - 40) lx = 2 * (W - 40) - lx; bot = tilt < 0 ? lx - SW / 2 + 14 : lx + SW / 2 - 14; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קרקס הנדנדה</h2><p>המשחק בהשראת משחק ארקייד קלאסי משנת 1977 עם ליצנים על נדנדה. נדנדה היא מנוף: דחיפה חזקה בקצה אחד הופכת לזריקה מהירה בקצה השני.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גרירה / ← →</td><td>הזזת הנדנדה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>תפסו עם הקצה המורם, לא עם הנמוך.</li><li>נפילה מגובה משגרת את הלוליין הבא גבוה יותר.</li><li>בלונים בשורה העליונה שווים הכי הרבה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Seesaw Circus</h3><p>Keep your eyes on the flying acrobat.</p><p>Balloons in a row in one flight build a combo.</p><p>The acrobats bounce off the walls.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/TrampTricks/tramptricks">טריקים בטרמפולינה</a><a href="/he/Breakout/breakout">מנפץ הלבנים</a><a href="/he/BubblePop/bubbles">פיצוץ בועות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

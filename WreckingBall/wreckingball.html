@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Wrecking Ball: a free physics demolition game. Swing a wrecking ball from a crane and knock down every tower before time runs out.">
+    <title>Wrecking Ball · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/WreckingBall/wreckingball"><link rel="alternate" hreflang="en" href="https://noamtoder.com/WreckingBall/wreckingball"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/WreckingBall/wreckingball"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/WreckingBall/wreckingball"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Wrecking <span>Ball</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Wrecking Ball</h2>
+                <p id="startText">Drag your finger along the screen or use ← → to drive the crane. The wrecking ball hangs on a rope and swings like a real pendulum: move the crane back and forth to build up a big swing, then smash it through the towers. Every block knocked flying scores points, and blocks above fall down when their support is gone. Clear every block before the timer runs out; leftover seconds give a bonus.</p>
+                <button class="btn" id="startBtn">🏗️ Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Move the crane in time with the swing to make it bigger, just like pumping a swing.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Wrecking Ball: drive the crane, swing the huge ball and smash every tower to pieces before the timer runs out!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "wreckingballBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const GY = H - 60, BS = 26, L = 418; let state = "ready", t = 0, cx = W / 2, cv2 = 0, ang = 0.3, av = 0, blocks = [], flying = [], time = 0, level = 1, score = 0, msg = null, phase = "play", wait = 0, tx = null, bot = null;
+        function build() { blocks = []; flying = []; const towers = 2 + Math.min(3, level), xs = []; for (let k = 0; k < towers; k++) xs.push(70 + ((W - 140) * (k + 0.5)) / towers); xs.forEach((x, k) => { const h = 3 + ((Math.random() * (2 + level)) | 0), w = 1 + (Math.random() < 0.5 ? 1 : 0); for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) blocks.push({ x: x + (c - (w - 1) / 2) * BS, y: GY - BS / 2 - r * BS, col: k, h: (k * 60 + r * 8) % 360 }); }); time = 25 + level * 5; phase = "play"; msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.2 }; }
+        function start() { level = 1; score = 0; cx = W / 2; ang = 0.3; av = 0; build(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const ballPos = () => [cx + Math.sin(ang) * L, 70 + Math.cos(ang) * L];
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (phase !== "play") { wait -= dt; if (wait <= 0) { if (phase === "win") { level++; build(); } else { state = "over"; over(`${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); } } return; }
+            time -= dt; const mv = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); let want = mv ? cx + mv * 300 : tx !== null ? tx : cx; if (bot !== null) want = bot; const acc = Math.max(-900, Math.min(900, (want - cx) * 12 - cv2 * 5)); cv2 += acc * dt; cv2 = Math.max(-320, Math.min(320, cv2)); cx = Math.max(40, Math.min(W - 40, cx + cv2 * dt));
+            av += (-(900 / L) * Math.sin(ang) - (acc / L) * Math.cos(ang)) * dt; av *= 1 - 0.15 * dt; ang += av * dt; const [bx, by] = ballPos(), bvx = cv2 + Math.cos(ang) * av * L, bvy = -Math.sin(ang) * av * L, sp = Math.hypot(bvx, bvy);
+            for (const b of blocks) { if (Math.abs(b.x - bx) < BS / 2 + 22 && Math.abs(b.y - by) < BS / 2 + 22 && sp > 60) { b.dead = true; flying.push({ x: b.x, y: b.y, vx: bvx * 0.9 + (Math.random() - 0.5) * 80, vy: bvy * 0.6 - 120 - Math.random() * 80, r: 0, vr: (Math.random() - 0.5) * 12, h: b.h }); score += 10; Kit.stat("score", score); beep(140 + Math.random() * 80, 0.06, "square", 0.04); av *= 0.96; } }
+            blocks = blocks.filter((b) => !b.dead); for (const b of blocks) { const below = blocks.some((o) => o !== b && Math.abs(o.x - b.x) < BS * 0.6 && o.y > b.y && o.y - b.y < BS + 1); if (!below && b.y < GY - BS / 2 - 0.5) { b.fall = (b.fall || 0) + 900 * dt; b.y = Math.min(GY - BS / 2, b.y + b.fall * dt); const land = blocks.find((o) => o !== b && Math.abs(o.x - b.x) < BS * 0.6 && o.y > b.y && o.y - b.y < BS); if (land) { b.y = land.y - BS; b.fall = 0; } } else b.fall = 0; }
+            for (const f of flying) { f.vy += 900 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.r += f.vr * dt; } flying = flying.filter((f) => f.y < H + 40 && f.x > -60 && f.x < W + 60);
+            if (!blocks.length) { phase = "win"; wait = 1.6; score += Math.ceil(time) * 20; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT("Demolished!", "נהרס!"), a: 1.6 }; } else if (time <= 0) { phase = "lose"; wait = 1.6; msg = { s: TT("Time's up!", "הזמן נגמר!"), a: 1.6 }; } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#90e0ef"); g.addColorStop(1, "#caf0f8"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "rgba(173,181,189,.35)"; for (let k = 0; k < 7; k++) ctx.fillRect(k * 76 - 10, GY - 120 - (k % 3) * 40, 50, 200); ctx.fillStyle = "#8d6e63"; ctx.fillRect(0, GY, W, H - GY);
+            ctx.fillStyle = "#ffb703"; ctx.fillRect(0, 56, W, 12); for (let x = 0; x < W; x += 24) { ctx.strokeStyle = "#fb8500"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, 56); ctx.lineTo(x + 12, 68); ctx.stroke(); } ctx.fillStyle = "#fb8500"; Kit.rr(ctx, cx - 22, 52, 44, 22, 5); ctx.fill();
+            for (const b of blocks) { ctx.fillStyle = `hsl(${b.h},55%,55%)`; ctx.fillRect(b.x - BS / 2 + 1, b.y - BS / 2 + 1, BS - 2, BS - 2); ctx.strokeStyle = "rgba(0,0,0,.2)"; ctx.strokeRect(b.x - BS / 2 + 1, b.y - BS / 2 + 1, BS - 2, BS - 2); }
+            for (const f of flying) { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.r); ctx.fillStyle = `hsl(${f.h},55%,55%)`; ctx.fillRect(-BS / 2, -BS / 2, BS - 2, BS - 2); ctx.restore(); }
+            const [bx, by] = ballPos(); ctx.strokeStyle = "#343a40"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx, 70); ctx.lineTo(bx, by); ctx.stroke(); ctx.fillStyle = "#343a40"; ctx.beginPath(); ctx.arc(bx, by, 22, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(bx - 7, by - 7, 6, 0, 7); ctx.fill();
+            Kit.text(ctx, `⏱ ${Math.max(0, Math.ceil(time))}`, W - 14, 26, 18, time < 8 ? "#d00000" : "#023047", "right", undefined, 900); Kit.text(ctx, `🧱 ${blocks.length}`, 14, 26, 18, "#023047", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 26, 20, "#023047", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2 - 60, 26, "#d00000", "center", undefined, 900);
+            if (state === "play" && level === 1 && time > 24) Kit.text(ctx, TT("Drag or ← → to drive the crane and swing the ball", "גררו או ← → כדי להזיז את המנוף ולהניף את הכדור"), W / 2, H - 22, 12, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }); const drag = (e) => { tx = Kit.point(cv, e).x; }; cv.addEventListener("pointerdown", drag); cv.addEventListener("pointermove", (e) => (e.buttons || e.pointerType === "touch") && drag(e)); addEventListener("pointerup", () => (tx = null));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.wb = { get s() { return { state, level, score, left: blocks.length }; }, ai() { if (state !== "play") { bot = null; return; } const b = blocks.slice().sort((a, c) => a.y - c.y)[0]; if (!b) return; bot = b.x + (Math.sin(t * 2.2) > 0 ? -130 : 130); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Wrecking Ball</h2><p>A wrecking ball is a pendulum: it swings back and forth at a steady rhythm set by the length of its rope. Pushing it at the right moment in each swing makes it go higher and higher, which is called resonance.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag / ← →</td><td>Drive the crane</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A fast swing smashes more blocks.</li><li>Hit towers from the side, not the top.</li><li>Watch the timer!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Wrecking Ball</h3><p>Short sharp moves of the crane build a swing quickly.</p><p>Knock out the bottom blocks to bring towers down.</p><p>Each level has more and taller towers.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/CastleSmash/castlesmash">Castle Smash</a><a href="/Catapult/catapult">Catapult</a><a href="/Pendulum/pendulum">Pendulum Lab</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

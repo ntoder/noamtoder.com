@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Coaster Draw: a free track-drawing physics game. Draw a roller-coaster track to roll the cart from the start to the flag.">
+    <title>Coaster Draw · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/CoasterDraw/coasterdraw"><link rel="alternate" hreflang="en" href="https://noamtoder.com/CoasterDraw/coasterdraw"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/CoasterDraw/coasterdraw"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/CoasterDraw/coasterdraw"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Coaster <span>Draw</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Coaster Draw</h2>
+                <p id="startText">Draw a track with your finger or mouse from the start platform on the left to the flag platform on the right. Press Go (or Space) and the cart rolls along it under gravity. Dips speed it up and hills slow it down; a bump that's too sharp sends it flying. Reach the flag to finish the track, and pass through the stars for bonus points. Missed? Change your track and try again.</p>
+                <button class="btn" id="startBtn">🎢 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Draw smooth curves: sharp corners make the cart jump.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Coaster Draw: draw the track and send the cart rolling! Get it from the start to the flag without flying off, and collect the stars on the way.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "coasterdrawBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        function stepBall(b, segs, dt, rest, fric) { b.vy += 700 * dt; b.x += b.vx * dt; b.y += b.vy * dt; let hit = false; for (const s of segs) { const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((b.x - s.x1) * dx + (b.y - s.y1) * dy) / L2)), px = s.x1 + dx * u, py = s.y1 + dy * u, ex = b.x - px, ey = b.y - py, d = Math.hypot(ex, ey); if (d < b.r && d > 0) { const nx = ex / d, ny = ey / d, vn = b.vx * nx + b.vy * ny; b.x = px + nx * b.r; b.y = py + ny * b.r; if (vn < 0) { b.vx -= (1 + rest) * vn * nx; b.vy -= (1 + rest) * vn * ny; const tx = -ny, ty = nx, vt = b.vx * tx + b.vy * ty; b.vx -= vt * fric * tx; b.vy -= vt * fric * ty; } hit = true; } } return hit; }
+        let drawing = null, ink = 0; const INKMAX = 520; const segLen = (s) => Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+        function inkUsed() { return lines.reduce((a, s) => a + segLen(s), 0); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play" || phase !== "draw") return; const p = Kit.point(cv, e); if (uiHit(p)) return; drawing = p; }); cv.addEventListener("pointermove", (e) => { if (!drawing) return; const p = Kit.point(cv, e), L = Math.hypot(p.x - drawing.x, p.y - drawing.y); if (L > 10 && inkUsed() + L <= INKMAX) { lines.push({ x1: drawing.x, y1: drawing.y, x2: p.x, y2: p.y }); drawing = p; } }); addEventListener("pointerup", () => (drawing = null));
+        function drawInk() { ctx.fillStyle = "rgba(0,0,0,.25)"; Kit.rr(ctx, 14, H - 30, 150, 14, 7); ctx.fill(); ctx.fillStyle = "#3a86ff"; Kit.rr(ctx, 14, H - 30, 150 * Math.max(0, 1 - inkUsed() / INKMAX), 14, 7); ctx.fill(); Kit.text(ctx, TT("ink", "דיו"), 90, H - 23, 10, "#fff", "center", undefined, 900); }
+
+        let state = "ready", t = 0, lines = [], stars = [], cart = null, level = 1, score = 0, phase = "draw", msg = null, wait = 0, got = 0, startP = null, flag = null, tries = 0;
+        const BT = { go: { x: W - 110, y: H - 44, w: 96, h: 36 }, clr: { x: W - 210, y: H - 44, w: 90, h: 36 } }, inB = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h, uiHit = (p) => inB(p, BT.go) || inB(p, BT.clr);
+        function newLevel() { lines = []; cart = null; tries = 0; phase = "draw"; startP = { x: 50, y: 120 + Math.random() * 120 }; flag = { x: W - 60, y: startP.y + 80 + Math.random() * Math.max(40, H - 260 - startP.y) }; stars = []; for (let k = 0; k < 3; k++) { const f = (k + 1) / 4; stars.push({ x: startP.x + (flag.x - startP.x) * f, y: startP.y + (flag.y - startP.y) * f + 40 + Math.random() * 70 * (k === 1 ? 1.6 : 1), got: false }); } msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.2 }; }
+        function start() { level = 1; score = 0; newLevel(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        const base = () => [{ x1: startP.x - 40, y1: startP.y, x2: startP.x + 20, y2: startP.y }, { x1: flag.x - 30, y1: flag.y, x2: flag.x + 40, y2: flag.y }];
+        function go() { if (phase !== "draw") return; cart = { x: startP.x - 20, y: startP.y - 12, vx: 70, vy: 0, r: 12 }; stars.forEach((s) => (s.got = false)); got = 0; tries++; phase = "run"; wait = 10; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (phase === "win") { wait -= dt; if (wait <= 0) { level++; if (level > 12) { state = "over"; over(`${TT("All 12 tracks done!", "כל 12 המסלולים הושלמו!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } newLevel(); } return; }
+            if (phase === "run") { wait -= dt; for (let k = 0; k < 6; k++) stepBall(cart, [...lines, ...base()], dt / 6, 0.05, 0.004); for (const s of stars) if (!s.got && Math.hypot(s.x - cart.x, s.y - cart.y) < 22) { s.got = true; got++; beep(1000 + got * 150, 0.06, "triangle", 0.03); }
+                if (Math.abs(cart.x - flag.x) < 30 && Math.abs(cart.y - (flag.y - 12)) < 16) { phase = "win"; wait = 1.4; const pts = 100 + got * 100 - (tries - 1) * 20; score += Math.max(50, pts); Kit.stat("score", score); msg = { s: "⭐".repeat(got) || TT("Made it!", "הצלחתם!"), a: 1.4 }; Kit.tune([523, 659, 784], 0.07, "triangle", 0.05); }
+                else if (cart.y > H + 30 || cart.x < -30 || cart.x > W + 30 || wait <= 0) { phase = "draw"; cart = null; msg = { s: TT("Crash! Fix your track", "התרסקות! תקנו את המסלול"), a: 1.2 }; beep(150, 0.3, "sawtooth", 0.04); } } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#a2d2ff"); g.addColorStop(1, "#fefae0"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); if (!startP) return; ctx.strokeStyle = "#6d4c41"; ctx.lineWidth = 8; ctx.lineCap = "round"; for (const s of base()) { ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo((s.x1 + s.x2) / 2, s.y1); ctx.lineTo((s.x1 + s.x2) / 2, H); ctx.stroke(); ctx.lineWidth = 8; }
+            ctx.fillStyle = "#e63946"; ctx.fillRect(flag.x + 20, flag.y - 50, 3, 50); ctx.beginPath(); ctx.moveTo(flag.x + 23, flag.y - 50); ctx.lineTo(flag.x + 46, flag.y - 42); ctx.lineTo(flag.x + 23, flag.y - 34); ctx.fill(); for (const s of stars) if (!s.got) Kit.text(ctx, "⭐", s.x, s.y, 22);
+            ctx.strokeStyle = "#8338ec"; ctx.lineWidth = 6; for (const s of lines) { ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke(); }
+            const c = cart || { x: startP.x - 20, y: startP.y - 12 }; ctx.fillStyle = "#ff006e"; Kit.rr(ctx, c.x - 14, c.y - 12, 28, 18, 5); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(c.x - 8, c.y + 7, 4, 0, 7); ctx.arc(c.x + 8, c.y + 7, 4, 0, 7); ctx.fill(); Kit.text(ctx, "😄", c.x, c.y - 16, 16);
+            drawInk(); for (const [k, b] of Object.entries(BT)) { ctx.fillStyle = k === "go" ? "#2a9d8f" : "#adb5bd"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); Kit.text(ctx, k === "go" ? TT("▶ Go", "▶ סעו") : TT("✕ Clear", "✕ ניקוי"), b.x + b.w / 2, b.y + b.h / 2, 14, "#fff", "center", undefined, 900); }
+            Kit.text(ctx, `${TT("Track", "מסלול")} ${level}/12`, 14, 22, 15, "#023047", "left", undefined, 900); Kit.text(ctx, String(score), W - 14, 22, 16, "#023047", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 70, 20, "#c1121f", "center", undefined, 900); if (level === 1 && phase === "draw" && !lines.length) Kit.text(ctx, TT("Draw a track from the start to the flag, then press Go", "ציירו מסלול מההתחלה לדגל, ואז לחצו סעו"), W / 2, H / 2 + 60, 13, "#023047"); }
+        cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (inB(p, BT.go)) go(); else if (inB(p, BT.clr) && phase === "draw") lines = []; }); addEventListener("keydown", (e) => { if (e.code === "Space" && state === "play") go(); if (e.code === "KeyC" && phase === "draw") lines = []; });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.cd = { get s() { return { state, level, score, tries }; }, ai() { if (state !== "play" || phase !== "draw") return; lines = []; const x0 = startP.x + 20, y0 = startP.y, x1 = flag.x - 30, y1 = flag.y, mid = Math.min(y0, y1) + 120 + Math.random() * 60; let px = x0, py = y0; for (let k = 1; k <= 16; k++) { const f = k / 16, x = x0 + (x1 - x0) * f, y = (1 - f) * (1 - f) * y0 + 2 * (1 - f) * f * mid + f * f * y1; lines.push({ x1: px, y1: py, x2: x, y2: y }); px = x; py = y; } go(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Coaster Draw</h2><p>Roller coasters run on energy: the cart turns height into speed going down and speed back into height going up. It can never climb higher than where it started, so plan your track to finish lower than the start.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag</td><td>Draw track</td></tr><tr><td>Go / Space</td><td>Run the cart</td></tr><tr><td>Clear / C</td><td>Erase</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>A dip in the middle gives speed for the end.</li><li>Make sure the track joins the flag platform.</li><li>Stars below the straight line need a deeper dip.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Coaster Draw</h3><p>Draw slowly for smoother curves.</p><p>Watch your ink bar.</p><p>Each track has a different start and flag.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/DrawBounce/drawbounce">Draw Bounce</a><a href="/MarbleRun/marblerun">Marble Run</a><a href="/HillRider/hillrider">Hill Rider</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

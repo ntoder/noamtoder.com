@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="ג׳לי מתנדנד קופץ מפלטפורמה לפלטפורמה. החזיקו כדי לכווץ אותו, שחררו כדי לקפוץ, ונחתו על הפלטפורמה הבאה. נחיתה באמצע שווה נקודות בונוס!">
+    <title>קפיצת ג׳לי · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/JellyJump/jellyjump"><link rel="alternate" hreflang="en" href="https://noamtoder.com/JellyJump/jellyjump"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/JellyJump/jellyjump"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/JellyJump/jellyjump">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">קפיצת ג׳לי</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>קפיצת ג׳לי</h2>
+                <p id="startText">החזיקו את המסך (או רווח) כדי לכווץ את הג׳לי: ככל שמחזיקים יותר, הוא קופץ רחוק יותר. הקו המנוקד מראה לאן הוא יגיע. שחררו כדי לקפוץ. נחיתה על פלטפורמה שווה נקודה; נחיתה על הפס הצהוב באמצע היא נחיתה מושלמת ושווה יותר, ונחיתות מושלמות ברצף שוות עוד יותר. הפלטפורמות נעשות צרות ורחוקות יותר. פספוס ואתם נופלים!</p>
+                <button class="btn" id="startBtn">🟩 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הסתכלו איפה הקו המנוקד נגמר, לא על הג׳לי.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Jelly Jump: a wobbly jelly hops from platform to platform. Hold to squash it down, let go to spring, and land on the next platform. Land in the middle for bonus points!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "jellyjumpBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const GY = H - 150; let state = "ready", t = 0, plats = [], j = null, cam = 0, charge = null, score = 0, msg = null, wob = 0, streak = 0, bot = null;
+        function addPlat() { const l = plats[plats.length - 1], w = Math.max(36, 90 - plats.length * 1.2 + Math.random() * 30); plats.push({ x: l.x + l.w / 2 + 70 + Math.random() * (110 + Math.min(80, plats.length * 3)) + w / 2, w, y: GY - Math.random() * 40 }); }
+        function start() { plats = [{ x: 80, w: 100, y: GY }]; for (let i = 0; i < 6; i++) addPlat(); j = { x: 80, y: GY, vx: 0, vy: 0, air: false, on: 0 }; cam = 0; score = 0; streak = 0; charge = null; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function release() { if (charge === null || !j || j.air) { charge = null; return; } const p = Math.min(1, charge); j.vx = 140 + p * 380; j.vy = -(360 + p * 360); j.air = true; charge = null; wob = 1; beep(300 + p * 400, 0.06, "triangle", 0.03); }
+        function update(dt) { if (msg) msg.a -= dt; wob = Math.max(0, wob - dt * 2); if (state !== "play") return; if (charge !== null) charge += dt * 0.9;
+            if (j.air) { const oy = j.y; j.vy += 1200 * dt; j.x += j.vx * dt; j.y += j.vy * dt; for (let i = j.on; i < plats.length; i++) { const p = plats[i]; if (j.vy > 0 && oy <= p.y && j.y >= p.y && Math.abs(j.x - p.x) < p.w / 2 + 6) { j.y = p.y; j.air = false; wob = 1; if (i > j.on) { const off = Math.abs(j.x - p.x) / (p.w / 2), perfect = off < 0.25; streak = perfect ? streak + 1 : 0; const pts = (i - j.on) * (perfect ? 2 + Math.min(4, streak) : 1); score += pts; Kit.stat("score", score); msg = { s: perfect ? TT(`Perfect! +${pts}`, `מושלם! +${pts}`) : `+${pts}`, a: 0.8 }; beep(perfect ? 1000 : 700, 0.05, "triangle", 0.03); j.on = i; while (plats.length < j.on + 6) addPlat(); } break; } } if (j.y > H + 80) { state = "over"; beep(120, 0.4, "sawtooth", 0.05); over(`${TT("Platforms", "פלטפורמות")}: ${j.on}<br>${TT("Score", "ניקוד")}: ${score}`, score); } } else j.x = Math.max(plats[j.on].x - plats[j.on].w / 2, Math.min(plats[j.on].x + plats[j.on].w / 2, j.x));
+            cam += (j.x - 120 - cam) * Math.min(1, dt * 4); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ffd6ff"); g.addColorStop(1, "#bbd0ff"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 6; k++) { ctx.fillStyle = "rgba(255,255,255,.5)"; const x = ((k * 170 - cam * 0.3) % (W + 200) + W + 200) % (W + 200) - 100; ctx.beginPath(); ctx.arc(x, 80 + (k % 3) * 50, 26, 0, 7); ctx.arc(x + 30, 72 + (k % 3) * 50, 32, 0, 7); ctx.fill(); } if (!j) return;
+            ctx.save(); ctx.translate(-cam, 0); for (const p of plats) { ctx.fillStyle = "#8338ec"; Kit.rr(ctx, p.x - p.w / 2, p.y, p.w, 22, 8); ctx.fill(); ctx.fillStyle = "#3a0ca3"; ctx.fillRect(p.x - p.w / 2 + 8, p.y + 22, p.w - 16, H - p.y); ctx.fillStyle = "#ffd166"; ctx.fillRect(p.x - p.w * 0.12, p.y, p.w * 0.24, 4); }
+            const sq = charge !== null ? Math.min(1, charge) : 0, wb = Math.sin(t * 30) * wob * 0.15, sx = 1 + sq * 0.35 + wb, sy = 1 - sq * 0.4 - wb + (j.air ? Math.max(-0.2, Math.min(0.25, -j.vy / 2000)) : 0); ctx.save(); ctx.translate(j.x, j.y); ctx.scale(sx, sy); ctx.fillStyle = "rgba(6,214,160,.85)"; Kit.rr(ctx, -20, -40, 40, 40, 12); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.45)"; Kit.rr(ctx, -14, -34, 12, 10, 5); ctx.fill(); ctx.fillStyle = "#073b4c"; ctx.beginPath(); ctx.arc(-7, -22, 3.5, 0, 7); ctx.arc(7, -22, 3.5, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(0, -14, 4, 0, Math.PI); ctx.fill(); ctx.restore();
+            if (charge !== null) { const p = Math.min(1, charge), vx = 140 + p * 380, vy = -(360 + p * 360); ctx.fillStyle = "rgba(58,12,163,.35)"; for (let k = 1; k < 14; k++) { const tt = k * 0.06; ctx.beginPath(); ctx.arc(j.x + vx * tt, j.y - 20 + vy * tt + 600 * tt * tt, 3, 0, 7); ctx.fill(); } } ctx.restore();
+            Kit.text(ctx, String(score), W / 2, 50, 40, "#3a0ca3", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 90, 20, "#ff006e", "center", undefined, 900); if (state === "play" && score < 2) Kit.text(ctx, TT("Hold to squash, let go to jump", "החזיקו כדי להתכווץ, שחררו כדי לקפוץ"), W / 2, H - 30, 14, "#3a0ca3"); }
+        cv.addEventListener("pointerdown", () => { if (state === "play" && !j.air) charge = 0; }); addEventListener("pointerup", release); addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && state === "play" && !j.air) { e.preventDefault(); charge = 0; } }); addEventListener("keyup", (e) => e.code === "Space" && release());
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.jj = { get s() { return { state, score, on: j && j.on }; }, ai() { if (state !== "play" || j.air) return; const tg = plats[j.on + 1]; if (charge === null) { charge = 0; bot = null; for (let p = 0; p <= 1; p += 0.005) { const vx = 140 + p * 380, vy = -(360 + p * 360), dy = tg.y - j.y, T = (-vy + Math.sqrt(vy * vy + 2 * 1200 * dy)) / 1200; if (Math.abs(j.x + vx * T - tg.x) < 4) { bot = p; break; } } if (bot === null) bot = 0.5; } else if (charge >= bot) release(); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על קפיצת ג׳לי</h2><p>כיווץ ומתיחה הוא אחד הכללים הוותיקים של אנימציה: דברים נראים חיים כשהם מתכווצים לפני קפיצה ונמתחים כשהם עפים. לכן הג׳לי מתנדנד בכל פעם שהוא נוחת.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה / רווח</td><td>טעינה</td></tr><tr><td>שחרור</td><td>קפיצה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>החזקות קצרות לפלטפורמות קרובות.</li><li>כוונו לפס הצהוב.</li><li>הפלטפורמות קטנות ככל שמתקדמים.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Jelly Jump</h3><p>Release smoothly: don't rush.</p><p>Perfect streaks multiply your score.</p><p>If in doubt, aim a little short.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/PogoJump/pogojump">קפיצת פוגו</a><a href="/he/StickBridge/stickbridge">גשר המקל</a><a href="/he/SlopeGlide/slopeglide">גלישה במדרון</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

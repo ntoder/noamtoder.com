@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Chain Pop: a free one-tap chain reaction game. Start a single pop in the right place and watch it spread through the bubbles.">
+    <title>Chain Pop · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/ChainPop/chainpop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ChainPop/chainpop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ChainPop/chainpop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ChainPop/chainpop"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Chain <span>Pop</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Chain Pop</h2>
+                <p id="startText">Each level you get just one tap. Where you tap, a pop grows for a moment. Any bubble that touches it pops and makes its own growing pop, which can catch more bubbles, and so on. The number at the top shows how many you need. Reach it to move on; each level has more bubbles and a higher target. Fall short and you lose a heart.</p>
+                <button class="btn" id="startBtn">🫧 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Wait for a moment when lots of bubbles drift close together.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Chain Pop: dozens of bubbles drift around. Tap once to make a pop that grows, and every bubble it touches pops too, setting off a chain reaction. Pop enough to clear the level!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "chainpopBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let state = "ready", t = 0, bubbles = [], pops = [], level = 1, need = 0, popped = 0, used = false, score = 0, msg = null, phase = "play", wait = 0, chain = 0;
+        function newLevel() { bubbles = []; const n = 10 + level * 5; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 30 + Math.random() * 50; bubbles.push({ x: 30 + Math.random() * (W - 60), y: 60 + Math.random() * (H - 120), vx: Math.cos(a) * s, vy: Math.sin(a) * s, h: (Math.random() * 360) | 0 }); } need = Math.min(n - 2, Math.round(n * (0.12 + level * 0.06))); popped = 0; used = false; pops = []; chain = 0; phase = "play"; msg = { s: TT(`Level ${level}: pop ${need} of ${n}`, `שלב ${level}: פוצצו ${need} מתוך ${n}`), a: 2 }; }
+        function start() { level = 1; score = 0; lives = 3; newLevel(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        let lives = 3;
+        function tap(x, y) { if (state !== "play" || used || phase !== "play") return; used = true; pops.push({ x, y, r: 2, life: 2.2, mine: true }); beep(500, 0.05, "triangle", 0.03); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; for (const b of bubbles) { b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < 12 || b.x > W - 12) b.vx *= -1; if (b.y < 50 || b.y > H - 12) b.vy *= -1; }
+            for (const p of pops) { p.life -= dt; p.r = p.life > 0.6 ? Math.min(48, p.r + 130 * dt) : Math.max(0, p.r - 80 * dt); }
+            for (const b of bubbles) { if (b.dead) continue; for (const p of pops) if (p.r > 0 && Math.hypot(b.x - p.x, b.y - p.y) < p.r + 10) { b.dead = true; popped++; chain++; const pts = 10 * chain; score += pts; Kit.stat("score", score); pops.push({ x: b.x, y: b.y, r: 2, life: 2.2, h: b.h }); beep(400 + Math.min(1600, chain * 60), 0.05, "triangle", 0.025); break; } }
+            bubbles = bubbles.filter((b) => !b.dead); pops = pops.filter((p) => p.life > 0 || p.r > 0);
+            if (phase === "play" && used && !pops.length) { if (popped >= need) { phase = "win"; wait = 1.5; score += (popped - need) * 20 + level * 50; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT(`Cleared! ${popped} popped`, `הצלחתם! ${popped} פוצצו`), a: 1.5 }; } else { phase = "fail"; wait = 1.5; lives--; msg = { s: TT(`Only ${popped} of ${need}`, `רק ${popped} מתוך ${need}`), a: 1.5 }; beep(150, 0.3, "sawtooth", 0.04); } }
+            if (phase !== "play") { wait -= dt; if (wait <= 0) { if (phase === "win") { level++; newLevel(); } else if (lives <= 0) { state = "over"; over(`${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); } else newLevel(); } } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#10002b"); g.addColorStop(1, "#240046"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            for (const p of pops) { ctx.fillStyle = p.mine ? "rgba(255,255,255,.35)" : `hsla(${p.h},90%,65%,.4)`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.strokeStyle = p.mine ? "#fff" : `hsl(${p.h},90%,75%)`; ctx.lineWidth = 2; ctx.stroke(); }
+            for (const b of bubbles) { ctx.fillStyle = `hsl(${b.h},85%,60%)`; ctx.beginPath(); ctx.arc(b.x, b.y, 10, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.arc(b.x - 3, b.y - 3, 3, 0, 7); ctx.fill(); }
+            Kit.text(ctx, `${popped} / ${need}`, W / 2, 26, 20, popped >= need ? "#80ffdb" : "#fff", "center", undefined, 900); Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 26, 14, "#c77dff", "left", undefined, 800); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 26, 14, "#fff", "right"); if (chain > 2 && pops.length) Kit.text(ctx, `×${chain}`, W / 2, 52, 16, "#ffd166", "center", undefined, 900);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 22, "#ffd166", "center", undefined, 900); if (state === "play" && !used && level === 1) Kit.text(ctx, TT("One tap per level: pick the busiest spot!", "הקשה אחת בכל שלב: בחרו את המקום הכי צפוף!"), W / 2, H - 18, 13, "#e0aaff"); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); tap(p.x, p.y); }); addEventListener("keydown", (e) => { if (e.code === "Space" && state === "play") { let best = null; for (const b of bubbles) { const n = bubbles.filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < 60).length; if (!best || n > best.n) best = { n, b }; } if (best) tap(best.b.x, best.b.y); } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.cp = { get s() { return { state, level, score }; }, ai() { if (state !== "play" || used || phase !== "play" || t % 1 < 0.9) return; let best = null; for (let k = 0; k < 60; k++) { const x = 40 + Math.random() * (W - 80), y = 70 + Math.random() * (H - 140), n = bubbles.filter((o) => Math.hypot(o.x - x, o.y - y) < 55).length; if (!best || n > best.n) best = { n, x, y }; } tap(best.x, best.y); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Chain Pop</h2><p>Chain reactions happen when one event triggers the next, like dominoes falling. In this game, the further each pop spreads, the more chances it has to reach new bubbles, so a crowded spot can set off almost the whole screen.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Tap</td><td>Start the chain</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Patience: the bubbles keep moving.</li><li>The middle of the screen is often busiest.</li><li>Long chains score more points per bubble.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Chain Pop</h3><p>Look for a cluster, not a single bubble.</p><p>Bubbles popped beyond the target give bonus points.</p><p>Later levels need bigger chains.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BubblePop/bubbles">Bubble Pop</a><a href="/PegShot/pegshot">Peg Shot</a><a href="/DotEstimate/dotestimate">Dot Estimate</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

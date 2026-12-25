@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Balloon Guard: a free physics defence game. Steer a shield to push falling rocks and spikes away from your rising balloon.">
+    <title>Balloon Guard · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/BalloonGuard/balloonguard"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BalloonGuard/balloonguard"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BalloonGuard/balloonguard"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BalloonGuard/balloonguard"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Balloon <span>Guard</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Balloon Guard</h2>
+                <p id="startText">The balloon floats upwards by itself. Move your finger or mouse (or the arrow keys) to steer the round shield. Rocks, bricks and spiky balls fall from above: push them aside with the shield before they touch the balloon. Heavy things are harder to push, and falling junk bumps into other junk. The higher you rise, the more comes at you.</p>
+                <button class="btn" id="startBtn">🎈 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Keep the shield just above the balloon and push things sideways.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Balloon Guard: a balloon is floating up into a sky full of falling junk. Move your shield to bat everything away before it pops the balloon!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "balloonguardBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const BX = W / 2, BYY = H - 190, SR = 26; let state = "ready", t = 0, sx = W / 2, sy = H - 300, obs = [], h = 0, spawn = 0, msg = null, bot = null, tx = W / 2, ty = H - 300, pops = 0;
+        function start() { sx = tx = W / 2; sy = ty = H - 300; obs = []; h = 0; spawn = 1; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Protect the balloon!", "הגנו על הבלון!"), a: 1.6 }; }
+        function add() { const k = Math.random(), r = k < 0.5 ? 12 + Math.random() * 8 : 18 + Math.random() * 12; obs.push({ x: 20 + Math.random() * (W - 40), y: -30, vx: (Math.random() - 0.5) * 60, vy: 60 + Math.min(160, h / 40) + Math.random() * 40, r, t: k < 0.25 ? "spike" : k < 0.7 ? "rock" : "brick", m: r * r / 200, rot: 0 }); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; h += dt * 60; Kit.stat("score", Math.floor(h / 10)); spawn -= dt; if (spawn <= 0) { add(); spawn = Math.max(0.35, 1.3 - h / 3000); }
+            if (bot) { tx = bot[0]; ty = bot[1]; } const ox = sx, oy = sy; sx += (tx - sx) * Math.min(1, dt * 14); sy += (Math.max(80, Math.min(H - 40, ty)) - sy) * Math.min(1, dt * 14); const svx = (sx - ox) / dt, svy = (sy - oy) / dt;
+            for (const o of obs) { o.vy += 120 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.rot += o.vx * 0.01 * dt; if (o.x < o.r || o.x > W - o.r) o.vx *= -0.8; const dx = o.x - sx, dy = o.y - sy, d = Math.hypot(dx, dy); if (d < o.r + SR && d > 0) { const nx = dx / d, ny = dy / d; o.x = sx + nx * (o.r + SR); o.y = sy + ny * (o.r + SR); const rv = (o.vx - svx) * nx + (o.vy - svy) * ny; if (rv < 0) { const k = (1.6 / (1 + o.m * 0.3)); o.vx -= rv * nx * k + 0; o.vy -= rv * ny * k; beep(500 + Math.random() * 200, 0.03, "square", 0.02); } }
+                for (const p of obs) { if (p === o) continue; const ex = p.x - o.x, ey = p.y - o.y, e = Math.hypot(ex, ey); if (e < p.r + o.r && e > 0) { const nx = ex / e, ny = ey / e, ov = (p.r + o.r - e) / 2; o.x -= nx * ov; o.y -= ny * ov; p.x += nx * ov; p.y += ny * ov; } }
+                if (Math.hypot(o.x - BX, o.y - (BYY - 20)) < o.r + 34) { state = "over"; beep(90, 0.6, "sawtooth", 0.07); over(`${TT("POP! The balloon reached", "פוף! הבלון הגיע לגובה")} ${Math.floor(h / 10)} m<br>${TT("Score", "ניקוד")}: ${Math.floor(h / 10)}`, Math.floor(h / 10)); return; } }
+            obs = obs.filter((o) => o.y < H + 60 && o.y > -200); }
+        function draw() { const k = Math.min(1, h / 6000), g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `hsl(${210 + k * 30},${70 - k * 30}%,${70 - k * 55}%)`); g.addColorStop(1, `hsl(200,70%,${85 - k * 50}%)`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 8; i++) { ctx.fillStyle = `rgba(255,255,255,${0.5 - k * 0.4})`; const y = ((i * 130 + h * 1.5) % (H + 200)) - 100; ctx.beginPath(); ctx.arc((i * 97) % W, y, 26, 0, 7); ctx.arc(((i * 97) % W) + 30, y - 8, 30, 0, 7); ctx.fill(); } if (k > 0.5) for (let i = 0; i < 40; i++) { ctx.fillStyle = `rgba(255,255,255,${(k - 0.5) * 1.6})`; ctx.fillRect((i * 131) % W, (i * 71) % H, 2, 2); }
+            ctx.strokeStyle = "#6c757d"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(BX, BYY + 20); ctx.quadraticCurveTo(BX + Math.sin(t * 3) * 10, BYY + 70, BX, BYY + 120); ctx.stroke(); ctx.fillStyle = "#ef233c"; ctx.beginPath(); ctx.ellipse(BX, BYY - 20 + Math.sin(t * 2) * 3, 30, 38, 0, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.beginPath(); ctx.ellipse(BX - 10, BYY - 34, 7, 11, -0.4, 0, 7); ctx.fill();
+            for (const o of obs) { ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot); if (o.t === "spike") { ctx.fillStyle = "#6c757d"; ctx.beginPath(); for (let k2 = 0; k2 < 8; k2++) { const a = (k2 / 8) * 6.283; ctx.lineTo(Math.cos(a) * o.r * 1.2, Math.sin(a) * o.r * 1.2); ctx.lineTo(Math.cos(a + 0.39) * o.r * 0.6, Math.sin(a + 0.39) * o.r * 0.6); } ctx.fill(); } else if (o.t === "rock") { ctx.fillStyle = "#7f5539"; ctx.beginPath(); ctx.arc(0, 0, o.r, 0, 7); ctx.fill(); } else { ctx.fillStyle = "#bc4749"; ctx.fillRect(-o.r, -o.r * 0.6, o.r * 2, o.r * 1.2); } ctx.restore(); }
+            ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(sx, sy, SR, 0, 7); ctx.fill(); ctx.strokeStyle = "#3a86ff"; ctx.lineWidth = 4; ctx.stroke(); Kit.text(ctx, `${Math.floor(h / 10)} m`, W / 2, 30, 22, "#fff", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 70, 20, "#fff", "center", undefined, 900); if (state === "play" && h < 300) Kit.text(ctx, TT("Move your finger or mouse to steer the shield", "הזיזו את האצבע או העכבר כדי להזיז את המגן"), W / 2, H - 20, 13, "#023047"); }
+        const mv = (e) => { const p = Kit.point(cv, e); tx = p.x; ty = p.y - (e.pointerType === "touch" ? 60 : 0); }; cv.addEventListener("pointermove", mv); cv.addEventListener("pointerdown", mv);
+        addEventListener("keydown", (e) => { const d = { ArrowLeft: [-40, 0], ArrowRight: [40, 0], ArrowUp: [0, -40], ArrowDown: [0, 40] }[e.code]; if (d) { tx = Math.max(20, Math.min(W - 20, sx + d[0])); ty = sy + d[1]; } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.bg = { get s() { return { state, h: Math.floor(h / 10) }; }, ai() { if (state !== "play") { bot = null; return; } const th = obs.filter((o) => o.y < BYY + 20 && o.vy > -20).sort((a, b) => Math.hypot(a.x - BX, a.y - BYY) - Math.hypot(b.x - BX, b.y - BYY))[0]; bot = th ? [th.x + (th.x < BX ? -10 : 10), th.y + th.r + 20] : [BX, BYY - 120]; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Balloon Guard</h2><p>Pushing a heavy object takes more effort than a light one: physicists call this inertia. In the game, the big rocks barely move when you bump them, so push them early and from the side.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Move finger / mouse</td><td>Steer the shield</td></tr><tr><td>Arrow keys</td><td>Steer the shield</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Push sideways, not upwards.</li><li>Clear a space above the balloon.</li><li>Fast shield moves hit harder.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Balloon Guard</h3><p>Watch for groups falling together.</p><p>Spiky balls are small but deadly.</p><p>The sky gets dark as you climb into space!</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/Dodge/dodge">Dodge!</a><a href="/ShieldSpin/shieldspin">Shield Spin</a><a href="/BalloonBattle/balloonbattle">Balloon Battle</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

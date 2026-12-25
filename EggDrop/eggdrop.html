@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Egg Drop: a free falling game. Steer an egg past the branches with an umbrella and land it gently in the nest.">
+    <title>Egg Drop · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/EggDrop/eggdrop"><link rel="alternate" hreflang="en" href="https://noamtoder.com/EggDrop/eggdrop"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/EggDrop/eggdrop"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/EggDrop/eggdrop"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Egg <span>Drop</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Egg Drop</h2>
+                <p id="startText">Hold the screen to open the umbrella and steer the egg towards your finger; let go to close it and fall fast. On a computer, use ← → to steer and hold Space for the umbrella. The wind pushes you sideways, especially with the umbrella open. Every branch you hit cracks the egg: three cracks and it breaks. Collect stars on the way down, and land in the nest slowly enough not to splat!</p>
+                <button class="btn" id="startBtn">🥚 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Open the umbrella well before the nest: it takes time to slow down.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Egg Drop: an egg is falling down a tall tree. Steer it past the branches, open the umbrella to slow down, and land softly in the nest at the bottom!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "eggdropBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let state = "ready", t = 0, egg = null, cam = 0, branches = [], stars = [], nest = null, level = 1, cracks = 0, score = 0, msg = null, phase = "fall", wait = 0, wind = 0, tx = null, bot = null, umb = false, got = 0;
+        function build() { const len = 1600 + level * 500; branches = []; stars = []; for (let y = 300; y < len - 200; y += 110 + Math.random() * 60) { const left = Math.random() < 0.5, w = 140 + Math.random() * 120; branches.push({ y, x1: left ? 0 : W - w, x2: left ? w : W }); if (Math.random() < 0.6) stars.push({ x: left ? w + 40 + Math.random() * (W - w - 80) : 40 + Math.random() * (W - w - 80), y: y - 50, got: false }); } nest = { x: 60 + Math.random() * (W - 120), y: len }; egg = { x: W / 2, y: 60, vx: 0, vy: 0 }; cam = 0; cracks = 0; got = 0; phase = "fall"; wind = (Math.random() - 0.5) * 40; msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.2 }; }
+        function start() { level = 1; score = 0; build(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (phase !== "fall") { wait -= dt; if (wait <= 0) { if (phase === "win") { level++; build(); } else { state = "over"; over(`${TT("Level", "שלב")} ${level}<br>${TT("Score", "ניקוד")}: ${score}`, score); } } return; }
+            const u = bot !== null ? bot.u : umb || Kit.keys.has("u"), mv = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0), want = bot !== null ? bot.x : mv ? egg.x + mv * 200 : tx !== null ? tx : egg.x; egg.vx += ((want - egg.x) * 3 - egg.vx) * Math.min(1, dt * 4) + wind * dt * (u ? 3 : 1); egg.vy += (u ? 160 : 700) * dt; egg.vy *= u ? 1 - 2.5 * dt : 1 - 0.1 * dt; egg.vy = Math.min(u ? 120 : 520, egg.vy); const oy = egg.y; egg.x = Math.max(16, Math.min(W - 16, egg.x + egg.vx * dt)); egg.y += egg.vy * dt;
+            for (const b of branches) if (!b.hit && oy < b.y - 12 && egg.y >= b.y - 12 && egg.x > b.x1 - 12 && egg.x < b.x2 + 12) { b.hit = true; cracks++; egg.vy = -120; beep(180, 0.2, "square", 0.05); msg = { s: cracks >= 3 ? TT("Smashed!", "התנפץ!") : TT("Crack!", "סדק!"), a: 0.9 }; if (cracks >= 3) { phase = "lose"; wait = 1.4; return; } }
+            for (const s of stars) if (!s.got && Math.hypot(s.x - egg.x, s.y - egg.y) < 26) { s.got = true; got++; score += 20; Kit.stat("score", score); beep(1100, 0.05, "triangle", 0.03); }
+            if (egg.y >= nest.y - 14) { if (Math.abs(egg.x - nest.x) < 44 && egg.vy < 200) { phase = "win"; wait = 1.6; const pts = 150 + (3 - cracks) * 50 + Math.round((200 - egg.vy) / 2); score += pts; Kit.stat("score", score); Kit.tune([523, 659, 784, 1046], 0.07, "triangle", 0.05); msg = { s: TT(`Safe landing! +${pts}`, `נחיתה בטוחה! +${pts}`), a: 1.6 }; } else { phase = "lose"; wait = 1.4; beep(120, 0.4, "sawtooth", 0.05); msg = { s: egg.vy >= 200 ? TT("Too fast! Splat!", "מהר מדי! שפלאט!") : TT("Missed the nest!", "פספסתם את הקן!"), a: 1.4 }; } }
+            cam += (egg.y - 220 - cam) * Math.min(1, dt * 5); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#caf0f8"); g.addColorStop(1, "#ade8f4"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); if (!egg) return; ctx.save(); ctx.translate(0, -cam); ctx.fillStyle = "#7f5539"; ctx.fillRect(W / 2 - 18, cam, 36, H); ctx.fillStyle = "#6a994e";
+            for (const b of branches) { if (b.y < cam - 40 || b.y > cam + H + 40) continue; ctx.fillStyle = "#8d6e63"; ctx.fillRect(b.x1, b.y - 8, b.x2 - b.x1, 14); ctx.fillStyle = "#6a994e"; for (let x = b.x1 + 10; x < b.x2; x += 26) { ctx.beginPath(); ctx.ellipse(x, b.y - 12, 14, 8, 0.3, 0, 7); ctx.fill(); } }
+            for (const s of stars) if (!s.got) Kit.text(ctx, "⭐", s.x, s.y, 22); ctx.fillStyle = "#a47148"; ctx.beginPath(); ctx.ellipse(nest.x, nest.y, 50, 16, 0, 0, Math.PI); ctx.fill(); ctx.strokeStyle = "#6f4518"; ctx.lineWidth = 3; for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.ellipse(nest.x, nest.y + 2, 50 - k * 3, 12, 0, 0.1, Math.PI - 0.1); ctx.stroke(); } ctx.fillStyle = "#386641"; ctx.fillRect(0, nest.y + 18, W, 400);
+            const u = bot !== null ? bot.u : umb || Kit.keys.has("u"); if (u) { ctx.fillStyle = "#ff006e"; ctx.beginPath(); ctx.arc(egg.x, egg.y - 28, 26, Math.PI, 0); ctx.fill(); ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(egg.x, egg.y - 28); ctx.lineTo(egg.x, egg.y - 10); ctx.stroke(); }
+            ctx.fillStyle = "#fffcf2"; ctx.beginPath(); ctx.ellipse(egg.x, egg.y, 12, 15, egg.vx * 0.002, 0, 7); ctx.fill(); ctx.strokeStyle = "#bbb"; ctx.lineWidth = 1.5; ctx.stroke(); for (let k = 0; k < cracks; k++) { ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(egg.x - 8 + k * 6, egg.y - 6); ctx.lineTo(egg.x - 4 + k * 6, egg.y); ctx.lineTo(egg.x - 7 + k * 6, egg.y + 5); ctx.stroke(); } ctx.restore();
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 24, 15, "#023047", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 24, 18, "#023047", "center", undefined, 900); Kit.text(ctx, "🥚".repeat(3 - cracks), W - 14, 24, 14, "#fff", "right"); Kit.text(ctx, `${TT("Wind", "רוח")} ${wind > 0 ? "→" : "←"}`, W - 14, 48, 12, "#023047", "right", undefined, 800); ctx.fillStyle = "rgba(0,0,0,.15)"; ctx.fillRect(W - 10, 70, 4, H - 140); ctx.fillStyle = "#ff006e"; ctx.fillRect(W - 12, 70 + (H - 140) * Math.min(1, egg.y / nest.y), 8, 8);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 90, 22, "#c1121f", "center", undefined, 900); if (state === "play" && level === 1 && egg.y < 400) Kit.text(ctx, TT("Drag (or ← →) to steer · hold Space or a second finger for the umbrella", "גררו (או ← →) לניווט · החזיקו רווח או אצבע נוספת למטרייה"), W / 2, H - 20, 11, "#023047"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", Space: "u", ArrowUp: "u", KeyW: "u" }); const ptr = new Map(); cv.addEventListener("pointerdown", (e) => { ptr.set(e.pointerId, 1); tx = Kit.point(cv, e).x; umb = ptr.size >= 1; }); cv.addEventListener("pointermove", (e) => { if (ptr.has(e.pointerId)) tx = Kit.point(cv, e).x; }); const up = (e) => { ptr.delete(e.pointerId); umb = ptr.size > 0; if (!ptr.size) tx = null; }; addEventListener("pointerup", up); addEventListener("pointercancel", up);
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.ed = { get s() { return { state, level, score, cracks }; }, ai() { if (state !== "play" || !egg) { bot = null; return; } const nb = branches.find((b) => !b.hit && b.y > egg.y - 5); let x = nest.x; if (nb && nb.y - egg.y < 250) x = nb.x1 === 0 ? (nb.x2 + W) / 2 : nb.x1 / 2; bot = { x, u: (nb && nb.y - egg.y < 120 && egg.x > nb.x1 - 20 && egg.x < nb.x2 + 20) || nest.y - egg.y < 260 }; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Egg Drop</h2><p>Engineering students often compete in real egg-drop challenges, building parachutes and padding so an egg can survive a fall. The trick is to spread the stop over a longer time, so the force on the shell is smaller.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Hold</td><td>Umbrella + steer</td></tr><tr><td>← →</td><td>Steer</td></tr><tr><td>Space</td><td>Umbrella</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Fall fast between branches, then slow down.</li><li>Check the wind arrow at the top.</li><li>The progress marker on the right shows the nest.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Egg Drop</h3><p>Steer to the open side of each branch.</p><p>Stars are often in the safest gaps.</p><p>Later trees are taller.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/PaperPlane/paperplane">Paper Plane</a><a href="/EggCatch/eggcatch">Egg Catch</a><a href="/SlopeGlide/slopeglide">Slope Glide</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

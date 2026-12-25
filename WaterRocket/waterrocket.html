@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Water Rocket: a free physics launching game. Pump, aim and launch a bottle rocket, then open its parachute to land on the target.">
+    <title>Water Rocket · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/WaterRocket/waterrocket"><link rel="alternate" hreflang="en" href="https://noamtoder.com/WaterRocket/waterrocket"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/WaterRocket/waterrocket"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/WaterRocket/waterrocket"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Water <span>Rocket</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Water Rocket</h2>
+                <p id="startText">Tap Pump (or press P) to build up pressure: more pressure means more push. Set the angle with the arrow buttons (or ↑ ↓), then press Launch (or Space). The rocket squirts water out as it flies; once the water runs out, tap the screen or press Space to open the parachute, which slows the rocket and lets the wind carry it. Land as close as you can to the target. Five launches, and the target and wind change every time.</p>
+                <button class="btn" id="startBtn">🚀 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">More pressure for a far target, less for a close one.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Water Rocket: pump up the pressure, aim your bottle rocket and launch it at the target. Mind the wind! Five launches: how close can you land?
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "waterrocketBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const GY = H - 70, LX = 60; let state = "ready", t = 0, pres = 0, ang = 55, rk = null, phase = "aim", shot = 0, score = 0, target = 0, wind = 0, msg = null, cam = 0, pumps = 0, results = [], drops = [];
+        function setup() { phase = "aim"; pres = 0; pumps = 0; ang = 55; rk = null; cam = 0; target = 260 + Math.random() * 520; wind = Math.round((Math.random() - 0.5) * 60); }
+        function start() { shot = 0; score = 0; results = []; setup(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Pump, aim, launch!", "נפחו, כוונו, שגרו!"), a: 1.6 }; }
+        function pump() { if (phase !== "aim") return; pumps++; pres = Math.min(1.2, pres + 0.06 * (1 - pres * 0.4)); beep(200 + pres * 300, 0.04, "square", 0.02); }
+        function launch() { if (phase !== "aim" || pres < 0.1) return; const a = (ang * Math.PI) / 180; rk = { x: LX, y: GY - 20, vx: Math.cos(a) * 30, vy: -Math.sin(a) * 30, a, water: 0.22 + pres * 0.3, p: pres, chute: false }; phase = "fly"; shot++; beep(300, 0.3, "noise" in Kit ? "triangle" : "triangle", 0.05); }
+        function update(dt) { if (msg) msg.a -= dt; drops.forEach((d) => { d.a -= dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 600 * dt; }); drops = drops.filter((d) => d.a > 0); if (state !== "play") return;
+            if (phase === "aim") { if (Kit.keys.has("u")) ang = Math.min(80, ang + 40 * dt); if (Kit.keys.has("d")) ang = Math.max(15, ang - 40 * dt); pres = Math.max(0, pres - dt * 0.01); return; }
+            if (phase === "fly") { const r = rk; if (r.water > 0) { r.water -= dt; const th = 1500 + 1500 * r.p; r.vx += Math.cos(r.a) * th * dt; r.vy -= Math.sin(r.a) * th * dt; for (let k = 0; k < 3; k++) drops.push({ x: r.x, y: r.y, vx: -Math.cos(r.a) * 120 + (Math.random() - 0.5) * 60, vy: Math.sin(r.a) * 120, a: 0.5 }); } r.vy += 500 * dt; r.vx += wind * dt * (r.chute ? 2.2 : 0.6); if (r.chute) { r.vx *= 1 - 1.2 * dt; r.vy = Math.min(r.vy, 70); } else r.a = Math.atan2(-r.vy, r.vx); if (!r.chute && r.vy > 0 && r.water <= 0 && r.y < GY - 160) r.chuteOk = true; r.x += r.vx * dt; r.y += r.vy * dt; cam = Math.max(0, r.x - W / 2);
+                if (r.y >= GY - 8) { r.y = GY - 8; const d = Math.abs(r.x - (LX + target)); const pts = Math.max(0, Math.round(300 - d * 2)); results.push(Math.round(d)); score += pts; Kit.stat("score", score); msg = { s: d < 15 ? TT(`Bullseye! +${pts}`, `בול! +${pts}`) : TT(`${Math.round(d / 4)} m off · +${pts}`, `${Math.round(d / 4)} מ׳ מהמטרה · +${pts}`), a: 1.8 }; beep(d < 15 ? 1000 : 400, 0.1, "triangle", 0.04); phase = "land"; wait = 1.8; } return; }
+            if (phase === "land") { wait -= dt; if (wait <= 0) { if (shot >= 5) { state = "over"; over(`${TT("Distances from target", "מרחקים מהמטרה")}: ${results.map((x) => Math.round(x / 4) + " m").join(", ")}<br>${TT("Score", "ניקוד")}: ${score}`, score); } else setup(); } } }
+        let wait = 0;
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#8ecae6"); g.addColorStop(1, "#e0fbfc"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(-cam, 0); ctx.fillStyle = "#80b918"; ctx.fillRect(cam, GY, W, H - GY); for (let x = Math.floor(cam / 100) * 100; x < cam + W; x += 100) { ctx.fillStyle = "rgba(0,0,0,.15)"; ctx.fillRect(x, GY, 2, 10); Kit.text(ctx, `${Math.round((x - LX) / 4)}`, x, GY + 22, 10, "#2b9348"); }
+            const tx = LX + target; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(tx, GY + 4, 40, 10, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.ellipse(tx, GY + 4, 26, 6, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(tx, GY + 4, 10, 3, 0, 0, 7); ctx.fill(); Kit.text(ctx, "🎯", tx, GY - 30, 22);
+            ctx.fillStyle = "#6c757d"; ctx.fillRect(LX - 20, GY - 10, 40, 10); const r = rk || { x: LX, y: GY - 20, a: (ang * Math.PI) / 180 }; if (rk && rk.chute) { ctx.fillStyle = "#ff006e"; ctx.beginPath(); ctx.arc(r.x, r.y - 40, 24, Math.PI, 0); ctx.fill(); ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(r.x - 24, r.y - 40); ctx.lineTo(r.x, r.y); ctx.lineTo(r.x + 24, r.y - 40); ctx.stroke(); }
+            ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(-r.a); ctx.fillStyle = "rgba(173,232,244,.9)"; Kit.rr(ctx, -18, -8, 36, 16, 8); ctx.fill(); ctx.fillStyle = "#3a86ff"; ctx.fillRect(-18, -8, 36 * Math.max(0, rk ? rk.water / 0.58 : 0.9), 16); ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.moveTo(18, -8); ctx.lineTo(30, 0); ctx.lineTo(18, 8); ctx.fill(); ctx.fillStyle = "#ffb703"; ctx.beginPath(); ctx.moveTo(-18, -8); ctx.lineTo(-26, -14); ctx.lineTo(-22, 0); ctx.lineTo(-26, 14); ctx.lineTo(-18, 8); ctx.fill(); ctx.restore();
+            for (const d of drops) { ctx.fillStyle = `rgba(0,150,199,${d.a * 2})`; ctx.fillRect(d.x, d.y, 3, 3); } if (phase === "aim") { const a = (ang * Math.PI) / 180; ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.moveTo(LX, GY - 20); ctx.lineTo(LX + Math.cos(a) * 90, GY - 20 - Math.sin(a) * 90); ctx.stroke(); ctx.setLineDash([]); } ctx.restore();
+            if (phase === "aim") { ctx.fillStyle = "rgba(0,0,0,.25)"; Kit.rr(ctx, 16, 80, 22, 200, 10); ctx.fill(); ctx.fillStyle = pres > 1 ? "#e63946" : "#2a9d8f"; Kit.rr(ctx, 16, 280 - 200 * Math.min(1, pres / 1.2), 22, 200 * Math.min(1, pres / 1.2), 10); ctx.fill(); Kit.text(ctx, TT("PSI", "לחץ"), 27, 296, 10, "#023047", "center", undefined, 900);
+                for (const [k, b] of Object.entries(BT)) { ctx.fillStyle = k === "go" ? "#e63946" : k === "pump" ? "#2a9d8f" : "rgba(0,0,0,.25)"; Kit.rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill(); Kit.text(ctx, b.l(), b.x + b.w / 2, b.y + b.h / 2, 15, "#fff", "center", undefined, 900); } Kit.text(ctx, `${Math.round(ang)}°`, W / 2, H - 100, 16, "#023047", "center", undefined, 900); }
+            Kit.text(ctx, `${TT("Launch", "שיגור")} ${Math.min(5, shot + (phase === "aim" ? 1 : 0))}/5`, 14, 24, 15, "#023047", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 24, 18, "#023047", "center", undefined, 900); Kit.text(ctx, `${TT("Wind", "רוח")} ${wind > 0 ? "→" : wind < 0 ? "←" : "·"} ${Math.abs(wind)}`, W - 14, 24, 14, "#023047", "right", undefined, 900); Kit.text(ctx, `🎯 ${Math.round(target / 4)} m`, W - 14, 46, 13, "#c1121f", "right", undefined, 800); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 80, 20, "#c1121f", "center", undefined, 900); }
+        const BT = { pump: { x: 60, y: H - 64, w: 110, h: 54, l: () => TT("💧 Pump", "💧 ניפוח") }, dn: { x: 180, y: H - 64, w: 54, h: 54, l: () => "↘" }, up: { x: 240, y: H - 64, w: 54, h: 54, l: () => "↗" }, go: { x: 304, y: H - 64, w: 160, h: 54, l: () => TT("🚀 Launch", "🚀 שיגור") } };
+        let hold = null; cv.addEventListener("pointerdown", (e) => { if (state !== "play") return; const p = Kit.point(cv, e); if (phase === "fly" && rk && rk.water <= 0) { rk.chute = !rk.chute; return; } for (const [k, b] of Object.entries(BT)) if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { if (k === "pump") pump(); else if (k === "go") launch(); else hold = k; } }); addEventListener("pointerup", () => (hold = null));
+        setInterval(() => { if (hold === "up") ang = Math.min(80, ang + 1.5); if (hold === "dn") ang = Math.max(15, ang - 1.5); }, 30);
+        Kit.onKeys({ ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" }); addEventListener("keydown", (e) => { if (e.repeat || state !== "play") return; if (e.code === "KeyP" || e.code === "ArrowRight") pump(); if (e.code === "Space" || e.code === "Enter") { if (phase === "aim") launch(); else if (rk && rk.water <= 0) rk.chute = !rk.chute; } });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        let bp = null; function simLand(p, an) { const a = (an * Math.PI) / 180; let x = LX, y = GY - 20, vx = Math.cos(a) * 30, vy = -Math.sin(a) * 30, wt = 0.22 + p * 0.3; for (let k = 0; k < 2000; k++) { const d = 1 / 120; if (wt > 0) { wt -= d; const th = 1500 + 1500 * p, aa = Math.atan2(-vy, vx); vx += Math.cos(aa) * th * d; vy -= Math.sin(aa) * th * d; } vy += 500 * d; vx += wind * d * 0.6; x += vx * d; y += vy * d; if (y >= GY - 8) return x; } return x; }
+        if (window.__test) window.__test.wr = { get s() { return { state, shot, score }; }, ai() { if (state !== "play") return; if (phase === "aim") { if (bp === null) { ang = 50; let best = null; for (let p = 0.1; p <= 1.2; p += 0.02) { const e = Math.abs(simLand(p, 50) - (LX + target)); if (!best || e < best.e) best = { e, p }; } bp = best.p; } if (pres < bp) pump(); else { launch(); bp = null; } } } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Water Rocket</h2><p>Water rockets work by Newton's third law: water pushed out of the back pushes the rocket forwards. The pressurised air inside is what squeezes the water out, so more pumps means a faster, longer burn.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Pump / P</td><td>Add pressure</td></tr><tr><td>↑ ↓ / ↗ ↘</td><td>Angle</td></tr><tr><td>Launch / Space</td><td>Launch / parachute</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>45° goes furthest for the same pressure.</li><li>Open the parachute early in a tailwind.</li><li>Too much pressure overshoots!</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Water Rocket</h3><p>Count your pumps and adjust next time.</p><p>The ruler on the ground shows the distance.</p><p>A bullseye is worth 300 points.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/CannonDuel/cannonduel">Cannon Duel</a><a href="/RocketBuilder/rocketbuilder">Rocket Builder</a><a href="/Catapult/catapult">Catapult</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
