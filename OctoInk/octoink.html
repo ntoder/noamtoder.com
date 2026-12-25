@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Octo Ink: a free underwater dodging game. Steer an octopus past sharks and eels and squirt ink to escape.">
+    <title>Octo Ink · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/OctoInk/octoink"><link rel="alternate" hreflang="en" href="https://noamtoder.com/OctoInk/octoink"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/OctoInk/octoink"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/OctoInk/octoink"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Octo <span>Ink</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Octo Ink</h2>
+                <p id="startText">Drag your finger, or use the arrow keys or WASD, to swim the octopus around. The reef scrolls past and gets faster the further you go. Sharks chase you when you're near; eels zoom straight across. Tap the octopus, tap with a second finger or press Space to squirt ink: anything close gets dazed and pushed away. The ink bar has to refill before you can squirt again. Pearls are worth bonus points. You have three lives.</p>
+                <button class="btn" id="startBtn">🐙 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Save your ink for sharks: eels can be dodged by moving up or down.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Octo Ink: a little octopus swims up through the reef. Steer past the hungry sharks and eels, and squirt a cloud of ink to escape when they get too close!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "octoinkBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let state = "ready", t = 0, ox = W / 2, oy = H - 140, tx = null, ty = null, d = 0, foes = [], pearls = [], clouds = [], ink = 1, score = 0, lives = 3, spawn = 0, inv = 0, msg = null, bot = null;
+        function start() { ox = W / 2; oy = H - 140; d = 0; foes = []; pearls = []; clouds = []; ink = 1; score = 0; lives = 3; spawn = 1; inv = 1; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Swim up!", "שחו למעלה!"), a: 1.2 }; }
+        function squirt() { if (state !== "play" || ink < 1) return; ink = 0; clouds.push({ x: ox, y: oy, r: 10, a: 2.5 }); for (const f of foes) if (Math.hypot(f.x - ox, f.y - oy) < 150) { f.stun = 2.2; f.vx = Math.sign(f.x - ox || 1) * 220; } beep(200, 0.25, "triangle", 0.05); }
+        function update(dt) { if (msg) msg.a -= dt; clouds.forEach((c) => { c.a -= dt; c.r = Math.min(110, c.r + 200 * dt); c.y += 60 * dt; }); clouds = clouds.filter((c) => c.a > 0); if (state !== "play") return; const sp = 90 + Math.min(110, d / 40); d += sp * dt; score = Math.floor(d / 10) + 0; ink = Math.min(1, ink + dt / 3.5); inv = Math.max(0, inv - dt);
+            let ax = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0), ay = (Kit.keys.has("d") ? 1 : 0) - (Kit.keys.has("u") ? 1 : 0); if (bot) { tx = bot[0]; ty = bot[1]; } if (tx !== null && !ax && !ay) { ax = Math.max(-1, Math.min(1, (tx - ox) / 40)); ay = Math.max(-1, Math.min(1, (ty - oy) / 40)); } ox = Math.max(20, Math.min(W - 20, ox + ax * 220 * dt)); oy = Math.max(120, Math.min(H - 40, oy + ay * 200 * dt));
+            spawn -= dt; if (spawn <= 0) { const k = Math.random(), side = Math.random() < 0.5 ? -1 : 1; if (k < 0.55) foes.push({ t: "shark", x: side < 0 ? -50 : W + 50, y: 40 + Math.random() * 200, vx: -side * (70 + Math.random() * 50), vy: 0, stun: 0 }); else if (k < 0.8) foes.push({ t: "eel", x: side < 0 ? -40 : W + 40, y: 60 + Math.random() * 300, vx: -side * (120 + Math.random() * 60), vy: 0, stun: 0 }); else pearls.push({ x: 30 + Math.random() * (W - 60), y: -20 }); spawn = Math.max(0.5, 1.4 - d / 6000); }
+            for (const f of foes) { f.y += sp * dt; if (f.stun > 0) { f.stun -= dt; f.x += f.vx * dt; continue; } if (f.t === "shark" && Math.hypot(f.x - ox, f.y - oy) < 220) { const a = Math.atan2(oy - f.y, ox - f.x); f.vx += Math.cos(a) * 160 * dt; f.vy += Math.sin(a) * 160 * dt; const m = Math.hypot(f.vx, f.vy), mx = 130 + d / 200; if (m > mx) { f.vx *= mx / m; f.vy *= mx / m; } } f.x += f.vx * dt; f.y += f.vy * dt; if (inv <= 0 && Math.hypot(f.x - ox, f.y - oy) < (f.t === "shark" ? 30 : 22)) { lives--; inv = 1.8; beep(130, 0.3, "sawtooth", 0.05); msg = { s: TT("Chomp!", "חראפ!"), a: 1 }; if (lives <= 0) { state = "over"; over(`${TT("Swam", "שחיתם")} ${Math.floor(d / 10)} m<br>${TT("Score", "ניקוד")}: ${Kit.statVal ? 0 : score + pScore}`, score + pScore); return; } } }
+            for (const p of pearls) { p.y += sp * dt; if (!p.got && Math.hypot(p.x - ox, p.y - oy) < 26) { p.got = true; pScore += 50; beep(1100, 0.05, "triangle", 0.03); } } foes = foes.filter((f) => f.y < H + 60 && f.x > -120 && f.x < W + 120); pearls = pearls.filter((p) => p.y < H + 20 && !p.got); Kit.stat("score", score + pScore); }
+        let pScore = 0;
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0096c7"); g.addColorStop(1, "#03045e"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 14; k++) { const y = ((k * 97 + d) % (H + 60)) - 30; ctx.fillStyle = "rgba(255,255,255,.15)"; ctx.beginPath(); ctx.arc((k * 131) % W, y, 3 + (k % 3), 0, 7); ctx.fill(); } for (let k = 0; k < 6; k++) { const y = ((k * 220 + d) % (H + 200)) - 100; Kit.text(ctx, ["🪸", "🌿", "🐚"][k % 3], k % 2 ? 20 : W - 20, y, 34); }
+            for (const c of clouds) { ctx.fillStyle = `rgba(20,10,30,${Math.min(0.85, c.a / 2.5)})`; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.arc(c.x + c.r * 0.4, c.y - c.r * 0.3, c.r * 0.7, 0, 7); ctx.fill(); }
+            for (const p of pearls) { ctx.fillStyle = "#f8f9fa"; ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 7); ctx.fill(); ctx.fillStyle = "rgba(200,220,255,.8)"; ctx.beginPath(); ctx.arc(p.x - 3, p.y - 3, 3, 0, 7); ctx.fill(); }
+            for (const f of foes) { ctx.save(); ctx.translate(f.x, f.y); ctx.scale(f.vx < 0 ? -1 : 1, 1); ctx.globalAlpha = f.stun > 0 ? 0.5 : 1; Kit.text(ctx, f.t === "shark" ? "🦈" : "🐍", 0, 0, f.t === "shark" ? 48 : 36); ctx.restore(); if (f.stun > 0) Kit.text(ctx, "💫", f.x, f.y - 26, 14); }
+            if (state === "play" && !(inv > 0 && Math.floor(t * 12) % 2)) Kit.text(ctx, "🐙", ox, oy + Math.sin(t * 6) * 3, 40); ctx.fillStyle = "rgba(0,0,0,.3)"; Kit.rr(ctx, W - 130, H - 34, 116, 16, 8); ctx.fill(); ctx.fillStyle = ink >= 1 ? "#c77dff" : "#5a189a"; Kit.rr(ctx, W - 128, H - 32, 112 * ink, 12, 6); ctx.fill(); Kit.text(ctx, TT("INK", "דיו"), W - 72, H - 26, 9, "#fff", "center", undefined, 900);
+            Kit.text(ctx, `${Math.floor(d / 10)} m`, 14, 26, 16, "#fff", "left", undefined, 900); Kit.text(ctx, String(score + pScore), W / 2, 26, 18, "#fff", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 26, 14, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 90, 22, "#ffd166", "center", undefined, 900); if (state === "play" && d < 800) Kit.text(ctx, TT("Drag to swim · tap with a second finger or Space to squirt ink", "גררו כדי לשחות · הקישו באצבע נוספת או רווח כדי להתיז דיו"), W / 2, H - 56, 11, "#fff"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", Space: "f" }, (a) => a === "f" && squirt()); const ptr = new Map(); cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); ptr.set(e.pointerId, 1); if (ptr.size > 1 || Math.hypot(p.x - ox, p.y - oy) < 40) squirt(); tx = p.x; ty = p.y - (e.pointerType === "touch" ? 50 : 0); }); cv.addEventListener("pointermove", (e) => { if (ptr.size === 1 && ptr.has(e.pointerId)) { const p = Kit.point(cv, e); tx = p.x; ty = p.y - (e.pointerType === "touch" ? 50 : 0); } }); const up = (e) => { ptr.delete(e.pointerId); if (!ptr.size) { tx = null; ty = null; } }; addEventListener("pointerup", up); addEventListener("pointercancel", up);
+        $("startBtn").onclick = () => { pScore = 0; start(); }; $("againBtn").onclick = () => { pScore = 0; start(); }; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.oi = { get s() { return { state, dist: Math.floor(d / 10), lives }; }, ai() { if (state !== "play") { bot = null; return; } let fx = (W / 2 - ox) * 0.3, fy = (H - 160 - oy) * 0.3; for (const f of foes) { if (f.stun > 0) continue; const dx = ox - f.x, dy = oy - f.y, dd = Math.hypot(dx, dy); if (dd < 150) { fx += (dx / dd) * (150 - dd) * 2; fy += (dy / dd) * (150 - dd) * 2; } if (dd < 70 && ink >= 1) squirt(); } bot = [ox + fx, oy + fy]; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Octo Ink</h2><p>Real octopuses squirt a cloud of dark ink when they're in danger. The cloud hides them and can confuse a predator's sense of smell, giving the octopus time to jet away.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag / arrows / WASD</td><td>Swim</td></tr><tr><td>Space / tap octopus</td><td>Squirt ink</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Stay near the bottom to see danger coming.</li><li>Wait until a shark is close before inking.</li><li>Pearls are worth 50.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Octo Ink</h3><p>The ink takes a few seconds to refill.</p><p>Dazed sharks can't hurt you.</p><p>It gets faster the further you swim.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BigFish/bigfish">Big Fish</a><a href="/TorpedoRun/torpedorun">Torpedo Run</a><a href="/Fishing/fishing">Fishing Frenzy</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>

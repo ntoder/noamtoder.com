@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="שמרו על כדור החוף מאוזן על האף של הכלב הימי! זוזו ימינה ושמאלה כדי שלא יתגלגל, תפסו דגים בשביל נקודות, והיזהרו ממשבי רוח.">
+    <title>איזון הכלב הימי · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SealBalance/sealbalance"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SealBalance/sealbalance"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SealBalance/sealbalance"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SealBalance/sealbalance">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">איזון הכלב הימי</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>איזון הכלב הימי</h2>
+                <p id="startText">גררו את האצבע או השתמשו ב-← → כדי להזיז את הכלב הימי. הכדור יושב על האף שלו ומתחיל להתגלגל ברגע שהוא לא באמצע, אז זוזו מתחתיו כדי להחזיר אותו. המד למעלה מראה כמה הוא קרוב ליפול. משבי רוח דוחפים את הכדור, והוא נעשה רגיש יותר ככל שמחזיקים מעמד. תפסו דגים נופלים בשביל נקודות בונוס. מקבלים נקודות על כל שנייה שהכדור נשאר למעלה.</p>
+                <button class="btn" id="startBtn">🦭 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">החזיקו את האצבע ממש מתחת לכדור ועקבו אחריו.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Seal Balance: keep the beach ball balanced on the seal's nose! Slide left and right to stop it rolling off, and catch fish for points. Watch out for the wind!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "sealbalanceBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const SY = H - 140; let state = "ready", t = 0, sx = W / 2, svx = 0, off = 0, ov = 0, tx = null, fish = [], score = 0, time = 0, wind = 0, wt = 3, msg = null, bot = null, spawn = 2;
+        function start() { sx = W / 2; svx = 0; off = 0; ov = (Math.random() - 0.5) * 10; fish = []; score = 0; time = 0; wind = 0; wt = 4; spawn = 2; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Balance!", "איזון!"), a: 1.2 }; }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; time += dt; wt -= dt; if (wt <= 0) { const mag = Math.random() * Math.min(50, 15 + time * 0.75), dir = Math.sign(W / 2 - sx) || 1; wind = (Math.random() < 0.75 ? dir : -dir) * mag; wt = 2 + Math.random() * 3; if (Math.abs(wind) > 20) msg = { s: wind > 0 ? TT("Gust →", "משב →") : TT("← Gust", "← משב"), a: 0.8 }; }
+            const mv = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0); let want = mv ? sx + mv * 30 : tx !== null ? tx : sx; if (bot !== null) want = bot; const acc = Math.max(-3000, Math.min(3000, (want - sx) * 200 - svx * 25)); svx += acc * dt; sx += svx * dt; if (sx < 50) { sx = 50; svx = 0; } if (sx > W - 50) { sx = W - 50; svx = 0; }
+            ov += (off * (3 + time * 0.06) - 2 * svx + wind) * dt; ov *= 1 - dt; off += ov * dt; if (Math.abs(off) > 46) { state = "over"; beep(150, 0.4, "sawtooth", 0.05); over(`${TT("Balanced for", "איזנתם במשך")} ${time.toFixed(1)} ${TT("seconds", "שניות")}<br>${TT("Score", "ניקוד")}: ${Math.floor(time * 10) + score}`, Math.floor(time * 10) + score); return; }
+            spawn -= dt; if (spawn <= 0) { fish.push({ x: 40 + Math.random() * (W - 80), y: -20 }); spawn = 1.5 + Math.random() * 2; } for (const f of fish) { f.y += 180 * dt; if (!f.got && Math.abs(f.x - sx) < 40 && Math.abs(f.y - (SY + 10)) < 24) { f.got = true; score += 30; beep(900, 0.05, "triangle", 0.03); } } fish = fish.filter((f) => !f.got && f.y < H + 20); Kit.stat("score", Math.floor(time * 10) + score); }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ade8f4"); g.addColorStop(1, "#48cae4"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#e9c46a"; ctx.fillRect(0, SY + 50, W, H - SY); ctx.fillStyle = "#adb5bd"; Kit.rr(ctx, sx - 70, SY + 50, 140, 30, 12); ctx.fill();
+            for (const f of fish) Kit.text(ctx, "🐟", f.x, f.y, 26); ctx.save(); ctx.translate(sx, SY); ctx.fillStyle = "#6c757d"; ctx.beginPath(); ctx.ellipse(0, 30, 44, 26, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(0, -6, 22, 30, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(-8, -16, 3.5, 0, 7); ctx.arc(8, -16, 3.5, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(0, -30, 4, 0, 7); ctx.fill(); ctx.strokeStyle = "#495057"; ctx.lineWidth = 1.5; for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(s * 4, -26 + k * 3); ctx.lineTo(s * 18, -30 + k * 4); ctx.stroke(); } ctx.restore();
+            const bx = sx + off, by = SY - 34 - 26 + Math.abs(off) * 0.3; ctx.save(); ctx.translate(bx, by); ctx.rotate(off / 26); ["#e63946", "#ffb703", "#3a86ff", "#f8f9fa"].forEach((c, k) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 26, (k * Math.PI) / 2, ((k + 1) * Math.PI) / 2); ctx.fill(); }); ctx.restore();
+            ctx.fillStyle = "rgba(0,0,0,.15)"; Kit.rr(ctx, W / 2 - 80, 60, 160, 10, 5); ctx.fill(); ctx.fillStyle = Math.abs(off) > 30 ? "#e63946" : "#2a9d8f"; ctx.fillRect(W / 2 + (off / 46) * 76 - 4, 57, 8, 16); if (Math.abs(wind) > 12) Kit.text(ctx, wind > 0 ? "💨 →" : "← 💨", W / 2, 96, 18, "#023047");
+            Kit.text(ctx, `${time.toFixed(1)} s`, 14, 26, 16, "#023047", "left", undefined, 900); Kit.text(ctx, String(Math.floor(time * 10) + score), W / 2, 30, 22, "#023047", "center", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 130, 20, "#c1121f", "center", undefined, 900); if (state === "play" && time < 5) Kit.text(ctx, TT("Drag or ← → · move under the ball as it starts to roll", "גררו או ← → · זוזו מתחת לכדור כשהוא מתחיל להתגלגל"), W / 2, H - 24, 12, "#6f1d1b"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" }); const drag = (e) => { tx = Kit.point(cv, e).x; }; cv.addEventListener("pointerdown", drag); cv.addEventListener("pointermove", (e) => (e.buttons || e.pointerType === "touch") && drag(e)); addEventListener("pointerup", () => (tx = null));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.sb = { get s() { return { state, time: Math.floor(time) }; }, ai() { if (state !== "play") { bot = null; return; } bot = sx + off; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על איזון הכלב הימי</h2><p>לאזן כדור זה כמו לאזן מטאטא על כף היד: צריך להזיז את החלק התחתון אל מתחת לעליון. מהנדסים קוראים לזה מטוטלת הפוכה, ורובוטים שמתאזנים על שני גלגלים פותרים את אותה בעיה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>גרירה / ← →</td><td>הזזת הכלב הימי</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>זוזו לצד שאליו הכדור מתגלגל.</li><li>תיקונים קטנים עדיפים על גדולים.</li><li>דגים שווים 30.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Seal Balance</h3><p>Watch the wind arrow.</p><p>The meter turns red when you're close to falling.</p><p>Don't chase fish if the ball is wobbling.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/BalloonGuard/balloonguard">שומר הבלון</a><a href="/he/JellyJump/jellyjump">קפיצת ג׳לי</a><a href="/he/BigFish/bigfish">הדג הגדול</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

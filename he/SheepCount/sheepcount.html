@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="כבשים רצות לעבר הגדרות בשלושה שדות. הקישו על כל כבשה רגע לפני שהיא מגיעה לגדר כדי שתקפוץ מעליה לדיר, אבל לעולם אל תעזרו לזאב לעבור!">
+    <title>סופרים כבשים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SheepCount/sheepcount"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SheepCount/sheepcount"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SheepCount/sheepcount"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SheepCount/sheepcount">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">סופרים כבשים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>סופרים כבשים</h2>
+                <p id="startText">כבשים הולכות משמאל לעבר גדר בכל אחד משלושת השדות. הקישו על כבשה (או לחצו 1, 2 או 3 לשדה שלה) כשהיא באזור הצהוב כדי שתקפוץ. קפיצה מוקדמת מדי והיא נוחתת לפני הגדר; מאוחרת מדי והיא נתקלת בה. קפיצה מהאמצע הכהה של האזור היא מושלמת ובונה רצף. גם זאבים מגיעים: אל תקישו עליהם, פשוט תנו להם להיתקל בגדר. חמש כבשים שפוספסו או שלושה זאבים בדיר והמשחק נגמר.</p>
+                <button class="btn" id="startBtn">🐑 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">הסתכלו על האזורים הצהובים, לא על הכבשים שמגיעות.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sheep Count: sheep trot towards the fences in three fields. Tap each sheep just before it reaches the fence so it leaps over into the pen, but never help a wolf across!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "sheepcountBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const LANES = [190, 320, 450], FX = 320; let state = "ready", t = 0, animals = [], count = 0, miss = 0, wolves = 0, score = 0, spawn = 0, sp = 70, streak = 0, msg = null, pops = [];
+        function start() { animals = []; count = 0; miss = 0; wolves = 0; score = 0; spawn = 0.5; sp = 70; streak = 0; pops = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Count the sheep!", "ספרו את הכבשים!"), a: 1.3 }; }
+        function tap(x, y) { if (state !== "play") return; const a = animals.filter((a) => a.jump === null && !a.landed && !a.done && Math.abs(a.y - y) < 50 && Math.abs(a.x - x) < 50).sort((p, q) => Math.abs(p.x - x) - Math.abs(q.x - x))[0]; if (!a) return; a.jump = 0; a.jx = a.x; beep(a.wolf ? 200 : 700, 0.05, "triangle", 0.03); }
+        function end() { state = "over"; over(`${TT("Sheep counted", "כבשים שנספרו")}: ${count}<br>${TT("Score", "ניקוד")}: ${score}`, score); }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (state !== "play") return; spawn -= dt; if (spawn <= 0) { const l = (Math.random() * 3) | 0; if (!animals.some((a) => a.lane === l && a.x < 40)) animals.push({ lane: l, x: -30, y: LANES[l], wolf: count > 4 && Math.random() < 0.2, jump: null, done: false, ph: Math.random() * 6 }); spawn = Math.max(0.45, 1.5 - count / 60) * (0.6 + Math.random() * 0.8); }
+            sp = 70 + Math.min(90, count * 1.5);
+            for (const a of animals) { if (a.done === "bonk") { a.x -= 40 * dt; a.y += 30 * dt; a.fade -= dt; continue; } a.x += sp * (a.wolf ? 1.1 : 1) * dt; if (a.jump !== null) { a.jump += dt / (75 / (sp * (a.wolf ? 1.1 : 1))); a.hy = -Math.sin(Math.min(1, a.jump) * Math.PI) * 60; if (a.jump >= 1) { a.jump = null; a.hy = 0; a.landed = true; a.cleared = a.jx < FX - 8 && a.x > FX + 8; if (a.cleared && !a.done) { a.done = true; if (a.wolf) { wolves++; streak = 0; beep(120, 0.4, "sawtooth", 0.05); msg = { s: TT("A wolf got in!", "זאב נכנס!"), a: 1 }; if (wolves >= 3) return end(); } else { count++; const perfect = Math.abs(FX - 45 - a.jx) < 11; streak = perfect ? streak + 1 : 0; const p = perfect ? 10 + Math.min(20, streak * 2) : 5; score += p; Kit.stat("score", score); pops.push({ x: a.x, y: a.y - 50, a: 0.7, s: perfect ? `${TT("Perfect", "מושלם")} +${p}` : `+${p}` }); Kit.tune([660 + count % 5 * 40], 0.05, "triangle", 0.03); } } } }
+                if (!a.done && a.jump === null && a.x > FX - 22 && a.x < FX) { if (a.wolf) { a.done = "bonk"; a.fade = 1; score += 5; Kit.stat("score", score); pops.push({ x: a.x, y: a.y - 50, a: 0.7, s: TT("Wolf kept out +5", "זאב נשאר בחוץ +5") }); } else { a.done = "bonk"; a.fade = 1; miss++; streak = 0; beep(180, 0.2, "square", 0.04); if (miss >= 5) return end(); } } }
+            animals = animals.filter((a) => a.x < W + 40 && !(a.done === "bonk" && a.fade <= 0)); }
+        function draw() { ctx.fillStyle = "#1b263b"; ctx.fillRect(0, 0, W, 110); for (let k = 0; k < 20; k++) { ctx.fillStyle = `rgba(255,255,255,${0.3 + (Math.sin(t * 2 + k) + 1) * 0.3})`; ctx.fillRect((k * 79) % W, (k * 37) % 100, 2, 2); } Kit.text(ctx, "🌙", W - 50, 50, 34); ctx.fillStyle = "#95d5b2"; ctx.fillRect(0, 110, W, H - 110); ctx.fillStyle = "#b7e4c7"; ctx.fillRect(FX + 10, 110, W - FX, H - 110);
+            for (const y of LANES) { ctx.fillStyle = "rgba(0,0,0,.06)"; ctx.fillRect(0, y + 14, W, 6); ctx.fillStyle = "rgba(255,214,10,.25)"; ctx.fillRect(FX - 67, y - 40, 45, 60); ctx.fillStyle = "rgba(255,183,3,.35)"; ctx.fillRect(FX - 56, y - 40, 22, 60); ctx.fillStyle = "#7f5539"; ctx.fillRect(FX - 4, y - 36, 8, 52); ctx.fillRect(FX - 14, y - 26, 28, 5); ctx.fillRect(FX - 14, y - 10, 28, 5); }
+            for (const a of animals) { ctx.globalAlpha = a.done === "bonk" ? Math.max(0, a.fade) : 1; ctx.save(); ctx.translate(a.x, a.y + (a.hy || 0) + (a.jump === null ? Math.abs(Math.sin(t * 10 + a.ph)) * -3 : 0)); ctx.scale(-1, 1); Kit.text(ctx, a.wolf ? "🐺" : "🐑", 0, 0, 38); ctx.restore(); if (a.done === "bonk" && !a.wolf) Kit.text(ctx, "💫", a.x, a.y - 30, 14); ctx.globalAlpha = 1; } for (const p of pops) Kit.text(ctx, p.s, p.x, p.y - (0.7 - p.a) * 40, 14, "#1b263b", "center", undefined, 900);
+            Kit.text(ctx, `🐑 ${count}`, 14, 30, 20, "#fff", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#fff", "center", undefined, 900); Kit.text(ctx, `${TT("Missed", "פספוסים")} ${miss}/5 · 🐺 ${wolves}/3`, W / 2, 62, 13, "#fff", "center", undefined, 800); if (streak > 1) Kit.text(ctx, `${TT("Streak", "רצף")} ×${streak}`, 14, 62, 13, "#ffd166", "left", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 95, 18, "#ffd166", "center", undefined, 900); if (state === "play" && count < 4) Kit.text(ctx, TT("Tap sheep in the yellow zone · let wolves bump the fence", "הקישו על כבשה באזור הצהוב · תנו לזאבים להיתקל בגדר"), W / 2, H - 20, 12, "#1b263b"); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); tap(p.x, p.y); }); Kit.onKeys({ Digit1: "1", Digit2: "2", Digit3: "3", KeyJ: "1", KeyK: "2", KeyL: "3" }, (k) => { const l = +k - 1, a = animals.filter((a) => a.lane === l && a.jump === null && !a.landed && !a.done && a.x < FX).sort((p, q) => q.x - p.x)[0]; if (a) tap(a.x, a.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.sc = { get s() { return { state, count, miss, wolves }; }, ai() { if (state !== "play") return; for (const a of animals) if (!a.wolf && a.jump === null && !a.done && !a.landed && a.x > FX - 58 && a.x < FX - 30) tap(a.x, a.y); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על סופרים כבשים</h2><p>לספור כבשים שקופצות מעל גדר זה רעיון ישן כדי להירדם: לדמיין תמונה איטית שחוזרת על עצמה מרגיע את המוח. אבל במשחק הזה הכבשים רק מאיצות!</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה על כבשה</td><td>קפיצה</td></tr><tr><td>1 / 2 / 3</td><td>קפיצה בשדה הזה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>קפיצות מושלמות ברצף נותנות הרבה נקודות.</li><li>זאבים שנתקלים בגדר נותנים 5 נקודות.</li><li>שלושה שדות פירושם שלושה דברים לעקוב אחריהם.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Sheep Count</h3><p>Sheep speed up as you count more.</p><p>A wolf in the pen breaks your streak.</p><p>Don't tap too early.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/SheepHerder/sheepherder">כלב רועים</a><a href="/he/RhythmTap/rhythmtap">קצב</a><a href="/he/SkipCount/skipcount">ספירה בקפיצות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

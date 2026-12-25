@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="התגנבו לאורך המטבח כדי לחטוף את הדג בזמן שהכלב ישן. כשהוא מתחיל להתעורר, קפאו! אם הוא רואה אתכם זזים, נתפסתם.">
+    <title>החתול המתגנב · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/SneakyCat/sneakycat"><link rel="alternate" hreflang="en" href="https://noamtoder.com/SneakyCat/sneakycat"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/SneakyCat/sneakycat"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/SneakyCat/sneakycat">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">החתול המתגנב</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>החתול המתגנב</h2>
+                <p id="startText">החזיקו את המסך, את כפתור העכבר או → כדי שהחתול יתגנב קדימה. שחררו כדי לעמוד במקום. הכלב מנמנם ליד הדג, אבל מדי פעם הוא זז ופוקח עיניים. הפסיקו לזוז לפני שהוא מתעורר לגמרי, ותישארו בלי לזוז עד שהוא חוזר לישון. אם הוא תופס אתכם זזים, מאבדים חיים. חטפו את הדג כדי לסיים את השלב; בכל שלב הכלב ער יותר.</p>
+                <button class="btn" id="startBtn">🐈 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">שימו לב לאוזניים ולעיניים של הכלב: הן זזות רגע לפני שהוא מתעורר.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Sneaky Cat: creep across the kitchen to grab the fish while the dog is asleep. When it wakes up, freeze! If it sees you move, you're caught.
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "sneakycatBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let aw = 0, state = "ready", t = 0, cx = 40, dog = "sleep", dt2 = 0, warn = 0, level = 1, lives = 3, score = 0, moving = false, msg = null, phase = "play", wait = 0, bot = null, stars = [], trip = 0;
+        const GOAL = () => W - 70, CY = H - 150;
+        function newLevel() { cx = 40; dog = "sleep"; dt2 = 1.5 + Math.random() * 2; warn = 0; phase = "play"; stars = Array.from({ length: 3 }, (_, i) => ({ x: 120 + i * ((W - 220) / 2) + Math.random() * 30, got: false })); msg = { s: TT(`Level ${level}`, `שלב ${level}`), a: 1.2 }; }
+        function start() { level = 1; lives = 3; score = 0; newLevel(); state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); }
+        function update(dt) { if (msg) msg.a -= dt; if (state !== "play") return; if (phase !== "play") { wait -= dt; if (wait <= 0) { if (phase === "win") { level++; newLevel(); } else if (lives <= 0) { state = "over"; over(`${TT("Fish stolen", "דגים שנגנבו")}: ${level - 1}<br>${TT("Score", "ניקוד")}: ${score}`, score); } else newLevel(); } return; }
+            const mv = bot !== null ? bot : moving || Kit.keys.has("r"); if (mv) { cx += (70 + level * 6) * dt; for (const s of stars) if (!s.got && Math.abs(s.x - cx) < 18) { s.got = true; score += 25; Kit.stat("score", score); beep(1000, 0.05, "triangle", 0.03); } }
+            dt2 -= dt; if (dog === "sleep" && dt2 <= 0) { dog = "stir"; dt2 = Math.max(0.35, 0.9 - level * 0.05) * (Math.random() < 0.2 ? 0.6 : 1); beep(300, 0.08, "triangle", 0.03); } else if (dog === "stir" && dt2 <= 0) { if (Math.random() < 0.15) { dog = "sleep"; dt2 = 1 + Math.random() * 2; } else { dog = "awake"; aw = 0; dt2 = 1 + Math.random() * 1.8; beep(500, 0.06, "square", 0.04); } } else if (dog === "awake") { aw += dt; if (mv && aw > 0.22) { phase = "lose"; wait = 1.6; lives--; msg = { s: TT("Caught! Woof!", "נתפסתם! הב!"), a: 1.6 }; beep(140, 0.4, "sawtooth", 0.06); } if (dt2 <= 0) { dog = Math.random() < 0.3 ? "fake" : "sleep"; dt2 = dog === "fake" ? 0.5 : 0.8 + Math.random() * (3 - level * 0.12); } } else if (dog === "fake" && dt2 <= 0) { dog = "awake"; aw = 0; dt2 = 1 + Math.random(); beep(500, 0.06, "square", 0.04); }
+            if (cx >= GOAL()) { phase = "win"; wait = 1.4; score += 100 + level * 20; Kit.stat("score", score); Kit.tune([523, 659, 784], 0.07, "triangle", 0.05); msg = { s: TT("Got the fish!", "השגתם את הדג!"), a: 1.4 }; } }
+        function draw() { ctx.fillStyle = "#ffe8d6"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#ddbea9"; ctx.fillRect(0, CY + 30, W, H - CY); for (let x = 0; x < W; x += 60) { ctx.fillStyle = (x / 60) % 2 ? "#cb997e" : "#b98b73"; ctx.fillRect(x, CY + 30, 60, 30); } ctx.fillStyle = "#a5a58d"; ctx.fillRect(W - 120, CY - 60, 110, 90); Kit.text(ctx, "🐟", GOAL() + 10, CY - 74, 34);
+            ctx.fillStyle = "#6b705c"; Kit.rr(ctx, W / 2 - 70, 90, 140, 80, 20); ctx.fill(); Kit.text(ctx, dog === "sleep" ? "🐶" : dog === "stir" || dog === "fake" ? "🐕" : "🐕‍🦺", W / 2, 120, 56); if (dog === "sleep") Kit.text(ctx, "💤", W / 2 + 48, 92, 22 + Math.sin(t * 3) * 3); if (dog === "stir" || dog === "fake") Kit.text(ctx, "❗", W / 2 + 46, 88, 22); if (dog === "awake") { ctx.fillStyle = "rgba(255,0,0,.12)"; ctx.beginPath(); ctx.moveTo(W / 2, 150); ctx.lineTo(0, CY + 40); ctx.lineTo(W, CY + 40); ctx.fill(); Kit.text(ctx, "👀", W / 2, 180, 26); }
+            for (const s of stars) if (!s.got) Kit.text(ctx, "⭐", s.x, CY - 6, 22); const mv = bot !== null ? bot : moving || Kit.keys.has("r"); ctx.save(); ctx.translate(cx, CY + (mv ? Math.abs(Math.sin(t * 14)) * -4 : 0)); Kit.text(ctx, "🐈", 0, 0, 44); ctx.restore();
+            ctx.fillStyle = "rgba(0,0,0,.12)"; ctx.fillRect(30, H - 40, W - 60, 8); ctx.fillStyle = "#ff006e"; ctx.fillRect(30, H - 40, (W - 60) * Math.min(1, (cx - 40) / (GOAL() - 40)), 8);
+            Kit.text(ctx, `${TT("Level", "שלב")} ${level}`, 14, 26, 15, "#6b705c", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 26, 18, "#6b705c", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 26, 14, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2 - 30, 24, "#c1121f", "center", undefined, 900); if (state === "play" && level === 1) Kit.text(ctx, TT("Hold (or →) to creep · let go to freeze when the dog wakes!", "החזיקו (או →) כדי להתגנב · שחררו כדי לקפוא כשהכלב מתעורר!"), W / 2, H - 14, 11, "#6b705c"); }
+        Kit.onKeys({ ArrowRight: "r", KeyD: "r", Space: "r" }); cv.addEventListener("pointerdown", () => (moving = true)); addEventListener("pointerup", () => (moving = false)); addEventListener("pointercancel", () => (moving = false));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.sk = { get s() { return { state, level, score, lives }; }, ai() { bot = state === "play" && dog === "sleep"; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על החתול המתגנב</h2><p>זו גרסה של משחק החצר "דג מלוח", שבו מותר לזוז רק כשהקורא לא מסתכל. זה מבחן של סבלנות וזמן תגובה.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה / →</td><td>התגנבות</td></tr><tr><td>שחרור</td><td>קפיאה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>התגנבויות קצרות בטוחות יותר מריצות ארוכות.</li><li>ככל שמתקרבים, יותר נקודות.</li><li>לעולם אל תזוזו כשהעיניים פקוחות.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Sneaky Cat</h3><p>There's a tiny moment to stop after it wakes.</p><p>Later dogs wake up more often.</p><p>Be patient: the dog always falls back asleep.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/SheepHerder/sheepherder">כלב רועים</a><a href="/he/Dodge/dodge">התחמקות!</a><a href="/he/DuckPond/duckpond">בריכת הברווזים</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

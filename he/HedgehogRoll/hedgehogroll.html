@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="החזיקו כדי לכדרר את הקיפוד לכדור קוצני ולדהור במורד הגבעות. התכדררו כדי להפיל שועלים, אבל השתחררו בזמן כדי לקפוץ מעל שיחים קוצניים!">
+    <title>גלגול הקיפוד · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/HedgehogRoll/hedgehogroll"><link rel="alternate" hreflang="en" href="https://noamtoder.com/HedgehogRoll/hedgehogroll"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/HedgehogRoll/hedgehogroll"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/HedgehogRoll/hedgehogroll">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">גלגול הקיפוד</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>גלגול הקיפוד</h2>
+                <p id="startText">החזיקו את המסך, רווח או ↓ כדי לכדרר את הקיפוד לכדור. גלגול במורד מאיץ אתכם וגלגול במעלה מאט; הליכה איטית ויציבה. שחררו כדי להשתחרר, וזה גורם לקיפוד לקפוץ. אפשר לנצח שועלים רק כשאתם מכודררים ומתגלגלים. מעל שיחים קוצניים חייבים לקפוץ: שחררו רגע לפני שמגיעים אליהם. תפוחים שווים נקודות בונוס. יש לכם שלושה לבבות.</p>
+                <button class="btn" id="startBtn">🦔 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">התכדררו בירידות ושחררו בעליות כדי לשמור על המהירות.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Hedgehog Roll: hold to curl your hedgehog into a spiky ball and race down the hills. Curl up to bowl over foxes, but uncurl in time to hop over thorny brambles!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "hedgehogrollBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const HX = 130; let state = "ready", t = 0, wx = 0, v = 140, curl = false, hold = false, vy = 0, hy = 0, air = false, obs = [], apples = [], lives = 3, score = 0, next = 600, inv = 0, msg = null, bot = null, rot = 0, pops = [];
+        function gy(x) { return H - 150 + Math.sin(x / 260) * 50 + Math.sin(x / 97 + 1) * 18; } function slope(x) { return (gy(x + 4) - gy(x - 4)) / 8; }
+        function start() { wx = 0; v = 140; curl = false; hold = false; vy = 0; hy = 0; air = false; obs = []; apples = []; lives = 3; score = 0; next = 600; inv = 0; pops = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Roll!", "התגלגלו!"), a: 1.2 }; }
+        function hurt(s) { if (inv > 0) return; lives--; inv = 1.5; v = 90; beep(140, 0.3, "sawtooth", 0.05); msg = { s, a: 0.9 }; if (lives <= 0) { state = "over"; over(`${TT("Rolled", "התגלגלתם")} ${Math.floor(wx / 10)} m<br>${TT("Score", "ניקוד")}: ${score}`, score); } }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (state !== "play") return; inv = Math.max(0, inv - dt); const wasCurl = curl; curl = bot !== null ? bot : hold || Kit.keys.has("c"); if (wasCurl && !curl && !air) { air = true; vy = -330; beep(600, 0.05, "square", 0.03); }
+            const s = slope(wx); if (curl) { v += s * 900 * dt - 10 * dt; v = Math.max(110, Math.min(520, v)); } else v += (150 - v) * 2 * dt; wx += v * dt; rot += (curl ? v / 18 : 0) * dt; const ground = gy(wx + HX); if (air) { vy += 1100 * dt; hy += vy * dt; if (hy >= 0) { hy = 0; air = false; } }
+            score = Math.floor(wx / 10) + aScore; Kit.stat("score", score);
+            if (wx + W > next) { const k = Math.random(); if (k < 0.45) obs.push({ k: "fox", x: next, dead: false }); else if (k < 0.85) obs.push({ k: "thorn", x: next }); for (let i = 0; i < 3; i++) if (Math.random() < 0.6) apples.push({ x: next + 120 + i * 40, h: 30 + Math.random() * 40 }); next += 380 + Math.random() * 420 - Math.min(150, wx / 100); }
+            for (const o of obs) { if (o.k === "fox" && !o.dead) o.x -= 50 * dt; const sx = o.x - wx; if (!o.hit && Math.abs(sx - HX) < 26) { if (o.k === "fox" && !o.dead) { if (curl && hy > -30) { o.dead = true; o.hit = true; aScore += 25; pops.push({ x: HX, y: ground - 60, a: 0.7, s: "+25" }); beep(900, 0.06, "triangle", 0.04); } else if (hy > -30) { o.hit = true; hurt(TT("Fox!", "שועל!")); } } else if (o.k === "thorn" && hy > -22) { o.hit = true; hurt(TT("Ouch, brambles!", "איי, קוצים!")); } } }
+            for (const a of apples) { const sx = a.x - wx; if (!a.got && Math.abs(sx - HX) < 24 && Math.abs(gy(a.x) - a.h - (ground + hy - 16)) < 30) { a.got = true; aScore += 10; beep(1000, 0.04, "triangle", 0.03); } }
+            obs = obs.filter((o) => o.x - wx > -60); apples = apples.filter((a) => !a.got && a.x - wx > -40); }
+        let aScore = 0;
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#fec89a"); g.addColorStop(1, "#ffd7ba"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#b5838d"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 12) ctx.lineTo(x, 260 + Math.sin((x + wx * 0.3) / 120) * 30); ctx.lineTo(W, H); ctx.fill(); for (let k = 0; k < 4; k++) { const x = ((k * 170 - wx * 0.5) % (W + 120) + W + 120) % (W + 120) - 60; Kit.text(ctx, "🌳", x, 250, 60); }
+            ctx.fillStyle = "#6a994e"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 6) ctx.lineTo(x, gy(wx + x)); ctx.lineTo(W, H); ctx.fill(); ctx.fillStyle = "#386641"; ctx.beginPath(); for (let x = 0; x <= W; x += 6) ctx.lineTo(x, gy(wx + x) + 6); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+            for (const a of apples) Kit.text(ctx, "🍎", a.x - wx, gy(a.x) - a.h, 20); for (const o of obs) { const sx = o.x - wx; if (o.k === "fox") { ctx.save(); ctx.translate(sx, gy(o.x) - 18); if (o.dead) { ctx.translate(0, 0); ctx.rotate(Math.PI / 2); } Kit.text(ctx, o.dead ? "😵" : "🦊", 0, 0, o.dead ? 22 : 34); ctx.restore(); } else { ctx.strokeStyle = "#5e2b16"; ctx.lineWidth = 2.5; for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(sx + i * 5, gy(o.x)); ctx.lineTo(sx + i * 7, gy(o.x) - 22 - (i % 2) * 6); ctx.stroke(); } ctx.fillStyle = "#c1121f"; ctx.beginPath(); ctx.arc(sx - 6, gy(o.x) - 18, 3, 0, 7); ctx.arc(sx + 8, gy(o.x) - 22, 3, 0, 7); ctx.fill(); } }
+            const ground = gy(wx + HX); if (!(inv > 0 && Math.floor(t * 12) % 2)) { ctx.save(); ctx.translate(HX, ground + hy - (curl ? 18 : 16)); if (curl) { ctx.rotate(rot); ctx.fillStyle = "#7f5539"; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 7); ctx.fill(); ctx.strokeStyle = "#432818"; ctx.lineWidth = 2; for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14); ctx.lineTo(Math.cos(a) * 24, Math.sin(a) * 24); ctx.stroke(); } } else { ctx.scale(-1, 1); Kit.text(ctx, "🦔", 0, 0, 38); } ctx.restore(); } for (const p of pops) Kit.text(ctx, p.s, p.x, p.y - (0.7 - p.a) * 40, 16, "#fff", "center", undefined, 900);
+            Kit.text(ctx, `${Math.floor(wx / 10)} m`, 14, 28, 16, "#432818", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 22, "#432818", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 28, 14, "#fff", "right"); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, 150, 22, "#9d0208", "center", undefined, 900); if (state === "play" && wx < 1500) Kit.text(ctx, TT("Hold to curl & roll · let go to hop", "החזיקו כדי להתכדרר ולהתגלגל · שחררו כדי לקפוץ"), W / 2, H - 22, 13, "#fff"); }
+        Kit.onKeys({ Space: "c", ArrowDown: "c", KeyS: "c" }); cv.addEventListener("pointerdown", () => (hold = true)); addEventListener("pointerup", () => (hold = false)); addEventListener("pointercancel", () => (hold = false));
+        $("startBtn").onclick = () => { aScore = 0; start(); }; $("againBtn").onclick = () => { aScore = 0; start(); }; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.03)); draw(); }).start();
+        if (window.__test) window.__test.hr = { get s() { return { state, dist: Math.floor(wx / 10), lives }; }, ai() { if (state !== "play") { bot = null; return; } const ahead = obs.filter((o) => !o.hit && o.x - wx - HX > -10).sort((a, b) => a.x - b.x)[0]; const d = ahead ? ahead.x - wx - HX : 1e9; if (ahead && ahead.k === "thorn" && d < v * 0.22 + 20) bot = curl ? false : air ? false : true; else if (ahead && ahead.k === "fox" && d < 200) bot = true; else bot = !air; if (ahead && ahead.k === "thorn" && d < v * 0.22 + 20 && !curl && !air) bot = true; if (ahead && ahead.k === "thorn" && d < v * 0.16 + 10 && curl) bot = false; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על גלגול הקיפוד</h2><p>קיפודים אמיתיים מתכדררים לכדור הדוק כשהם מפחדים, בעזרת טבעת שרירים חזקה מתחת לעור. אלפי הקוצים שלהם מופנים החוצה, וזה מרתיע את רוב בעלי החיים מלנסות לנשוך.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>החזקה / רווח / ↓</td><td>התכדררות וגלגול</td></tr><tr><td>שחרור</td><td>קפיצה</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>מכודרר = מוגן משועלים.</li><li>משוחרר = קפיצה מעל קוצים.</li><li>גלגולים בירידה הם המהירים ביותר.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Hedgehog Roll</h3><p>At high speed, let go a little earlier.</p><p>Foxes knocked over are worth 25.</p><p>Obstacles come closer together as you go.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/SlopeGlide/slopeglide">גלישה במדרון</a><a href="/he/SkiSlope/skislope">מדרון סקי</a><a href="/he/PogoJump/pogojump">קפיצת פוגו</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

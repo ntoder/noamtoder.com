@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="חרקים מזמזמים מסביב לזיקית רעבה. הקישו על חרק כדי לשלוח את הלשון הדביקה ולתפוס אותו, אבל אל תאכלו דבורים! כמה תספיקו לתפוס ב-60 שניות?">
+    <title>הזיקית הרעבה · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/ChameleonSnap/chameleonsnap"><link rel="alternate" hreflang="en" href="https://noamtoder.com/ChameleonSnap/chameleonsnap"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/ChameleonSnap/chameleonsnap"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/ChameleonSnap/chameleonsnap">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">הזיקית הרעבה</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>הזיקית הרעבה</h2>
+                <p id="startText">הקישו או לחצו במקום שבו עף חרק, והלשון של הזיקית יוצאת למקום הזה. פגעו בחרק כדי לאכול אותו ולקבל נקודות. תפסו חרקים אחד אחרי השני בשביל רצף ששווה יותר, וחפשו חרקים זהובים ששווים עוד. דבורים עוקצות: שלוש דבורים והמשחק נגמר. חוץ מזה יש לכם 60 שניות, והחרקים מאיצים ככל שהזמן אוזל.</p>
+                <button class="btn" id="startBtn">🦎 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">כוונו קצת לפני חרק מהיר: ללשון לוקח רגע להגיע.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Chameleon Snap: bugs buzz all around a hungry chameleon. Tap a bug to shoot out your sticky tongue and snap it up, but don't eat the bees!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "chameleonsnapBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const CX = W / 2, CY = H - 110, REACH = 340; let state = "ready", t = 0, bugs = [], tongue = null, time = 60, score = 0, combo = 0, lives = 3, spawn = 0, msg = null, pops = [], col = 120, eye = 0;
+        function start() { bugs = []; tongue = null; time = 60; score = 0; combo = 0; lives = 3; spawn = 0.3; pops = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Snap the bugs!", "תפסו את החרקים!"), a: 1.4 }; }
+        function add() { const k = Math.random(), bee = k < 0.18, gold = !bee && k > 0.93, y = 70 + Math.random() * (CY - 190), dir = Math.random() < 0.5 ? 1 : -1; bugs.push({ x: dir > 0 ? -20 : W + 20, y, vx: dir * (60 + Math.random() * 80 + (60 - time)), ph: Math.random() * 6, bee, gold, e: bee ? "🐝" : gold ? "🦋" : ["🪰", "🦟", "🐞", "🦗"][(Math.random() * 4) | 0] }); }
+        function shoot(x, y) { if (state !== "play" || tongue) return; const d = Math.hypot(x - CX, y - CY); if (d > REACH) { x = CX + (x - CX) * REACH / d; y = CY + (y - CY) * REACH / d; } tongue = { x, y, f: 0, out: true, got: null }; beep(800, 0.03, "triangle", 0.02); }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (state !== "play") return; time -= dt; eye += (Math.atan2((tongue ? tongue.y : CY - 200) - CY, (tongue ? tongue.x : CX) - CX) - eye) * Math.min(1, dt * 8); if (time <= 0) { state = "over"; over(`${TT("Bugs snapped", "חרקים שנתפסו")}: ${Math.round(score / 10)}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; }
+            spawn -= dt; if (spawn <= 0) { add(); spawn = Math.max(0.35, 1.1 - (60 - time) * 0.012); } for (const b of bugs) { b.x += b.vx * dt; b.y += Math.sin(t * 4 + b.ph) * 50 * dt; } bugs = bugs.filter((b) => b.x > -40 && b.x < W + 40 && !b.dead);
+            if (tongue) { const T = tongue; if (T.out) { T.f += dt / 0.14; if (T.f >= 1) { T.f = 1; T.out = false; const hit = bugs.find((b) => Math.hypot(b.x - T.x, b.y - T.y) < 30); if (hit) { hit.dead = true; T.got = hit; if (hit.bee) { lives--; combo = 0; col = 0; msg = { s: TT("Ouch! A bee!", "אאוץ׳! דבורה!"), a: 1 }; beep(140, 0.3, "sawtooth", 0.05); if (lives <= 0) { state = "over"; over(`${TT("Stung three times!", "נעקצתם שלוש פעמים!")}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } } else { combo++; const pts = (hit.gold ? 50 : 10) * Math.min(5, 1 + Math.floor(combo / 4)); score += pts; Kit.stat("score", score); pops.push({ x: T.x, y: T.y, a: 0.7, s: `+${pts}` }); beep(600 + combo * 30, 0.05, "triangle", 0.03); col = (col + 40) % 360; } } else combo = 0; } } else { T.f -= dt / 0.16; if (T.f <= 0) tongue = null; } } }
+        function draw() { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#b7e4c7"); g.addColorStop(1, "#52b788"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); for (let k = 0; k < 8; k++) { ctx.fillStyle = "rgba(45,106,79,.25)"; ctx.beginPath(); ctx.ellipse((k * 83) % W, 60 + (k % 3) * 70, 60, 20, 0.3, 0, 7); ctx.fill(); }
+            for (const b of bugs) Kit.text(ctx, b.e, b.x, b.y, b.gold ? 30 : 26); ctx.fillStyle = "#6f4518"; Kit.rr(ctx, 0, CY + 18, W, 22, 10); ctx.fill();
+            if (tongue) { const T = tongue, tx = CX + 30 + (T.x - CX - 30) * T.f, ty = CY - 20 + (T.y - CY + 20) * T.f; ctx.strokeStyle = "#ff8fab"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(CX + 30, CY - 20); ctx.lineTo(tx, ty); ctx.stroke(); ctx.fillStyle = "#ff4d6d"; ctx.beginPath(); ctx.arc(tx, ty, 9, 0, 7); ctx.fill(); if (T.got && !T.out) Kit.text(ctx, T.got.e, tx, ty, 20); }
+            const c = `hsl(${col},60%,45%)`; ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(CX - 10, CY, 70, 34, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(CX + 40, CY - 16, 34, 26, -0.3, 0, 7); ctx.fill(); ctx.strokeStyle = c; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(CX - 90, CY + 10, 22, -1, 3); ctx.stroke();
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(CX + 44, CY - 26, 14, 0, 7); ctx.fill(); ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(CX + 44 + Math.cos(eye) * 6, CY - 26 + Math.sin(eye) * 6, 6, 0, 7); ctx.fill();
+            for (const p of pops) Kit.text(ctx, p.s, p.x, p.y - (0.7 - p.a) * 40, 16, "#fff", "center", undefined, 900); Kit.text(ctx, String(score), W / 2, 30, 24, "#1b4332", "center", undefined, 900); Kit.text(ctx, `⏱ ${Math.ceil(time)}`, W - 14, 30, 16, "#1b4332", "right", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), 14, 30, 14, "#fff", "left"); if (combo > 3) Kit.text(ctx, `🔥 ${combo}`, W / 2, 56, 15, "#ff006e", "center", undefined, 900);
+            if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2 - 40, 22, "#1b4332", "center", undefined, 900); if (state === "play" && time > 55) Kit.text(ctx, TT("Tap a bug to snap it · avoid the bees!", "הקישו על חרק כדי לתפוס אותו · היזהרו מדבורים!"), W / 2, H - 20, 13, "#fff"); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); shoot(p.x, p.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.cs = { get s() { return { state, score, lives }; }, ai() { if (state !== "play" || tongue) return; const b = bugs.filter((b) => !b.bee && Math.hypot(b.x - CX, b.y - CY) < REACH - 30 && !bugs.some((q) => q.bee && Math.hypot(q.x - b.x, q.y - b.y) < 50))[0]; if (b) shoot(b.x + b.vx * 0.14, b.y); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על הזיקית הרעבה</h2><p>לזיקיות אמיתיות יש לשון שיכולה להיות ארוכה יותר מכל הגוף שלהן, והיא נשלחת בשבריר שנייה. הקצה דביק ובצורת כוס קטנה שתופסת את החרק.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / לחיצה</td><td>שליחת הלשון</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>אל תקישו איפה שדבורים עפות.</li><li>חרקים זהובים שווים הכי הרבה.</li><li>שמרו על הרצף בשביל ניקוד גבוה.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Chameleon Snap</h3><p>The tongue has a limited reach.</p><p>A miss breaks your combo.</p><p>The last seconds are the busiest.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/BeeGarden/beegarden">גן הדבורים</a><a href="/he/MoleMash/molemash">הכה את החפרפרת</a><a href="/he/FruitSlash/fruitslash">חיתוך פירות</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

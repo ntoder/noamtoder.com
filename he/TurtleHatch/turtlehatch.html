@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="he" class="he"><head><script>try{localStorage.setItem("gh_lang","he")}catch(e){}</script>
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="צבים קטנים רצים במורד החוף אל הים, ושחפים רעבים צוללים לעברם. הקישו על השחפים כדי להבריח אותם והצילו כמה שיותר צבים!">
+    <title>בקיעת צבים · המשחקים של נועם</title><link rel="canonical" href="https://noamtoder.com/he/TurtleHatch/turtlehatch"><link rel="alternate" hreflang="en" href="https://noamtoder.com/TurtleHatch/turtlehatch"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/TurtleHatch/turtlehatch"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/TurtleHatch/turtlehatch">
+        <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/he/">→ משחקים</a>
+        <h1 data-i18n-done="1">בקיעת צבים</h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>ניקוד</small></div><div class="stat"><b id="best">0</b><small>שיא</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>בקיעת צבים</h2>
+                <p id="startText">צבים קטנים בוקעים מהקנים למעלה וזוחלים למטה אל המים. שחפים מגיעים ופונים אליהם; קו אדום מקווקו מראה אחרי איזה צב כל שחף רודף. הקישו על שחף כדי להבריח אותו. אם שחף כבר תפס צב, הברחה גורמת לו להפיל אותו. כל צב שמגיע לים שווה נקודות, וכל גל מביא יותר צבים ושחפים מהירים יותר. אם חמישה צבים נלקחים, המשחק נגמר.</p>
+                <button class="btn" id="startBtn">🐢 התחלה</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>המשחק נגמר</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ שוב</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">טפלו קודם בשחפים שמחזיקים צב.</p>
+    <script src="/gamepad.js" defer=""></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Turtle Hatch: baby turtles are racing down the beach to the sea, and hungry gulls are swooping in. Tap the gulls to scare them off and save as many turtles as you can!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "turtlehatchBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        const SEA = H - 90; let state = "ready", t = 0, turts = [], gulls = [], saved = 0, lost = 0, score = 0, spawn = 0, gspawn = 0, msg = null, puffs = [], wave = 1, left = 0;
+        function start() { turts = []; gulls = []; saved = 0; lost = 0; score = 0; wave = 1; left = 10; spawn = 0.5; gspawn = 2; puffs = []; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Save the turtles!", "הצילו את הצבים!"), a: 1.5 }; }
+        function scare(x, y) { if (state !== "play") return; for (const g of gulls) if (!g.fleeing && Math.hypot(g.x - x, g.y - y) < 46) { g.fleeing = true; if (g.carry) { g.carry.carried = false; g.carry.y = Math.max(g.carry.y, 100); g.carry = null; } g.vx = (g.x < W / 2 ? -1 : 1) * 260; g.vy = -260; score += 15; Kit.stat("score", score); puffs.push({ x: g.x, y: g.y, a: 0.5 }); beep(900, 0.05, "square", 0.03); return; } }
+        function update(dt) { if (msg) msg.a -= dt; puffs.forEach((p) => (p.a -= dt)); puffs = puffs.filter((p) => p.a > 0); if (state !== "play") return;
+            spawn -= dt; if (spawn <= 0 && left > 0) { const nest = [W * 0.25, W * 0.5, W * 0.75][(Math.random() * 3) | 0]; turts.push({ x: nest + (Math.random() - 0.5) * 30, y: 96, sp: 28 + Math.random() * 18 + wave * 2, ph: Math.random() * 6, carried: false }); left--; spawn = 0.6 + Math.random() * 1.2; }
+            gspawn -= dt; if (gspawn <= 0) { const side = Math.random() < 0.5 ? -1 : 1; gulls.push({ x: side < 0 ? -30 : W + 30, y: 40 + Math.random() * 80, vx: 0, vy: 0, tgt: null, carry: null, fleeing: false, sp: 120 + wave * 12 }); gspawn = Math.max(0.7, 2.6 - wave * 0.25) * (0.6 + Math.random() * 0.8); }
+            for (const tu of turts) { if (tu.carried || tu.done) continue; tu.y += tu.sp * dt; tu.x += Math.sin(t * 3 + tu.ph) * 12 * dt; if (tu.y >= SEA) { tu.done = true; saved++; score += 10; Kit.stat("score", score); beep(700, 0.04, "triangle", 0.03); } }
+            for (const g of gulls) { if (g.fleeing) { g.x += g.vx * dt; g.y += g.vy * dt; continue; } if (g.carry) { g.vy = -140; g.y += g.vy * dt; g.x += g.vx * dt; g.carry.x = g.x; g.carry.y = g.y + 18; if (g.y < -30) { g.carry.done = true; g.carry.lostT = true; lost++; g.gone = true; beep(200, 0.2, "sawtooth", 0.04); } continue; }
+                if (!g.tgt || g.tgt.done || g.tgt.carried) g.tgt = turts.filter((q) => !q.done && !q.carried).sort((a, b) => Math.hypot(a.x - g.x, a.y - g.y) - Math.hypot(b.x - g.x, b.y - g.y))[0] || null; if (!g.tgt) { g.x += (g.x < W / 2 ? 1 : -1) * 60 * dt; continue; } const dx = g.tgt.x - g.x, dy = g.tgt.y - g.y, dd = Math.hypot(dx, dy); g.vx = (dx / dd) * g.sp; g.vy = (dy / dd) * g.sp; g.x += g.vx * dt; g.y += g.vy * dt; if (dd < 14) { g.carry = g.tgt; g.tgt.carried = true; g.vx *= 0.3; } }
+            gulls = gulls.filter((g) => !g.gone && g.y > -80 && g.x > -80 && g.x < W + 80); turts = turts.filter((q) => !q.done || false);
+            if (lost >= 5) { state = "over"; over(`${TT("Turtles saved", "צבים שניצלו")}: ${saved}<br>${TT("Score", "ניקוד")}: ${score}`, score); return; } if (!left && !turts.length) { wave++; left = 10 + wave * 2; msg = { s: TT(`Wave ${wave}`, `גל ${wave}`), a: 1.4 }; Kit.tune([523, 659, 784], 0.07, "triangle", 0.05); score += 100; Kit.stat("score", score); } }
+        function draw() { ctx.fillStyle = "#f4d35e"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#ee964b"; for (let k = 0; k < 40; k++) ctx.fillRect((k * 89) % W, (k * 53) % (SEA - 60) + 60, 3, 3); for (const x of [W * 0.25, W * 0.5, W * 0.75]) { ctx.fillStyle = "#c9a227"; ctx.beginPath(); ctx.ellipse(x, 86, 34, 14, 0, 0, 7); ctx.fill(); Kit.text(ctx, "🥚", x - 10, 82, 14); Kit.text(ctx, "🥚", x + 10, 84, 14); }
+            ctx.fillStyle = "#0077b6"; ctx.beginPath(); ctx.moveTo(0, H); for (let x = 0; x <= W; x += 10) ctx.lineTo(x, SEA + Math.sin(x / 25 + t * 2) * 6); ctx.lineTo(W, H); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.6)"; for (let x = 0; x <= W; x += 10) ctx.fillRect(x, SEA + Math.sin(x / 25 + t * 2) * 6 - 2, 10, 3);
+            for (const tu of turts) Kit.text(ctx, "🐢", tu.x, tu.y, 22); for (const g of gulls) { ctx.save(); ctx.translate(g.x, g.y); ctx.scale(g.vx < 0 ? -1 : 1, 1); Kit.text(ctx, "🕊️", 0, 0, 34); ctx.restore(); if (!g.fleeing && !g.carry && g.tgt) { ctx.strokeStyle = "rgba(193,18,31,.35)"; ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(g.tgt.x, g.tgt.y); ctx.stroke(); ctx.setLineDash([]); } } for (const p of puffs) { ctx.strokeStyle = `rgba(255,255,255,${p.a * 2})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, 40 * (1 - p.a), 0, 7); ctx.stroke(); }
+            Kit.text(ctx, `🐢 ${saved}`, 14, 26, 16, "#6f1d1b", "left", undefined, 900); Kit.text(ctx, String(score), W / 2, 26, 18, "#6f1d1b", "center", undefined, 900); Kit.text(ctx, `${TT("Lost", "אבדו")}: ${lost}/5`, W - 14, 26, 14, "#c1121f", "right", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 22, "#6f1d1b", "center", undefined, 900); if (state === "play" && wave === 1 && saved < 3) Kit.text(ctx, TT("Tap the gulls to scare them away!", "הקישו על השחפים כדי להבריח אותם!"), W / 2, H - 30, 14, "#fff"); }
+        cv.addEventListener("pointerdown", (e) => { const p = Kit.point(cv, e); scare(p.x, p.y); });
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.th = { get s() { return { state, saved, lost, wave }; }, ai() { if (state !== "play") return; const g = gulls.filter((g) => !g.fleeing).sort((a, b) => (b.carry ? 1 : 0) - (a.carry ? 1 : 0))[0]; if (g && Math.random() < 0.3) scare(g.x, g.y); } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>על בקיעת צבים</h2><p>צבי ים אמיתיים שבוקעים חופרים החוצה מהקן בחול, בדרך כלל בלילה, ופונים אל האופק המואר ביותר, שבדרך כלל הוא הים. הריצה למים היא המסע המסוכן ביותר בחייהם.</p></section>
+        <section><h3>איך משחקים</h3><table><tbody><tr><td>הקשה / לחיצה</td><td>הברחת שחף</td></tr></tbody></table></section>
+        <section><h3>טיפים</h3><ul><li>עקבו אחרי הקווים האדומים כדי לראות איזה צב בסכנה.</li><li>שחפים שהוברחו עפים לתמיד.</li><li>גל שמסתיים נותן בונוס.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n=""><h3>How to get better at Turtle Hatch</h3><p>Tap the gull, not the turtle.</p><p>Later waves have many more gulls.</p><p>Watch both sides of the screen.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>עוד משחקים</h3><div class="gh-more"><a href="/he/BalloonGuard/balloonguard">שומר הבלון</a><a href="/he/DuckPond/duckpond">בריכת הברווזים</a><a href="/he/MoleMash/molemash">הכה את החפרפרת</a><a href="/he/">כל המשחקים ←</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+
+
+</body></html>

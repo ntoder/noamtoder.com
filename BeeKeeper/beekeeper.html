@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-RX7DB1FEWY"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']});gtag('consent','default',{ad_user_data:'denied',ad_personalization:'denied',ad_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})(),analytics_storage:(function(){try{return localStorage.getItem('gh_cookies')==='necessary'?'denied':'granted'}catch(e){return 'granted'}})()});gtag('js',new Date());gtag('config','G-RX7DB1FEWY');</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Bee Keeper: a free nectar-collecting game. Fly a bee between flowers and the hive to make as much honey as you can before sunset.">
+    <title>Bee Keeper · Noam's Game Hub</title>
+    <!--hreflang--><link rel="canonical" href="https://noamtoder.com/BeeKeeper/beekeeper"><link rel="alternate" hreflang="en" href="https://noamtoder.com/BeeKeeper/beekeeper"><link rel="alternate" hreflang="he" href="https://noamtoder.com/he/BeeKeeper/beekeeper"><link rel="alternate" hreflang="x-default" href="https://noamtoder.com/BeeKeeper/beekeeper"><!--/hreflang-->
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/game-shell.css">
+    <style></style>
+</head>
+<body>
+    <div class="gbar">
+        <a class="back" href="/">← Games</a>
+        <h1>Bee <span>Keeper</span></h1>
+        <div class="stats"><div class="stat"><b id="score">0</b><small>Score</small></div><div class="stat"><b id="best">0</b><small>Best</small></div></div>
+    </div>
+    <div class="stage">
+        <div class="playwrap">
+            <div class="frame">
+            <canvas id="c" width="480" height="560"></canvas>
+            <div class="overlay" id="start"><div>
+                <h2>Bee Keeper</h2>
+                <p id="startText">Drag your finger, or use the arrow keys or WASD, to fly the bee. Touch a flower that has a glowing drop of nectar to collect it; the flower needs time to refill. Carry up to five drops, then fly into the hive. Honey is worth the number of drops squared, so a full load of five makes 25 honey, while one drop makes just 1. But each drop slows the bee down. Wasps chase you: get stung and you drop your nectar and lose a heart. More wasps arrive as you make more honey. The day lasts 60 seconds.</p>
+                <button class="btn" id="startBtn">🐝 Start</button>
+            </div></div>
+            <div class="overlay hidden" id="over"><div>
+                <h2>Game over</h2>
+                <p id="overText"></p>
+                <button class="btn" id="againBtn">↻ Play again</button>
+            </div></div>
+            </div>
+        </div>
+    </div>
+    
+    <p class="hint">Plan a loop through several flowers before heading home.</p>
+    <script src="/gamepad.js" defer></script>
+    <script src="/game-kit.js"></script>
+    <script>
+    (() => {
+        // Bee Keeper: guide your bee from flower to flower to collect nectar, then fly it home to the hive to make honey. Avoid the wasps, and watch the sun: the day doesn't last forever!
+        const { $, beep } = Kit;
+        const cv = $("c"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, BEST = "beekeeperBest";
+        const TT = (en, hb) => (document.documentElement.lang === "he" ? hb : en);
+        const ptrs = new Map(); cv.addEventListener("pointerdown", (e) => { ptrs.set(e.pointerId, Kit.point(cv, e)); try { cv.setPointerCapture(e.pointerId); } catch (er) {} }); cv.addEventListener("pointermove", (e) => ptrs.has(e.pointerId) && ptrs.set(e.pointerId, Kit.point(cv, e))); ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => ptrs.delete(e.pointerId)));
+        function over(lines, score) { Kit.save(score); Kit.setBest(BEST, score); Kit.stat("best", Kit.best(BEST)); $("overText").innerHTML = lines; setTimeout(() => Kit.show("over"), 700); }
+        Kit.stat("best", Kit.best(BEST));
+
+        let state = "ready", t = 0, bx = W / 2, by = H / 2, tx = null, ty = null, nect = 0, honey = 0, day = 60, flowers = [], wasps = [], lives = 3, inv = 0, msg = null, bot = null, pops = [];
+        const HIVE = { x: 60, y: 110 };
+        function start() { bx = 120; by = 160; nect = 0; honey = 0; day = 60; lives = 3; inv = 0; pops = []; flowers = []; for (let k = 0; k < 7; k++) flowers.push({ x: 140 + Math.random() * (W - 180), y: 220 + Math.random() * (H - 280), n: 1, e: ["🌸", "🌼", "🌺", "🌻"][k % 4] }); wasps = [{ x: W - 60, y: 120, a: 0, sp: 70 }]; state = "play"; Kit.stat("score", 0); Kit.hide("start"); Kit.hide("over"); msg = { s: TT("Collect nectar!", "אספו צוף!"), a: 1.3 }; }
+        function update(dt) { if (msg) msg.a -= dt; pops.forEach((p) => (p.a -= dt)); pops = pops.filter((p) => p.a > 0); if (state !== "play") return; day -= dt; inv = Math.max(0, inv - dt); if (day <= 0) { state = "over"; Kit.tune([523, 440, 392], 0.1, "triangle", 0.05); over(`${TT("Honey made", "דבש שהופק")}: ${honey} 🍯`, honey); return; }
+            let ax = (Kit.keys.has("r") ? 1 : 0) - (Kit.keys.has("l") ? 1 : 0), ay = (Kit.keys.has("d") ? 1 : 0) - (Kit.keys.has("u") ? 1 : 0); if (bot) { tx = bot[0]; ty = bot[1]; } if (!ax && !ay && tx !== null) { const dx = tx - bx, dy = ty - by, d = Math.hypot(dx, dy); if (d > 4) { ax = dx / Math.max(d, 30); ay = dy / Math.max(d, 30); } } const sp = 230 - nect * 12; bx = Math.max(16, Math.min(W - 16, bx + ax * sp * dt)); by = Math.max(60, Math.min(H - 16, by + ay * sp * dt));
+            for (const f of flowers) { f.n = Math.min(1, f.n + dt / 8); if (f.n >= 1 && nect < 5 && Math.hypot(f.x - bx, f.y - by) < 26) { f.n = 0; nect++; beep(700 + nect * 80, 0.05, "triangle", 0.03); } }
+            if (nect && Math.hypot(HIVE.x - bx, HIVE.y - by) < 40) { const g = nect * nect; honey += g; pops.push({ x: HIVE.x, y: HIVE.y - 30, a: 0.8, s: `+${g}` }); nect = 0; Kit.stat("score", honey); Kit.tune([660, 880], 0.06, "triangle", 0.04); if (wasps.length < 1 + Math.floor(honey / 25)) wasps.push({ x: W + 20, y: 100 + Math.random() * 300, a: 0, sp: 70 + wasps.length * 10 }); }
+            for (const w of wasps) { w.a += dt; const dx = bx - w.x, dy = by - w.y, d = Math.hypot(dx, dy), wob = Math.sin(w.a * 3) * 0.8; const ang = Math.atan2(dy, dx) + wob; w.x += Math.cos(ang) * w.sp * dt; w.y += Math.sin(ang) * w.sp * dt; if (Math.hypot(w.x - HIVE.x, w.y - HIVE.y) < 70) { w.x += 2; } if (inv <= 0 && d < 22) { lives--; inv = 2; nect = 0; beep(150, 0.3, "sawtooth", 0.05); msg = { s: TT("Stung! Nectar dropped", "עקיצה! הצוף נפל"), a: 1 }; bx = HIVE.x + 30; by = HIVE.y + 30; if (lives <= 0) { state = "over"; over(`${TT("Honey made", "דבש שהופק")}: ${honey} 🍯`, honey); return; } } } }
+        function draw() { const k = Math.max(0, day / 60); const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `rgb(${120 + 100 * (1 - k)},${180 * k + 60},${230 * k + 20})`); g.addColorStop(0.35, "#95d5b2"); g.addColorStop(1, "#52b788"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); Kit.text(ctx, "☀️", 60 + (1 - k) * (W - 120), 70 - Math.sin(k * Math.PI) * 30, 30);
+            ctx.fillStyle = "#8d5524"; ctx.fillRect(HIVE.x - 2, 40, 4, 40); ctx.fillStyle = "#ffb703"; ctx.beginPath(); ctx.ellipse(HIVE.x, HIVE.y, 30, 36, 0, 0, 7); ctx.fill(); ctx.strokeStyle = "#bc6c25"; ctx.lineWidth = 3; for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(HIVE.x - 28 + Math.abs(i) * 4, HIVE.y + i * 12); ctx.lineTo(HIVE.x + 28 - Math.abs(i) * 4, HIVE.y + i * 12); ctx.stroke(); } ctx.fillStyle = "#3d2b1f"; ctx.beginPath(); ctx.arc(HIVE.x, HIVE.y + 16, 6, 0, 7); ctx.fill();
+            for (const f of flowers) { ctx.fillStyle = "#2d6a4f"; ctx.fillRect(f.x - 1.5, f.y, 3, 26); ctx.globalAlpha = 0.45 + f.n * 0.55; Kit.text(ctx, f.e, f.x, f.y, 30 * (0.7 + f.n * 0.3)); ctx.globalAlpha = 1; if (f.n >= 1) { ctx.fillStyle = "rgba(255,230,0,.5)"; ctx.beginPath(); ctx.arc(f.x, f.y - 22, 4 + Math.sin(t * 5) * 1.5, 0, 7); ctx.fill(); } }
+            for (const w of wasps) Kit.text(ctx, "🐝", w.x, w.y, 22, undefined, undefined, undefined, undefined), ctx.fillStyle = "rgba(193,18,31,.5)", ctx.fillRect(w.x - 10, w.y - 2, 20, 4);
+            if (!(inv > 0 && Math.floor(t * 12) % 2)) { Kit.text(ctx, "🐝", bx, by + Math.sin(t * 14) * 2, 30); for (let i = 0; i < nect; i++) { ctx.fillStyle = "#ffd60a"; ctx.beginPath(); ctx.arc(bx - 12 + i * 6, by + 18, 3, 0, 7); ctx.fill(); } } for (const p of pops) Kit.text(ctx, p.s, p.x, p.y - (0.8 - p.a) * 40, 18, "#fff", "center", undefined, 900);
+            Kit.text(ctx, `🍯 ${honey}`, W / 2, 26, 20, "#3d2b1f", "center", undefined, 900); Kit.text(ctx, "❤️".repeat(Math.max(0, lives)), W - 14, 26, 14, "#fff", "right"); Kit.text(ctx, `${Math.ceil(Math.max(0, day))}s`, W - 14, 48, 13, "#3d2b1f", "right", undefined, 900); Kit.text(ctx, `${TT("Nectar", "צוף")} ${nect}/5`, 130, 26, 13, "#3d2b1f", "left", undefined, 900); if (msg && msg.a > 0) Kit.text(ctx, msg.s, W / 2, H / 2, 20, "#c1121f", "center", undefined, 900); if (state === "play" && day > 52) Kit.text(ctx, TT("More nectar per trip = much more honey (but a slower bee)", "יותר צוף בכל טיסה = הרבה יותר דבש (אבל דבורה איטית יותר)"), W / 2, H - 16, 12, "#081c15"); }
+        Kit.onKeys({ ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r", ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d" }); const drag = (e) => { const p = Kit.point(cv, e); tx = p.x; ty = p.y - (e.pointerType === "touch" ? 40 : 0); }; cv.addEventListener("pointerdown", drag); cv.addEventListener("pointermove", (e) => (e.buttons || e.pointerType === "touch") && drag(e));
+        $("startBtn").onclick = start; $("againBtn").onclick = start; Kit.loop((dt) => { t += dt; update(Math.min(dt, 0.04)); draw(); }).start();
+        if (window.__test) window.__test.bk = { get s() { return { state, honey, lives }; }, ai() { if (state !== "play") { bot = null; return; } let goal; if (nect >= 3 || (nect && day < 6)) goal = HIVE; else goal = flowers.filter((f) => f.n >= 1).sort((a, b) => Math.hypot(a.x - bx, a.y - by) - Math.hypot(b.x - bx, b.y - by))[0] || { x: W / 2, y: H / 2 }; let fx = goal.x - bx, fy = goal.y - by; const d = Math.hypot(fx, fy) || 1; fx /= d; fy /= d; for (const w of wasps) { const dx = bx - w.x, dy = by - w.y, dd = Math.hypot(dx, dy); if (dd < 90) { fx += (dx / dd) * (90 - dd) / 25; fy += (dy / dd) * (90 - dd) / 25; } } bot = [bx + fx * 60, by + fy * 60]; } };
+    })();
+    </script>
+
+    <!-- Game info -->
+    <style>
+body{flex-direction:column;flex-wrap:nowrap;overflow-y:auto!important;height:auto}
+.gh-info{max-width:860px;margin:32px auto 8px;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#cfd3f5;line-height:1.65;text-align:left}
+.gh-info section{background:#171b36;border:1px solid #2a3060;border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.gh-info h2{font-size:20px;font-weight:800;color:#eef0ff;margin:0 0 8px}
+.gh-info h3{font-size:16px;font-weight:800;color:#2ee6c9;margin:0 0 8px}
+.gh-info p{margin:0}
+.gh-info ul{margin:0;padding-left:20px}
+.gh-info li{margin:4px 0}
+.gh-info table{border-collapse:collapse;width:100%}
+.gh-info td{padding:6px 8px;border-top:1px solid #2a3060;vertical-align:top}
+.gh-info td:first-child{font-weight:700;color:#eef0ff;white-space:nowrap;width:1%}
+.gh-info .gh-more{display:flex;gap:10px;flex-wrap:wrap}
+.gh-info .gh-more a{color:#2ee6c9;text-decoration:none;font-weight:700;background:#12152b;border:1px solid #2a3060;border-radius:999px;padding:6px 14px}
+.gh-info .gh-more a:hover{border-color:#7c5cff}
+@media (max-width:520px){.gh-info td:first-child{white-space:normal;width:38%}}
+</style>
+    <div class="gh-info">
+        <section><h2>About Bee Keeper</h2><p>Real honeybees visit hundreds of flowers on a single trip and carry the nectar home in a special honey stomach. A whole hive working together makes honey from the nectar of millions of flowers.</p></section>
+        <section><h3>How to play</h3><table><tr><td>Drag / arrows / WASD</td><td>Fly</td></tr></table></section>
+        <section><h3>Tips</h3><ul><li>Bigger loads make much more honey.</li><li>Glowing flowers have nectar ready.</li><li>Wasps don't like to get close to the hive.</li></ul></section><!-- guide --><style>
+.gh-guide p{margin:0 0 12px}.gh-guide p:last-child{margin-bottom:0}
+.gh-guide h3{margin-top:22px!important}.gh-guide h3:first-child{margin-top:0!important}
+.gh-guide h4{font-size:15px;font-weight:800;color:#eef0ff;margin:14px 0 4px}
+.gh-guide ul{display:grid;gap:6px}
+.gh-guide .by{margin-top:18px;padding-top:12px;border-top:1px solid #2a3060;color:#9aa0c8;font-size:13px}
+.gh-guide a{color:#2ee6c9}
+</style><section class="gh-guide" lang="en" dir="ltr" data-noi18n><h3>How to get better at Bee Keeper</h3><p>A sting loses your whole load.</p><p>Head home before the sun sets.</p><p>Weave around the wasps rather than racing.</p><p class="by">Guide written by Noam for Noam's Game Hub.</p></section>
+        <section><h3>More games</h3><div class="gh-more"><a href="/BeeGarden/beegarden">Bee Garden</a><a href="/GardenGrow/gardengrow">Garden Grow</a><a href="/AntColony/antcolony">Ant Colony</a><a href="/">All games →</a></div></section>
+    </div>
+    <div data-ad="banner"></div>
+    <script>
+    // game keys shouldn't scroll the page now that it has text below the game
+    addEventListener("keydown", function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === "INPUT" || t === "TEXTAREA") return;
+        if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) !== -1) e.preventDefault();
+    }, { passive: false });
+    </script>
+    <script type="module" src="/hub.js"></script>
+</body>
+</html>
