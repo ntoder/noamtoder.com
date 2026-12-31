@@ -18,11 +18,16 @@
         .tile { z-index: 1; }
         .board .overlay { z-index: 2; }
         .tile { display: grid; place-items: center; font-weight: 800; font-size: clamp(18px, 6vw, 34px);
-            transition: transform .12s ease; color: #0b0d1a; }
-        .tile.new { animation: pop .18s ease; }
-        .tile.merged { animation: bump .18s ease; }
+            transition: left .11s ease-out, top .11s ease-out; color: #0b0d1a; box-shadow: inset 0 -4px 0 rgba(0,0,0,.14), 0 4px 14px rgba(0,0,0,.25); }
+        .tile.big { box-shadow: inset 0 -4px 0 rgba(0,0,0,.14), 0 0 22px var(--glow, transparent); }
+        .tile.gone { z-index: 0; }
+        .plus { position: absolute; right: calc(100% + 6px); top: 14px; white-space: nowrap; font: 800 18px Inter, sans-serif; color: #2ee6c9; pointer-events: none; animation: plus .8s ease-out forwards; }
+        @keyframes plus { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-14px); opacity: 0; } }
+        .stat { position: relative; }
+        .tile.new { animation: pop .2s .08s ease backwards; }
+        .tile.merged { animation: bump .2s .09s ease; z-index: 2; }
         @keyframes pop { from { scale: 0; } }
-        @keyframes bump { 50% { scale: 1.15; } }
+        @keyframes bump { 50% { scale: 1.2; } }
         .controls { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
         .wrap { display: flex; flex-direction: column; align-items: center; }
         .board .overlay { border-radius: 16px; }
@@ -52,16 +57,19 @@
             </div>
         </div>
     </div>
-    <p class="hint">Arrow keys or swipe to slide the tiles. Merge equal numbers to reach 2048!</p>
+    <p class="hint">Arrow keys or swipe to slide the tiles. Merge equal numbers to reach 2048! · U to undo</p>
 
+    <script src="/game-kit.js"></script>
     <script>
     (() => {
         const $ = (id) => document.getElementById(id);
         const boardEl = $("board"), N = 4;
         const colors = { 2: "#eef0ff", 4: "#d9dcff", 8: "#2ee6c9", 16: "#2ee6a0", 32: "#ffc94d", 64: "#ff9d4d",
-            128: "#ff4d8d", 256: "#e04dff", 512: "#a15cff", 1024: "#7c5cff", 2048: "#ffd700" };
-        let grid, score, best = +localStorage.getItem("best2048") || 0, history, won, saved, idSeq = 0;
+            128: "#ff4d8d", 256: "#e04dff", 512: "#a15cff", 1024: "#7c5cff", 2048: "#ffd700", 4096: "#ff6b6b", 8192: "#4dc3ff" };
+        let grid, score, best = 0, history, won, saved, idSeq = 0, busy = false;
+        try { best = +localStorage.getItem("best2048") || 0; } catch (e) {}
         $("best").textContent = best;
+        const els = new Map(); // tile id -> element, so tiles slide instead of jumping
 
         for (let i = 0; i < N * N; i++) {
             const c = document.createElement("div"); c.className = "cell";
@@ -80,35 +88,52 @@
         }
 
         function newGame() {
+            els.forEach((el) => el.remove()); els.clear();
             grid = Array.from({ length: N }, () => Array(N).fill(null));
             score = 0; history = []; won = false; saved = false;
             addTile(); addTile(); render(); $("over").classList.add("hidden");
         }
 
-        function render() {
-            boardEl.querySelectorAll(".tile").forEach((t) => t.remove());
+        function makeEl(t) {
+            const el = document.createElement("div");
+            el.className = "tile";
+            el.textContent = t.v;
+            const col = colors[t.v] || "#ffffff";
+            el.style.background = col;
+            if (t.v >= 128) { el.classList.add("big"); el.style.setProperty("--glow", col + "88"); }
+            if (t.v >= 1024) el.style.fontSize = "clamp(14px, 5vw, 26px)";
+            if (t.v >= 16384) el.style.fontSize = "clamp(11px, 4vw, 20px)";
+            if (t.v >= 128 && t.v !== 2048) el.style.color = "#fff";
+            boardEl.insertBefore(el, $("over"));
+            return el;
+        }
+        function render(gained = 0) {
+            const seen = new Set();
             for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
                 const t = grid[r][c]; if (!t) continue;
-                const el = document.createElement("div");
-                el.className = "tile" + (t.isNew ? " new" : "") + (t.merged ? " merged" : "");
-                el.textContent = t.v;
-                el.style.background = colors[t.v] || "#ffffff";
-                if (t.v >= 1024) el.style.fontSize = "clamp(14px, 5vw, 26px)";
-                place(el, r, c); boardEl.insertBefore(el, $("over"));
+                seen.add(t.id);
+                let el = els.get(t.id);
+                if (!el) { el = makeEl(t); els.set(t.id, el); if (t.isNew) el.classList.add("new"); if (t.merged) el.classList.add("merged"); }
+                place(el, r, c);
+                // the two tiles that merged slide into place, then disappear under the new tile
+                if (t.from) { for (const old of t.from) { const o = els.get(old); if (o) { o.classList.add("gone"); place(o, r, c); seen.add(old); setTimeout(() => { o.remove(); els.delete(old); }, 120); } } t.from = null; }
                 t.isNew = false; t.merged = false;
             }
-            $("score").textContent = score;
-            if (score > best) { best = score; localStorage.setItem("best2048", best); $("best").textContent = best; }
+            els.forEach((el, id) => { if (!seen.has(id)) { el.remove(); els.delete(id); } });
+            $("score").textContent = score.toLocaleString();
+            if (gained) { const p = document.createElement("div"); p.className = "plus"; p.textContent = "+" + gained; $("score").parentNode.appendChild(p); setTimeout(() => p.remove(), 800); }
+            if (score > best) { best = score; try { localStorage.setItem("best2048", best); } catch (e) {} $("best").textContent = best.toLocaleString(); }
         }
 
+        let biggest = 0;
         function slide(line) {
             const tiles = line.filter(Boolean), out = [];
             let gained = 0;
             for (let i = 0; i < tiles.length; i++) {
                 if (tiles[i + 1] && tiles[i].v === tiles[i + 1].v) {
-                    const v = tiles[i].v * 2; gained += v;
-                    out.push({ v, id: ++idSeq, merged: true }); i++;
-                    if (v === 2048 && !won) { won = true; setTimeout(() => showOver(true), 200); }
+                    const v = tiles[i].v * 2; gained += v; biggest = Math.max(biggest, v);
+                    out.push({ v, id: ++idSeq, merged: true, from: [tiles[i].id, tiles[i + 1].id] }); i++;
+                    if (v === 2048 && !won) { won = true; setTimeout(() => showOver(true), 260); }
                 } else out.push(tiles[i]);
             }
             while (out.length < N) out.push(null);
@@ -116,28 +141,35 @@
         }
 
         function move(dir) {
-            if (!$("over").classList.contains("hidden")) return;
+            if (!$("over").classList.contains("hidden") || busy) return;
             const snapshot = JSON.stringify({ grid, score });
-            let moved = false;
+            let moved = false, gainedAll = 0; biggest = 0;
             for (let i = 0; i < N; i++) {
                 let line = [];
                 for (let j = 0; j < N; j++) {
                     const [r, c] = dir === "left" ? [i, j] : dir === "right" ? [i, N - 1 - j] : dir === "up" ? [j, i] : [N - 1 - j, i];
                     line.push(grid[r][c]);
                 }
-                const before = line.map((t) => t && t.v).join();
+                const before = line.map((t) => t && t.id).join();
                 const { out, gained } = slide(line);
-                score += gained;
-                if (out.map((t) => t && t.v).join() !== before) moved = true;
+                score += gained; gainedAll += gained;
+                if (out.map((t) => t && t.id).join() !== before) moved = true;
                 for (let j = 0; j < N; j++) {
                     const [r, c] = dir === "left" ? [i, j] : dir === "right" ? [i, N - 1 - j] : dir === "up" ? [j, i] : [N - 1 - j, i];
                     grid[r][c] = out[j];
                 }
             }
-            if (!moved) return;
+            if (!moved) { boardEl.animate([{ transform: "translateX(0)" }, { transform: `translate${dir === "left" || dir === "right" ? "X" : "Y"}(${dir === "left" || dir === "up" ? -5 : 5}px)` }, { transform: "translateX(0)" }], { duration: 140 }); return; }
             history.push(snapshot); if (history.length > 20) history.shift();
-            addTile(); render();
-            if (!canMove()) showOver(false);
+            addTile(); render(gainedAll);
+            if (biggest) {
+                // higher merges ring higher notes
+                const n = Math.log2(biggest); Kit.beep(180 + n * 55, 0.09, "triangle", 0.05, 60);
+                if (biggest >= 128) Kit.beep(360 + n * 110, 0.12, "sine", 0.03);
+                if (biggest >= 512) { boardEl.animate([{ transform: "scale(1)" }, { transform: "scale(1.015)" }, { transform: "scale(1)" }], { duration: 180 }); Kit.buzz(15); }
+            } else Kit.beep(140, 0.03, "sine", 0.025);
+            busy = true; setTimeout(() => (busy = false), 70);
+            if (!canMove()) setTimeout(() => showOver(false), 300);
         }
 
         function canMove() {
@@ -151,30 +183,36 @@
 
         function showOver(win) {
             $("overTitle").textContent = win ? "2048! 🎉" : "No moves!";
-            $("final").textContent = `Score ${score}` + (win ? " · keep going if you like" : "");
+            $("final").textContent = `Score ${score.toLocaleString()}` + (win ? " · keep going if you like" : "");
             $("over").classList.remove("hidden");
-            if (win) { $("againBtn").textContent = "Keep playing"; $("againBtn").onclick = () => $("over").classList.add("hidden"); }
-            else { $("againBtn").textContent = "↻ New game"; $("againBtn").onclick = newGame; }
-            if (!win && !saved) { saved = true; window.GameHub && window.GameHub.saveScore(score); }
+            if (win) { Kit.tune([523, 659, 784, 1047, 1319, 1568], 0.09, "triangle", 0.06); Kit.confetti(120); $("againBtn").textContent = "Keep playing"; $("againBtn").onclick = () => $("over").classList.add("hidden"); }
+            else { Kit.tune([392, 330, 262, 196], 0.12, "triangle", 0.05); $("againBtn").textContent = "↻ New game"; $("againBtn").onclick = newGame; }
+            if (!win && !saved) { saved = true; Kit.save(score); }
         }
 
         $("undoBtn").onclick = () => {
-            const s = history.pop(); if (!s) return;
+            const s = history.pop(); if (!s) { Kit.beep(120, 0.05, "sine", 0.03); return; }
             const o = JSON.parse(s); grid = o.grid; score = o.score; render(); $("over").classList.add("hidden");
+            Kit.beep(300, 0.06, "sine", 0.04, -120);
         };
         $("newBtn").onclick = () => {
-            if (score > 0 && !saved) window.GameHub && window.GameHub.saveScore(score);
+            if (score > 0 && !saved) Kit.save(score);
             newGame();
         };
         addEventListener("keydown", (e) => {
             const m = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", KeyA: "left", KeyD: "right", KeyW: "up", KeyS: "down" }[e.code];
             if (m) { e.preventDefault(); move(m); }
+            if ((e.code === "KeyZ" && (e.ctrlKey || e.metaKey)) || e.code === "KeyU") { e.preventDefault(); $("undoBtn").onclick(); }
         });
-        let sx, sy;
-        boardEl.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; });
-        boardEl.addEventListener("pointerup", (e) => {
-            const dx = e.clientX - sx, dy = e.clientY - sy;
-            if (Math.max(Math.abs(dx), Math.abs(dy)) < 25) return;
+        // swipe anywhere on the game area, not just on the board
+        const zone = document.querySelector(".stage");
+        zone.style.touchAction = "none";
+        let sx = null, sy;
+        zone.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; sx = e.clientX; sy = e.clientY; });
+        zone.addEventListener("pointerup", (e) => {
+            if (sx === null) return;
+            const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
             move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
         });
         newGame();

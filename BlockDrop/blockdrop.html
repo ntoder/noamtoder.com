@@ -109,9 +109,10 @@
                 const pts = [0, 100, 300, 500, 800][full.length] * level;
                 score += pts; lines += full.length;
                 full.forEach((y) => { for (let x = 0; x < COLS; x++) fx.burst(x * S + S / 2, y * S + S / 2, COLORS[board[y][x]], 3, 3); });
+                Kit.shake(full.length * 2.5, 200 + full.length * 60); if (full.length === 4) { Kit.flash("#ffc94d", 260, 0.3); Kit.toast("TETRA!"); } else if (full.length > 1) Kit.toast(["", "", "DOUBLE!", "TRIPLE!"][full.length], "#2ee6c9");
                 full.length === 4 ? tune([523, 659, 784, 1047], 0.07, "square", 0.06) : beep(600 + full.length * 120, 0.15, "triangle", 0.06);
                 const nl = Math.floor(lines / 10) + 1;
-                if (nl > level) { level = nl; setTimeout(() => tune([440, 660, 880], 0.08, "triangle"), 250); }
+                if (nl > level) { level = nl; setTimeout(() => Kit.toast("LEVEL " + level, "#2ee6c9"), 700); setTimeout(() => tune([440, 660, 880], 0.08, "triangle"), 250); }
                 stats();
             } else { canHold = true; spawn(); }
             lockT = 0; stats();
@@ -180,6 +181,7 @@
             });
         }
         function die() {
+            Kit.shake(9, 360); Kit.flash("#ff4d8d", 230, 0.35); 
             alive = false; game.stop(); draw(); beep(150, 0.5, "sawtooth", 0.06, -100);
             Kit.setBest(BEST, score);
             $("overText").textContent = `Score ${score.toLocaleString()} · ${lines} lines · level ${level}`;

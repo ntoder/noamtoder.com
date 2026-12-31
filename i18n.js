@@ -96,12 +96,12 @@ const BLOCKS = {
     // login
     "By continuing you agree to the Terms and Privacy Policy.": 'בהמשך אתם מסכימים ל<a href="/terms">תנאי השימוש</a> ול<a href="/privacy">מדיניות הפרטיות</a>.',
     // games
-    "Best: 0 · Power-ups: ◆ double shot · ♥ extra life · ◎ shield": 'שיא: <b id="best">0</b> · שדרוגים: <span style="color:#2ee6c9">◆ ירייה כפולה</span> · <span style="color:#ff4d8d">♥ חיים נוספים</span> · <span style="color:#ffc94d">◎ מגן</span>',
-    "Best: 0 · Gold bricks take two hits · catch the ★ for a wider paddle": 'שיא: <b id="best">0</b> · לבנים מזהב צריכות שתי פגיעות · תפסו את ה־★ למחבט רחב',
-    "⬅ ➡ ⬆ ⬇ / WASD to fly · Space to fire On phones: drag to fly, it fires by itself. Boss every 5th wave!": "⬅ ➡ ⬆ ⬇ / WASD כדי לטוס · רווח כדי לירות<br>בטלפון: גוררים כדי לטוס, והיריות אוטומטיות.<br>בוס בכל גל חמישי!",
-    "Move with the mouse, ⬅ ➡ or your finger. Click / Space to launch. Smash every brick!": "זזים עם העכבר, ⬅ ➡ או האצבע.<br>לחיצה / רווח כדי לשגר. נפצו את כל הלבנים!",
-    "Space / ⬆ jump · ⬇ duck Tap to jump on phones": "רווח / ⬆ קפיצה · ⬇ התכופפות<br>בטלפון: נגיעה כדי לקפוץ",
-    "⬅ ➡ switch lanes · ⬆ / Space jump Jump the barriers, dodge the trains, grab coins!": "⬅ ➡ החלפת מסלול · ⬆ / רווח קפיצה<br>קפצו מעל המחסומים, התחמקו מהרכבות ואספו מטבעות!",
+    "Best: 0 · Power-ups: ◆ triple shot · ♥ extra life · ◎ shield · ◈ rapid fire": 'שיא: <b id="best">0</b> · שדרוגים: <span style="color:#2ee6c9">◆ ירייה משולשת</span> · <span style="color:#ff4d8d">♥ חיים נוספים</span> · <span style="color:#ffc94d">◎ מגן</span> · <span style="color:#4dc3ff">◈ ירי מהיר</span>',
+    "Best: 0 · Gold bricks take two hits, steel ones never break · catch ★ wide, ●● multi-ball, ◷ slow-mo, ♥ extra life": 'שיא: <b id="best">0</b> · לבנים מזהב צריכות שתי פגיעות, ולבני פלדה לא נשברות · תפסו ★ מחבט רחב, ●● כמה כדורים, ◷ הילוך איטי, ♥ חיים נוספים',
+    "⬅ ➡ ⬆ ⬇ / WASD to fly · Space to fire · P to pause On phones: drag to fly, it fires by itself. Chain kills for a combo · Boss every 5th wave!": "⬅ ➡ ⬆ ⬇ / WASD כדי לטוס · רווח כדי לירות · P להפסקה<br>בטלפון: גוררים כדי לטוס, והיריות אוטומטיות.<br>פגיעות ברצף נותנות קומבו · בוס בכל גל חמישי!",
+    "Move with the mouse, ⬅ ➡ or your finger. Click / Space to launch · P to pause. Break bricks in a row for a chain bonus!": "זזים עם העכבר, ⬅ ➡ או האצבע.<br>לחיצה / רווח כדי לשגר · P להפסקה.<br>שברו לבנים ברצף כדי לקבל בונוס שרשרת!",
+    "Space / ⬆ jump (hold for higher) · ⬇ duck · P pause Tap to jump on phones": "רווח / ⬆ קפיצה (החזיקו לקפיצה גבוהה) · ⬇ התכופפות · P הפסקה<br>בטלפון: נגיעה כדי לקפוץ",
+    "⬅ ➡ switch lanes · ⬆ / Space jump · ⬇ roll Jump the barriers, roll under the beams, dodge the trains! Grab 🧲 magnets and x2 coins.": "⬅ ➡ החלפת מסלול · ⬆ / רווח קפיצה · ⬇ גלגול<br>קפצו מעל המחסומים, התגלגלו מתחת לקורות והתחמקו מהרכבות!<br>אספו 🧲 מגנטים ו־x2 מטבעות.",
     "★ Featured · Original": "★ מומלץ · מקורי"
 };
 
@@ -303,10 +303,10 @@ const TEXT = {
     // games
     "Score": "ניקוד", "Best": "שיא", "Lives": "חיים", "Wave": "גל", "Level": "שלב", "Moves": "מהלכים", "Seconds": "שניות", "Easy": "קל", "Normal": "רגיל", "Hard": "קשה",
     "▶ Launch": "▶ להמריא", "Ship destroyed": "החללית הושמדה", "↻ Fly again": "↻ לטוס שוב", "No moves!": "אין מהלכים!", "↻ New game": "↻ משחק חדש", "↶ Undo": "↶ ביטול", "New game": "משחק חדש",
-    "Keep playing": "להמשיך לשחק", "2048! 🎉": "2048! 🎉", "Arrow keys or swipe to slide the tiles. Merge equal numbers to reach 2048!": "חצים או החלקה כדי להזיז את האריחים. חברו מספרים שווים כדי להגיע ל־2048!",
-    "All matched! 🎉": "כל הזוגות נמצאו! 🎉", "↻ Play again": "↻ לשחק שוב", "Flip two cards at a time. Fewer moves and less time = more points.": "הופכים שני קלפים בכל פעם. פחות מהלכים ופחות זמן = יותר נקודות.",
+    "Keep playing": "להמשיך לשחק", "2048! 🎉": "2048! 🎉", "Arrow keys or swipe to slide the tiles. Merge equal numbers to reach 2048! · U to undo": "חצים או החלקה כדי להזיז את האריחים. חברו מספרים שווים כדי להגיע ל־2048! · U לביטול",
+    "All matched! 🎉": "כל הזוגות נמצאו! 🎉", "↻ Play again": "↻ לשחק שוב", "Flip two cards at a time. Fewer moves and less time = more points, and matches in a row give a bonus. Keyboard: arrows + Enter.": "הופכים שני קלפים בכל פעם. פחות מהלכים ופחות זמן = יותר נקודות, וזוגות ברצף נותנים בונוס. מקלדת: חצים + Enter.",
     "Game Over": "המשחק נגמר", "▶ Start": "▶ להתחיל", "↻ Again": "↻ שוב", "The desert speeds up the longer you survive": "המדבר מאיץ ככל ששורדים יותר", "▶ Run": "▶ לרוץ", "Busted!": "נתפסת!",
-    "↻ Run again": "↻ לרוץ שוב", "Swipe on the game to move on phones": "בטלפון: מחליקים על המשחק כדי לזוז", "Click or press Space to launch": "לחצו או הקישו רווח כדי לשגר",
+    "↻ Run again": "↻ לרוץ שוב", "On phones: swipe left/right to switch lanes, up to jump, down to roll · P to pause": "בטלפון: החליקו ימינה/שמאלה להחלפת מסלול, למעלה לקפיצה, למטה לגלגול · P להפסקה", "Click or press Space to launch": "לחצו או הקישו רווח כדי לשגר",
     "Score:": "ניקוד:", "High Score:": "שיא:", "Start Game": "התחלה", "Pause": "השהיה", "Resume": "המשך", "Restart": "מחדש", "Start": "התחלה", "Use Arrow Keys to control the snake": "החצים מזיזים את הנחש",
     "Back to games": "חזרה למשחקים", "★ Get Premium · ₪10 ": "★ לקבלת פרימיום · 10 ₪",
     "Your account is on the free plan. Premium unlocks every ★ game and removes all ads.": "החשבון שלך חינמי. פרימיום פותח כל משחק ★ ומוריד את כל הפרסומות.",
@@ -571,6 +571,9 @@ const PATTERNS = [
     [/^Best:$/, () => "שיא:"],
     [/^Score ([\d,]+)$/, (m, n) => `ניקוד ${n}`],
     [/^Score ([\d,]+) · ([\d,]+) coins$/, (m, n, c) => `ניקוד ${n} · ${c} מטבעות`],
+    [/^Score ([\d,]+) · ([\d,]+) coins · ([\d,]+) m$/, (m, n, c, d) => `ניקוד ${n} · ${c} מטבעות · ${d} מ׳`],
+    [/^Score ([\d,]+) · new best!$/, (m, n) => `ניקוד ${n} · שיא חדש!`],
+    [/^Score ([\d,]+) · best ([\d,]+)$/, (m, n, b) => `ניקוד ${n} · שיא ${b}`],
     [/^Score ([\d,]+) · reached wave (\d+)$/, (m, n, w) => `ניקוד ${n} · הגעתם לגל ${w}`],
     [/^Score ([\d,]+) · reached level (\d+)$/, (m, n, w) => `ניקוד ${n} · הגעתם לשלב ${w}`],
     [/^Score ([\d,]+) · keep going if you like$/, (m, n) => `ניקוד ${n} · אפשר להמשיך`],
@@ -610,8 +613,8 @@ const BLOCK_PATTERNS = [
     [/^🎮 (\d+) games · no downloads · free account saves your scores$/, (m, n) => `🎮 <span id="gameCount">${n}</span> משחקים · בלי הורדות · חשבון חינמי שומר את השיאים שלך`],
     [/^Score ([\d,]+) (points|pipes|goals) in this game today to complete it and earn 40 XP\.( Log in to take part\.)?$/,
         (m, n, u, login) => `השיגו היום <b>${n} ${UNITS[u]}</b> במשחק הזה כדי להשלים את האתגר ולקבל 40 XP.${login ? ' <a href="/login" style="color:#2ee6c9">התחברו</a> כדי להשתתף.' : ""}`],
-    [/^Best: ([\d,]+) · Power-ups: ◆ double shot · ♥ extra life · ◎ shield$/, (m, n) => `שיא: <b id="best">${n}</b> · שדרוגים: <span style="color:#2ee6c9">◆ ירייה כפולה</span> · <span style="color:#ff4d8d">♥ חיים נוספים</span> · <span style="color:#ffc94d">◎ מגן</span>`],
-    [/^Best: ([\d,]+) · Gold bricks take two hits · catch the ★ for a wider paddle$/, (m, n) => `שיא: <b id="best">${n}</b> · לבנים מזהב צריכות שתי פגיעות · תפסו את ה־★ למחבט רחב`],
+    [/^Best: ([\d,]+) · Power-ups: ◆ triple shot · ♥ extra life · ◎ shield · ◈ rapid fire$/, (m, n) => `שיא: <b id="best">${n}</b> · שדרוגים: <span style="color:#2ee6c9">◆ ירייה משולשת</span> · <span style="color:#ff4d8d">♥ חיים נוספים</span> · <span style="color:#ffc94d">◎ מגן</span> · <span style="color:#4dc3ff">◈ ירי מהיר</span>`],
+    [/^Best: ([\d,]+) · Gold bricks take two hits, steel ones never break · catch ★ wide, ●● multi-ball, ◷ slow-mo, ♥ extra life$/, (m, n) => `שיא: <b id="best">${n}</b> · לבנים מזהב צריכות שתי פגיעות, ולבני פלדה לא נשברות · תפסו ★ מחבט רחב, ●● כמה כדורים, ◷ הילוך איטי, ♥ חיים נוספים`],
     [/^📅 Today's challenge: score ([\d,]+) (points|pipes|goals) in (.+?) (Finish it today for \+40 XP\.|✅ Done! Come back tomorrow for a new one\.)(.*)$/,
         (m, n, u, g, st, rest) => `<b>📅 האתגר של היום:</b> השיגו ${n} ${UNITS[u]} ב${gn(g)}<p>${st.startsWith("✅") ? "✅ סיימת! מחר יש אתגר חדש." : "סיימו היום וקבלו 40+ XP."}${(rest.match(/🔥 (\d+)-day streak/) || [])[1] ? ` · 🔥 רצף של ${rest.match(/🔥 (\d+)-day streak/)[1]} ימים` : ""}</p>`]
 ];

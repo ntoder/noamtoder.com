@@ -22,7 +22,7 @@
             <canvas id="c" width="860" height="300"></canvas>
             <div class="overlay" id="start"><div>
                 <h2>ריצת הדינו</h2>
-                <p data-i18n-done="1">רווח / ⬆ קפיצה · ⬇ התכופפות<br>בטלפון: נגיעה כדי לקפוץ</p>
+                <p data-i18n-done="1">רווח / ⬆ קפיצה (החזיקו לקפיצה גבוהה) · ⬇ התכופפות · P הפסקה<br>בטלפון: נגיעה כדי לקפוץ</p>
                 <button class="btn" id="startBtn">▶ התחלה</button>
             </div></div>
             <div class="overlay hidden" id="over"><div>
@@ -35,17 +35,21 @@
     <div class="touch"><button data-k="jump">⬆</button><button data-k="duck">⬇</button></div>
     <p class="hint">המדבר מאיץ ככל ששורדים יותר</p>
 
+    <script src="/game-kit.js"></script>
     <script>
     (() => {
         const cv = document.getElementById("c"), ctx = cv.getContext("2d");
         const W = cv.width, H = cv.height, GROUND = H - 50;
         const $ = (id) => document.getElementById(id);
-        let best = +localStorage.getItem("dinoBest") || 0; $("best").textContent = best;
-        let dino, obs, speed, dist, running, last, spawnIn, ducking, clouds;
+        let best = 0; try { best = +localStorage.getItem("dinoBest") || 0; } catch (e) {} $("best").textContent = best;
+        const fx = Kit.particles();
+        let dino, obs, speed, dist, running, paused, last, spawnIn, ducking, clouds, hills, stars, holdJump, buffer, coyote, endAt = 0, deadT = 0, raf = 0, milestone, flashT = 0;
 
         function reset() {
-            dino = { y: 0, vy: 0 }; obs = []; speed = 7; dist = 0; spawnIn = 60; ducking = false;
+            dino = { y: 0, vy: 0, squash: 0 }; obs = []; speed = 7; dist = 0; spawnIn = 60; ducking = false; holdJump = false; buffer = 0; coyote = 0; milestone = 0; deadT = 0; paused = false;
             clouds = Array.from({ length: 5 }, (_, i) => ({ x: i * 200 + Math.random() * 100, y: 30 + Math.random() * 80 }));
+            hills = Array.from({ length: 8 }, (_, i) => ({ x: i * 140, h: 30 + Math.random() * 50 }));
+            stars = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * (GROUND - 60), s: Math.random() }));
         }
         const onGround = () => dino.y >= 0;
         const box = () => ducking && onGround()
@@ -62,115 +66,160 @@
                 const big = Math.random() < 0.5;
                 obs.push({ type: "cactus", x: W + 20, y: GROUND - (big ? 56 : 38), w: n * (big ? 24 : 18), h: big ? 56 : 38, n, big });
             }
-            spawnIn = 45 + Math.random() * 60 - Math.min(25, speed);
+            // the gap grows with speed, so there is always room to land between obstacles
+            const gap = 260 + speed * 16 + Math.random() * 420;
+            spawnIn = gap / speed;
         }
 
         function hit(a, b) { return a.x + 6 < b.x + b.w && a.x + a.w - 6 > b.x && a.y + 6 < b.y + b.h && a.y + a.h > b.y + 4; }
 
+        function doJump() { dino.vy = -15; coyote = 0; buffer = 0; Kit.beep(600, 0.06, "square", 0.03, 250); dino.squash = -6; fx.burst(80, GROUND, "#9aa0c8", 6, 1.5); }
+
         function update(k) {
+            fx.update(k / 60);
+            if (deadT > 0) { deadT -= k; return; }
             dist += speed * k; speed = Math.min(18, 7 + dist / 2500);
-            dino.vy += (ducking ? 1.6 : 0.85) * k; dino.y = Math.min(0, dino.y + dino.vy * k);
+            const wasAir = !onGround();
+            // let go of jump early for a short hop
+            const g = ducking ? 1.6 : (!holdJump && dino.vy < -4 ? 1.5 : 0.85);
+            dino.vy += g * k; dino.y = Math.min(0, dino.y + dino.vy * k);
             if (dino.y === 0) dino.vy = 0;
+            if (onGround()) { coyote = 6; if (wasAir) { dino.squash = 6; fx.burst(80, GROUND, "#9aa0c8", 8, 1.6); Kit.beep(160, 0.04, "triangle", 0.03); } }
+            else if (coyote > 0) coyote -= k;
+            if (buffer > 0) { buffer -= k; if (onGround()) doJump(); }
+            if (dino.squash) dino.squash -= Math.sign(dino.squash) * Math.min(Math.abs(dino.squash), k);
+            if (onGround() && Math.random() < 0.25 * k && speed > 9) fx.burst(62, GROUND - 2, "#5a6194", 1, 1);
             if ((spawnIn -= k) <= 0) spawn();
             obs.forEach((o) => (o.x -= speed * k * (o.type === "bird" ? 1.15 : 1)));
             obs = obs.filter((o) => o.x + o.w > -10);
             clouds.forEach((c) => { c.x -= speed * 0.2 * k; if (c.x < -60) { c.x = W + 40; c.y = 30 + Math.random() * 80; } });
+            hills.forEach((h) => { h.x -= speed * 0.4 * k; if (h.x < -160) { h.x += 8 * 140; h.h = 30 + Math.random() * 50; } });
             const b = box();
             if (obs.some((o) => hit(b, o))) return end();
             const s = Math.floor(dist / 10);
-            if (s > 0 && s % 100 === 0 && s !== update.lastMilestone) { update.lastMilestone = s; beep(990, 0.08); }
-            $("score").textContent = s;
+            if (Math.floor(s / 100) > milestone) { milestone = Math.floor(s / 100); Kit.beep(990, 0.08, "square", 0.03); setTimeout(() => Kit.beep(1320, 0.1, "square", 0.03), 90); flashT = 30; }
+            $("score").textContent = s.toLocaleString();
         }
 
         function draw(t) {
-            const night = Math.floor(dist / 7000) % 2 === 1;
-            ctx.fillStyle = night ? "#0b0d1a" : "#171b36"; ctx.fillRect(0, 0, W, H);
-            ctx.fillStyle = night ? "#2a3060" : "#232a55";
-            clouds.forEach((c) => { ctx.fillRect(c.x, c.y, 46, 10); ctx.fillRect(c.x + 10, c.y - 8, 24, 8); });
-            if (night) { ctx.fillStyle = "#eef0ff"; ctx.beginPath(); ctx.arc(W - 90, 60, 18, 0, 7); ctx.fill(); }
+            // day and night fade into each other
+            const cyc = (dist / 7000) % 2, nightF = Math.max(0, Math.min(1, cyc < 1 ? (cyc - 0.85) / 0.15 : 1 - (cyc - 1.85) / 0.15));
+            const mix = (a, b) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * nightF)).join(",")})`;
+            const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
+            sky.addColorStop(0, mix([34, 28, 74], [8, 9, 22])); sky.addColorStop(1, mix([74, 52, 120], [24, 27, 58]));
+            ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+            if (nightF > 0) { stars.forEach((st) => { ctx.fillStyle = `rgba(238,240,255,${nightF * (0.4 + 0.6 * Math.abs(Math.sin(t / 600 + st.s * 9)))})`; ctx.fillRect(st.x, st.y, 2, 2); });
+                ctx.fillStyle = `rgba(238,240,255,${nightF})`; ctx.beginPath(); ctx.arc(W - 90, 60, 18, 0, 7); ctx.fill(); ctx.fillStyle = mix([34, 28, 74], [8, 9, 22]); ctx.beginPath(); ctx.arc(W - 82, 55, 15, 0, 7); ctx.fill(); }
+            if (nightF < 1) { ctx.fillStyle = `rgba(255,170,90,${(1 - nightF) * 0.85})`; ctx.beginPath(); ctx.arc(W - 120, GROUND - 90, 30, 0, 7); ctx.fill(); }
+            ctx.fillStyle = mix([58, 50, 110], [30, 34, 70]);
+            clouds.forEach((c) => { Kit.rr(ctx, c.x, c.y, 50, 12, 6); ctx.fill(); Kit.rr(ctx, c.x + 10, c.y - 9, 26, 14, 7); ctx.fill(); });
+            // far hills
+            ctx.fillStyle = mix([46, 38, 92], [20, 22, 48]);
+            hills.forEach((h) => { ctx.beginPath(); ctx.moveTo(h.x, GROUND); ctx.quadraticCurveTo(h.x + 80, GROUND - h.h * 2, h.x + 160, GROUND); ctx.fill(); });
             // ground
-            ctx.fillStyle = "#2a3060"; ctx.fillRect(0, GROUND, W, 2);
+            ctx.fillStyle = mix([28, 24, 56], [14, 15, 32]); ctx.fillRect(0, GROUND, W, H - GROUND);
+            ctx.fillStyle = "#5a6194"; ctx.fillRect(0, GROUND, W, 2);
             ctx.fillStyle = "#3a4280";
             for (let i = 0; i < 40; i++) { const x = (i * 53 - dist) % (W + 60); ctx.fillRect((x + W + 60) % (W + 60) - 30, GROUND + 8 + (i % 3) * 9, 8 + (i % 4) * 3, 2); }
             // obstacles
             obs.forEach((o) => {
                 if (o.type === "cactus") {
-                    ctx.fillStyle = "#2ee6a0";
                     const cw = o.big ? 24 : 18;
                     for (let i = 0; i < o.n; i++) {
                         const x = o.x + i * cw;
-                        ctx.fillRect(x + cw * 0.35, o.y, cw * 0.3, o.h);
-                        ctx.fillRect(x, o.y + o.h * 0.3, cw * 0.18, o.h * 0.35); ctx.fillRect(x, o.y + o.h * 0.55, cw * 0.4, cw * 0.15);
-                        ctx.fillRect(x + cw * 0.82, o.y + o.h * 0.2, cw * 0.18, o.h * 0.35); ctx.fillRect(x + cw * 0.6, o.y + o.h * 0.45, cw * 0.4, cw * 0.15);
+                        ctx.fillStyle = "#2ee6a0";
+                        Kit.rr(ctx, x + cw * 0.32, o.y, cw * 0.36, o.h, cw * 0.18); ctx.fill();
+                        Kit.rr(ctx, x, o.y + o.h * 0.25, cw * 0.2, o.h * 0.38, 3); ctx.fill(); ctx.fillRect(x, o.y + o.h * 0.55, cw * 0.4, cw * 0.15);
+                        Kit.rr(ctx, x + cw * 0.8, o.y + o.h * 0.15, cw * 0.2, o.h * 0.38, 3); ctx.fill(); ctx.fillRect(x + cw * 0.6, o.y + o.h * 0.45, cw * 0.4, cw * 0.15);
+                        ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(x + cw * 0.52, o.y + 4, cw * 0.12, o.h - 6);
                     }
                 } else {
-                    ctx.fillStyle = "#ff4d8d";
                     const flap = Math.floor(t / 150) % 2;
+                    ctx.fillStyle = "#ff4d8d";
                     ctx.fillRect(o.x, o.y + 12, 46, 8); ctx.fillRect(o.x - 8, o.y + 10, 12, 6);
-                    ctx.fillRect(o.x + 14, flap ? o.y : o.y + 20, 14, 12);
+                    ctx.beginPath(); ctx.moveTo(o.x + 12, o.y + 14); ctx.lineTo(o.x + 30, o.y + 14); ctx.lineTo(o.x + 21, flap ? o.y - 4 : o.y + 32); ctx.fill();
+                    ctx.fillStyle = "#ffc94d"; ctx.fillRect(o.x - 12, o.y + 12, 6, 3);
+                    ctx.fillStyle = "#0b0d1a"; ctx.fillRect(o.x - 2, o.y + 11, 3, 3);
                 }
             });
-            // dino
-            const b = box(), dinoColor = ((window.GameHub && window.GameHub.skin && window.GameHub.skin("dinogame")) || "#eef0ff");
+            fx.draw(ctx);
+            // dino (squashes when it lands, stretches when it jumps)
+            const b = box(), dinoColor = Kit.skin("dinogame", "#eef0ff");
+            const sq = dino.squash / 6, sx = 1 + sq * 0.12, sy = 1 - sq * 0.12;
+            ctx.save(); ctx.translate(b.x + b.w / 2, b.y + b.h); ctx.scale(sx, sy); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h));
             ctx.fillStyle = dinoColor;
+            const dead = deadT > 0 || (!running && endAt);
             if (ducking && onGround()) {
                 ctx.fillRect(b.x, b.y + 6, 44, 18); ctx.fillRect(b.x + 36, b.y, 22, 16);
             } else {
                 ctx.fillRect(b.x + 18, b.y, 24, 18); ctx.fillRect(b.x + 4, b.y + 14, 26, 26);
                 ctx.fillRect(b.x - 4, b.y + 18, 10, 6); ctx.fillRect(b.x + 28, b.y + 22, 8, 4);
+                ctx.fillRect(b.x + 30, b.y + 14, 12, 4);
             }
-            ctx.fillStyle = "#0b0d1a"; ctx.fillRect(ducking && onGround() ? b.x + 48 : b.x + 32, b.y + 4, 4, 4);
+            ctx.fillStyle = "#0b0d1a";
+            const ex = ducking && onGround() ? b.x + 48 : b.x + 32, ey = b.y + 4;
+            if (dead) { ctx.fillRect(ex - 1, ey - 1, 2, 2); ctx.fillRect(ex + 3, ey - 1, 2, 2); ctx.fillRect(ex + 1, ey + 1, 2, 2); ctx.fillRect(ex - 1, ey + 3, 2, 2); ctx.fillRect(ex + 3, ey + 3, 2, 2); }
+            else ctx.fillRect(ex, ey, 4, 4);
             ctx.fillStyle = dinoColor;
-            const leg = onGround() ? Math.floor(t / 90) % 2 : 0;
+            const leg = onGround() && !dead ? Math.floor(t / 90) % 2 : 0;
             const ly = (ducking && onGround()) ? b.y + 24 : b.y + 40;
             ctx.fillRect(b.x + 8, ly, 6, leg ? 8 : 14); ctx.fillRect(b.x + 20, ly, 6, leg ? 14 : 8);
+            ctx.restore();
+            if (flashT > 0) { flashT--; if (Math.floor(flashT / 5) % 2) Kit.text(ctx, `${milestone * 100}!`, W / 2, 40, 22, "#ffc94d", "center", "'Press Start 2P', monospace", 400); }
+            if (running && dist < 400) Kit.text(ctx, "Hold jump to jump higher · tap for a small hop", W / 2, 34, 14, "#9aa0c8");
+            if (paused) { ctx.fillStyle = "rgba(11,13,26,.6)"; ctx.fillRect(0, 0, W, H); Kit.text(ctx, "PAUSED", W / 2, H / 2 - 10, 22, "#eef0ff", "center", "'Press Start 2P', monospace", 400); Kit.text(ctx, "Press P or tap to carry on", W / 2, H / 2 + 24, 14, "#9aa0c8"); }
         }
 
         function loop(now) {
-            if (!running) return;
             const k = Math.min(3, (now - last) / 16.67); last = now;
-            update(k); if (running) { draw(now); requestAnimationFrame(loop); }
+            if (!paused) update(k); draw(now);
+            if (running || deadT > 0 || fx.count) raf = requestAnimationFrame(loop); else raf = 0;
         }
 
         function end() {
-            running = false; beep(150, 0.3); draw(performance.now());
+            running = false; endAt = performance.now(); deadT = 1;
+            Kit.noise(0.35, 0.1, 900); Kit.beep(150, 0.35, "square", 0.04, -60); Kit.shake(8, 320); Kit.flash("#ff4d8d", 220, 0.3); Kit.buzz(60);
+            fx.burst(80, GROUND - 30, "#eef0ff", 20, 4);
             const s = Math.floor(dist / 10);
-            if (s > best) { best = s; localStorage.setItem("dinoBest", best); $("best").textContent = best; }
-            $("final").textContent = `Score ${s}`;
-            $("over").classList.remove("hidden");
-            window.GameHub && window.GameHub.saveScore(s);
+            Kit.setBest("dinoBest", s);
+            if (s > best) { best = s; try { localStorage.setItem("dinoBest", best); } catch (e) {} $("best").textContent = best.toLocaleString(); }
+            $("final").textContent = `Score ${s.toLocaleString()}` + (s >= best && s > 0 ? " · new best!" : ` · best ${best.toLocaleString()}`);
+            setTimeout(() => { if (!running) $("over").classList.remove("hidden"); }, 350);
+            Kit.save(s);
         }
         function start() {
-            reset(); running = true; last = performance.now(); update.lastMilestone = 0;
+            reset(); running = true; endAt = 0; last = performance.now();
             $("start").classList.add("hidden"); $("over").classList.add("hidden");
-            requestAnimationFrame(loop);
+            if (!raf) raf = requestAnimationFrame(loop);
         }
         function jump() {
-            if (!running) return start();
-            if (onGround()) { dino.vy = -15; beep(600, 0.05); }
+            // short wait after a crash so a late key press doesn't skip the score screen
+            if (!running) { if (performance.now() - endAt > 600) start(); return; }
+            if (paused) { setPause(false); return; }
+            holdJump = true;
+            if (onGround() || coyote > 0) doJump(); else buffer = 8; // pressed just before landing: jump as soon as you touch down
         }
+        function setPause(v) { if (!running) return; paused = v; ducking = false; holdJump = false; if (!v) last = performance.now(); }
         addEventListener("keydown", (e) => {
-            if (["Space", "ArrowUp", "KeyW"].includes(e.code)) { e.preventDefault(); jump(); }
+            if (e.code === "KeyP" || e.code === "Escape") return setPause(!paused);
+            if (["Space", "ArrowUp", "KeyW"].includes(e.code)) { e.preventDefault(); if (!e.repeat) jump(); }
             if (["ArrowDown", "KeyS"].includes(e.code)) { e.preventDefault(); ducking = true; }
         });
-        addEventListener("keyup", (e) => { if (["ArrowDown", "KeyS"].includes(e.code)) ducking = false; });
-        cv.addEventListener("pointerdown", jump);
+        addEventListener("keyup", (e) => {
+            if (["ArrowDown", "KeyS"].includes(e.code)) ducking = false;
+            if (["Space", "ArrowUp", "KeyW"].includes(e.code)) holdJump = false;
+        });
+        addEventListener("blur", () => setPause(true));
+        document.addEventListener("visibilitychange", () => { if (document.hidden) setPause(true); });
+        cv.addEventListener("pointerdown", (e) => { e.preventDefault(); jump(); });
+        addEventListener("pointerup", () => { holdJump = false; });
         document.querySelectorAll(".touch button").forEach((b) => {
-            b.addEventListener("pointerdown", () => b.dataset.k === "jump" ? jump() : (ducking = true));
-            b.addEventListener("pointerup", () => { if (b.dataset.k === "duck") ducking = false; });
+            b.addEventListener("pointerdown", (e) => { e.preventDefault(); Kit.buzz(8); b.dataset.k === "jump" ? jump() : (ducking = true); });
+            const up = () => { if (b.dataset.k === "duck") ducking = false; else holdJump = false; };
+            b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up); b.addEventListener("pointercancel", up);
+            b.addEventListener("contextmenu", (e) => e.preventDefault());
         });
         $("startBtn").onclick = start; $("againBtn").onclick = start;
-
-        let ac;
-        function beep(f, d) {
-            try {
-                ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-                const o = ac.createOscillator(), g = ac.createGain();
-                o.frequency.value = f; o.type = "square"; g.gain.value = 0.04;
-                g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
-                o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
-            } catch (e) {}
-        }
         reset(); draw(0);
     })();
     </script>

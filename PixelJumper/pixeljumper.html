@@ -122,7 +122,7 @@
         function hurt() {
             if (pl.inv > 0 || state !== "play") return;
             lives--; Kit.stat("lives", "❤️".repeat(Math.max(0, lives)) || "—");
-            beep(220, 0.3, "sawtooth", 0.06, -150); fx.burst(pl.x + 12, pl.y + 15, "#ffffff", 16, 3);
+            beep(220, 0.3, "sawtooth", 0.06, -150); fx.burst(pl.x + 12, pl.y + 15, "#ffffff", 16, 3); Kit.shake(7, 300); Kit.flash("#ff4d8d", 200, 0.3); Kit.buzz(40);
             if (lives <= 0) return gameOver();
             pl.inv = 2; pl.vy = -420;
             if (pl.y > H) { // fell: put back on last safe ground
@@ -133,6 +133,7 @@
         }
         function colTop(cx) { for (let y = 0; y < ROWS; y++) if (map[y][cx] === 1) return y; return 0; }
         function gameOver() {
+            Kit.shake(9, 360); Kit.flash("#ff4d8d", 230, 0.35); 
             state = "dead"; const best = Kit.setBest(BEST, score); Kit.save(score);
             $("overText").innerHTML = `Score ${score.toLocaleString()} · reached level ${level}<br>Best ${best.toLocaleString()}`;
             setTimeout(() => Kit.show("over"), 600);
